@@ -38,6 +38,13 @@ vec4 fieldTint(vec2 p){ float n=zn(p); vec4 c=vec4(0.); float a;
   a=z_canola(p,n); c=mix(c,vec4(.93,.74,.09,1.),a); a=z_nemo(p,n); c=mix(c,vec4(.34,.50,.90,1.),a); a=z_cosmos(p,n); c=mix(c,vec4(.90,.89,.82,1.),a);
   a=z_lily(p,n); c=mix(c,vec4(.80,.13,.08,1.),a); a=z_lav(p,n); c=mix(c,vec4(.58,.42,.84,1.),a); a=z_pampas(p,n); c=mix(c,vec4(.82,.69,.42,1.),a); return c; }`;
 const cap = (h, y, d, r, s) => lerp(h, y, 1 - smooth(r, r + s, d));
+// Coordinates along the Night Ferry jetty and across its mooring.
+export const PIER_YAW = -.75;
+const pc = Math.cos(PIER_YAW), ps = Math.sin(PIER_YAW);
+function pierAt(x, z) {
+  x -= PLACES.landing[0]; z -= PLACES.landing[1];
+  return [x * pc - z * ps, Math.abs(x * ps + z * pc)];
+}
 function H(x, z) {
   const n = fbm(x * .012 + 5, z * .012, 4) * 11 + fbm(x * .05, z * .05, 3) * 2.2; let h = 5 + n;
   const e = Math.max(smooth(196, 312, Math.abs(x)), smooth(34, 116, z)); h += e * e * 78 * (.6 + .8 * fbm(x * .018, z * .018 + 9, 4));
@@ -58,7 +65,14 @@ function H(x, z) {
   for (const s of [-1, 1]) h = cap(h, PLACES.bridge[2], hyp(x - PLACES.bridge[0] - s * 17.5 * .79, z - PLACES.bridge[1] - s * 17.5 * .61), 6, 12);
   const br = polyDist(x, z, PATHS.bridge); h = cap(h, 6.6 + 8.4 * smooth(.25, .95, br.t) + (fbm(x * .2, z * .2) - .5) * .8, br.d, 7, 15);
   const hd = D('head'); h = cap(h, 15 + (fbm(x * .12, z * .12) - .5) * .8, hd + (fbm(x * .05, z * .05) - .5) * 10, 21, 13);
-  h = cap(h, 5.2, D('landing'), 5, 14);
+  const landing = D('landing');
+  h = cap(h, 5.2, landing, 5, 14);
+  if (landing < 26) {
+    // Keep the path and signal lamp on the bank. The outer piles stand in
+    // water deep enough for Morrow to swim up to the end of the boards.
+    const [along, across] = pierAt(x, z);
+    h = lerp(h, Math.min(h, 2.2), smooth(4, 10, along) * smooth(23, 16, along) * smooth(9, 3, across));
+  }
   h = lerp(h, -2.8, 1 - smooth(7, 15, polyDist(x, z, RIVER).d)); h = lerp(h, -3.2, 1 - smooth(37, 57, D('pond') + (noise(x * .06, z * .06) - .5) * 12));
   h = lerp(h, -2, 1 - smooth(2.6, 6.4, polyDist(x, z, GULLY).d));
   const st = polyDist(x, z, STREAM); h -= 1.5 * (1 - smooth(1.6, 4.6, st.d));
@@ -87,6 +101,11 @@ export class Terrain {
       const fo = this.forest(x, z), pad = (1 - smooth(42, 60, hyp(x - PLACES.terrace[0], z - PLACES.terrace[1]))) * (1 - smooth(.12, .3, sl)) * smooth(9, 14, Math.min(...FARMS.map(f => hyp(f[0] - x, f[1] - z))));
       let g = (1 - smooth(.55, .95, sl)) * smooth(.7, 1.8, h) * (1 - path) * (1 - pad) * (1 - .72 * fo); g *= smooth(2.9, 4.3, polyDist(x, z, STREAM).d + (noise(x * .7, z * .7) - .5) * .5);
       g *= .55 + .6 * smooth(.3, .6, noise(x * .11, z * .11));
+      if (hyp(x - PLACES.landing[0], z - PLACES.landing[1]) < 21) {
+        // Clear the deck and berth once in the shared grass/flower mask.
+        const [along, across] = pierAt(x, z);
+        g *= 1 - smooth(-3, -.5, along) * smooth(19, 13, along) * smooth(5.6, 3.8, across);
+      }
       const k = (j * w + i) * 4; data[k] = hf(h); data[k + 1] = hf(path); data[k + 2] = hf(clamp(g)); lush[j * w + i] = clamp(g); data[k + 3] = hf(pad > .02 ? -pad : fo);
     }
     const t = this.tex = new THREE.DataTexture(data, w, w, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uHeight.value = t;

@@ -17,6 +17,7 @@ export function reviewSeek(g, chapter, target) {
   const { audio } = g;
   let track = null, disposed = false;
   replace(g, 'reviewSeeking', true);
+  replace(g, 'reviewTarget', target.id);
   g.skipping = true;
   // The mill-house chapter already supports entering after the field.
   if (chapter === 0) {

@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { Gfx, U, tex, toon, mesh, glowSprite, place, cyl, merge, paint, Lamp } from './gfx.js';
 import { paintTextures } from './textures.js';
 import { Sky } from './sky.js';
+import { separateFerry } from './ferryContact.js';
+import { Contacts } from './contacts.js';
 import { Physics } from './physics.js';
 import { Terrain, Water, Meadow, heightAt, PLACES, PATHS } from './terrain.js';
 import { Flora, initMats, makeArchetypes } from './flora.js';
@@ -46,6 +48,7 @@ export class Game {
     this.input = new Input(document.getElementById('c')); this.ui = new UI(this.input); this.audio = new Audio(); this.gfx = new Gfx(document.getElementById('c')); const sc = this.scene = this.gfx.scene; await tick(.08, 'Mixing the paints…');
     paintTextures(); initMats(); this.sky = new Sky(this.gfx); this.phys = new Physics(heightAt); await tick(.2, 'Raising the hills…'); this.terrain = new Terrain(sc); this.water = new Water(sc, this.sky); this.meadow = new Meadow(sc); await tick(.42, 'Planting the woods…'); makeArchetypes(); this.flora = new Flora(sc, this.phys, this.terrain, this.gfx.r); await tick(.62, 'Building the mill house…'); this.b = new Buildings(sc, this.phys); await tick(.7, 'Hanging the lanterns…'); this.scn = new Scenery(sc, this.phys, this.b, this.meadow, this.water); await tick(.78, 'Waking everyone up…');
     this.pl = new Player(this, new Person('tansy')); this.juni = new Actor(this, new Person('juniper').attachScarf(sc), .3, 1.5); this.gran = new Actor(this, new Person('gran'), .3, 1.4); sc.add(this.pl.p.root, this.juni.p.root, this.gran.p.root); this.brolly = brolly(tex.brolly); this.pl.p.J.handR.add(this.brolly); this.brolly.visible = false; this.roll = furled(tex.brolly, .60); this.roll.position.set(.205, -.29, .278); this.roll.rotation.set(-.08, 1.9, .74, 'ZXY'); this.roll.visible = false; this.pl.p.J.chest.add(this.roll); this.jBrolly = brolly(this.navy()); this.jBrolly.visible = false; this.juni.p.J.handR.add(this.jBrolly);
+    this.contacts = new Contacts([this.pl.p, this.juni.p, this.gran.p]);
     this.osk = new Osk(); sc.add(this.osk.root); this.osk.ground = (x, z) => this.phys.height(x, z); this.osk.onAct = (n, o) => { if (n === 'sniff') this.oskSniff(); else if (ACT[n]) this.oskV(ACT[n], { v: (o.k ?? 1) * (n === 'nudge' || n === 'tilt' ? .55 : .8), soft: true }); }; this.osk.onFeel = m => { if (FEEL[m] && this.cut) this.oskV(FEEL[m], { v: .6, soft: true }); }; this.oskA = { pos: this.osk.root.position, vel: V(), yaw: 0, r: 1.15, h: 2.4, grounded: true, sp: 0 }; this.oskBody = new OskBody(this.phys, this.osk); { const B = this.ballO = new THREE.Group(); B.add(leafBall()); B.visible = false; sc.add(B); } this.ferry = new Ferry(); this.ferry.root.visible = false; sc.add(this.ferry.root); await tick(.9, 'Calling the sprouts…');
     for (const a of [this.juni, this.gran]) { a.col = this.phys.add({ t: 'c', dyn: true, x: 0, y: -999, z: 0, r: .17, hy: .7, cam: false, npc: a }); a.col.on = false; }
     for (const a of [this.pl, this.juni, this.gran]) a.p.ground = (x, y, z) => this.phys.floor(x, y, z).y; this.sprouts = Array.from({ length: 9 }, () => { const s = new Sprout(); sc.add(s.root); s.root.visible = false; return s; }); this.fx = new Fx(sc, this.water); this.cam = new Cam(this); this.hl = handLantern(); this.hl.visible = false; this.pl.p.J.handR.add(this.hl); this.stg = new Stage(this); this.makeBeam(); this.newt = new Newt(this); this.wild = new Wild(this); this.spark = new Spark(this); this.wade = new Wading(this), this.soak = new Soak(this); this.bellR = new BellRing(this); recall(this); this.oldTree = plantTree(this);
@@ -184,6 +187,9 @@ export class Game {
       p.root.rotation.set(0, actor.yaw, 0, 'XYZ');
       p.clip = null;
       p.clipW = 0;
+      p.armDrive = p.fromGesture = p.actE = null;
+      p.actW = p.actT = p.actN = 0;
+      p.wasTalk = false;
       p.gaze = p.look = p.lampYaw = null;
       p.clearReach();
     }
@@ -229,7 +235,10 @@ export class Game {
     this.gaze(); this.newt.update(dt, I); this.newt.body.set(this.ferry.root.visible, p.mode === 'newt'); this.solid(false); p.update(dt); this.solid(true); for (const a of [this.juni, this.gran]) if (a.p.root.visible) { if (a.auto && !this.cut) a.auto(dt); this.phys.hide = c => c === a.col; a.update(dt); this.phys.hide = null; } this.pl.p.updScarf(dt, this.breeze || O0); this.juni.p.updScarf(dt, V(U.uWind.value * 1.6 + (this.pl.mode === 'fly' ? -this.oskA.vel.x * .5 : 0), 0, U.uWind.value * .6 + (this.pl.mode === 'fly' ? -this.oskA.vel.z * .5 : 0)), this.t);
     for (const f of [...this.scope.u]) try { f(dt); } catch (e) { this.oops(e); } for (let i = this.waits.length - 1; i >= 0; i--) { const w = this.waits[i]; let ok = false; try { ok = w && w.fn(dt); } catch (e) { this.oops(e); } if (ok) { const k = this.waits.indexOf(w); if (k >= 0) this.waits.splice(k, 1); w.res(); } }
     if (!this.promptHold) this.ui.prompt(best && !this.cut ? I.key('act') : null, best && !this.cut ? best.label : null);
-    if (this.ferry.root.visible && !this.ferryScript) this.ferry.update(dt, this.ferrySt || {}); for (const s of this.sprouts) if (s.root.visible) s.update(dt, (x, y, z) => this.phys.floor(x, y, z).y);
+    if (this.ferry.root.visible && !this.ferryScript) this.ferry.update(dt, this.ferrySt || {});
+    separateFerry(this);
+    this.contacts.update();
+    for (const s of this.sprouts) if (s.root.visible) s.update(dt, (x, y, z) => this.phys.floor(x, y, z).y);
     this.wish.forEach((w, i) => { if (!w.visible) return; w.userData.upd(this.t + i); w.rotation.y += dt * .5; if (w.userData.y == null) w.userData.y = w.position.y; w.position.y = w.userData.y + Math.sin(this.t * 1.3 + i) * .14; const T = p.target; if (!this.cut && w.position.distanceTo(V(T.x, T.y + .7, T.z)) < (p.mode === 'fly' || p.mode === 'osk' ? 4 : p.mode === 'newt' ? 6 : 1.5)) { w.visible = false; this.save.wish.push(i); this.store(); this.audio.s('good'); this.fx.burst(w.position, 26, [2, 1.5, .7], 4, .1); this.ui.hint(`Wish-moth ${this.save.wish.length} of ${WISHES.length}`, 3); this.onWish?.(); } });
     this.soak.update(dt); this.wade.update(dt); this.bellR.update(dt); this.oskLife(dt); this.audio.sit(dt, { talk: !document.getElementById('talk').hidden, cut: this.cut, title: !document.getElementById('title').hidden, mode: p.mode, speed: p.mode === 'fly' ? p.fly.speed / 27 : p.mode === 'newt' ? this.newt.sp / 16 : 0, menu: this.paused }); this.cam.update(dt);
     if (frameMs) this.pace(frameMs);

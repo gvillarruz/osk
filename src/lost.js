@@ -9,7 +9,8 @@ import { fwd } from './player.js';
 import { Snuffs, Seeds, Gusts, brambleGeo } from './firstmoth.js';
 import { chat, Leader, thread } from './aloft.js';
 import { finale, homeAgain } from './ending.js';
-import { keep, Moment } from './memory.js';
+import { Moment } from './memory.js';
+import { mural } from './murals.js';
 import { wetTuesday } from './doorstep.js';
 import { limber, shuffle, sink, curl } from './settle.js';
 const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
@@ -24,7 +25,7 @@ const KNOT = [[0, 6.6, -1.4], [0, 12.6, -2.2], [0, 17.6, -4.6], [1, 7.6, 7.2]];
 
 // The place inside ----------------------------------------------------------------------------------------------------------------------
 // A hollow the size of a church, made of folded wings. The floor is fur. All the lights it ever swallowed are asleep in it
-const O = V(60, 300, -480), RAD = 36;
+const O = V(60, 300, -480), RAD = 36, singer = { x: -1, z: -19.5 };
 class Hollow {
   constructor(g) {
     this.g = g; const Q = rng(415), L = this.L = { value: 0 }, sh = { ...U, uLt: L, uO: { value: O } }, S = this.o = new THREE.Group(); S.position.copy(O); g.add(S); this.lt = 0; this.col = g.phys.cyl(O.x, O.y - 3, O.z, RAD + 3, 3); g.scope.c.push(this.col);
@@ -39,8 +40,17 @@ class Hollow {
         float k=smoothstep(h*.75-.05,h*.75+.30,uLt*1.15); vec3 o=mix(d,c*(.80+.10*br),k)+vec3(1.6,.9,.35)*k*(1.-k)*1.8; gl_FragColor=vec4(safe3(o),1.); }` })); wall.position.y = -1; S.add(wall);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(RAD + 2.5, 72).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: sh, vertexShader: 'varying vec3 vP;void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: GLSL + `uniform float uLt;uniform vec3 uO;varying vec3 vP;void main(){ float n=fb(vP.xz*.5),m=fb(vP.xz*3.),r=length(vP.xz-uO.xz)/${RAD.toFixed(1)}; vec3 l=uLamp.xyz-vP; float lp=uLamp.w*3./(3.+dot(l,l)*.45); vec3 d=vec3(.013,.010,.036)*(.5+n)+vec3(.13,.065,.055)*lp*(.4+.6*m); float k=smoothstep(r-.12,r+.18,uLt*1.4); vec3 c=mix(vec3(.80,.44,.30),vec3(1.10,.80,.50),n); gl_FragColor=vec4(safe3(mix(d,c*(.6+.4*m),k)),1.); }` })); floor.position.y = .01; S.add(floor);
     // Fur underfoot, knee deep in places. It leans away from her and closes again behind
-    { const n = g.save.q === 'low' ? 24000 : 46000, geo = new THREE.InstancedBufferGeometry(), P = [], K = 3; for (let i = 0; i < K; i++) { const a = i / K, b = (i + 1) / K, w = t => .024 * (1 - t * t) + .001; for (const q of [[-w(a), a], [w(a), a], [w(b), b], [-w(a), a], [w(b), b], [-w(b), b]]) P.push(q[0], q[1], 0); } geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const A = new Float32Array(n * 4), B = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const r = Math.pow(Q(), .56) * (RAD - .5), a = Q() * TAU; A.set([Math.cos(a) * r, Math.sin(a) * r, Q() * TAU, .24 + Q() * .30 + .30 * Math.pow(.5 + .5 * Math.sin(Math.cos(a) * r * .5) * Math.cos(Math.sin(a) * r * .43), 2)], i * 4); B.set([Q(), Q()], i * 2); } geo.setAttribute('aA', new THREE.InstancedBufferAttribute(A, 4)); geo.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 2)); geo.instanceCount = n;
-      const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: sh, side: THREE.DoubleSide, vertexShader: GLSL + `attribute vec4 aA;attribute vec2 aB;uniform vec3 uO;varying float h,r,q;varying vec3 vP;void main(){ h=position.y; q=aB.x; float c=cos(aA.z),s=sin(aA.z),H=aA.w; vec3 b=vec3(uO.x+aA.x,uO.y,uO.z+aA.y); float w=sin(uTime*.9+b.x*.35+b.z*.28)*.5+sin(uTime*2.1+aB.y*6.)*.12; vec3 p=b+vec3(c*position.x,0.,s*position.x)*(1.+aB.y); vec2 d=vec2(-s,c)*(.32+.3*aB.x)+vec2(.35,.2)*w; vec2 e=b.xz-uPlayer.xz; float l=length(e); d+=e/max(l,.1)*1.5*smoothstep(1.15,.2,l)*step(abs(uPlayer.y-uO.y),3.); float t=h*h; p.xz+=d*t*H; p.y+=H*h*(1.-.35*dot(d,d)*h); r=length(aA.xy)/${RAD.toFixed(1)}; vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+    { const n = g.save.q === 'low' ? 24000 : 46000, geo = new THREE.InstancedBufferGeometry(), P = [], K = 3; for (let i = 0; i < K; i++) { const a = i / K, b = (i + 1) / K, w = t => .024 * (1 - t * t) + .001; for (const q of [[-w(a), a], [w(a), a], [w(b), b], [-w(a), a], [w(b), b], [-w(b), b]]) P.push(q[0], q[1], 0); } geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const A = new Float32Array(n * 4), B = new Float32Array(n * 2);
+      // Press a shallow nest into the fur. The low pile clears even the fully spread wings.
+      // The gradual rise beyond it keeps all the low camera angles clear when the fur blows inward.
+      for (let i = 0; i < n; i++) {
+        const r = Math.pow(Q(), .56) * (RAD - .5), a = Q() * TAU, x = Math.cos(a) * r, z = Math.sin(a) * r;
+        const angle = Q() * TAU, height = .24 + Q() * .30 + .30 * Math.pow(.5 + .5 * Math.sin(x * .5) * Math.cos(z * .43), 2);
+        const pile = lerp(.043, 1, smooth(1.3, 6.5, hyp(x - singer.x, z - singer.z)));
+        A.set([x, z, angle, height * pile], i * 4); B.set([Q(), Q()], i * 2);
+      }
+      geo.setAttribute('aA', new THREE.InstancedBufferAttribute(A, 4)); geo.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 2)); geo.instanceCount = n;
+      const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: sh, side: THREE.DoubleSide, vertexShader: GLSL + `attribute vec4 aA;attribute vec2 aB;uniform vec3 uO;varying float h,r,q;varying vec3 vP;void main(){ h=position.y; q=aB.x; float c=cos(aA.z),s=sin(aA.z),H=aA.w; vec3 b=vec3(uO.x+aA.x,uO.y,uO.z+aA.y); float w=sin(uTime*.9+b.x*.35+b.z*.28)*.5+sin(uTime*2.1+aB.y*6.)*.12; vec3 p=b+vec3(c*position.x,0.,s*position.x)*(1.+aB.y)*min(1.,.3+5.*H); vec2 d=vec2(-s,c)*(.32+.3*aB.x)+vec2(.35,.2)*w; vec2 e=b.xz-uPlayer.xz; float l=length(e); d+=e/max(l,.1)*1.5*smoothstep(1.15,.2,l)*step(abs(uPlayer.y-uO.y),3.); float t=h*h; p.xz+=d*t*H; p.y+=H*h*(1.-.35*dot(d,d)*h); r=length(aA.xy)/${RAD.toFixed(1)}; vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
         fragmentShader: GLSL + `uniform float uLt;varying float h,r,q;varying vec3 vP;void main(){ vec3 l=uLamp.xyz-vP; float lp=uLamp.w*2.6/(2.6+dot(l,l)*.55); vec3 d=mix(vec3(.012,.010,.034),mix(vec3(.080,.070,.200),vec3(.15,.13,.30),q),h*h)+mix(vec3(.05,.025,.030),mix(vec3(.62,.34,.24),vec3(.50,.30,.42),q),h*h)*lp*(.2+.8*h); float k=smoothstep(r-.12,r+.16,uLt*1.4); vec3 c=mix(vec3(.62,.30,.22),mix(vec3(1.35,1.05,.66),vec3(1.40,.80,.62),step(.72,q)),h); gl_FragColor=vec4(safe3(mix(d,c,k)+vec3(1.4,.8,.3)*k*(1.-k)*1.6*h),1.); }` })); m.frustumCulled = false; S.add(m); m.position.copy(O).negate(); }
     // The lights it swallowed, asleep in the fur. They stir as she goes by
     { const n = 240, geo = new THREE.BufferGeometry(), A = new Float32Array(n * 3), B = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const r = Math.sqrt(Q()) * (RAD - 3), a = Q() * TAU; A.set([O.x + Math.cos(a) * r, O.y + .10 + Q() * .30, O.z + Math.sin(a) * r], i * 3); B.set([Q(), Q(), Q()], i * 3); } geo.setAttribute('position', new THREE.BufferAttribute(A, 3)); geo.setAttribute('aB', new THREE.BufferAttribute(B, 3)); const pm = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: { ...sh, uUp: this.up = { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: GLSL + `uniform float uPH;attribute vec3 aB;uniform float uLt,uUp;varying float k,q;void main(){ vec3 p=position; float d=distance(p.xz,uPlayer.xz),near=smoothstep(5.5,1.,d); k=.16+.10*sin(uTime*.8+aB.x*40.)+near*.75+uLt*.9; float u=max(0.,uUp-aB.y*2.2); p.y+=near*(.25+.12*sin(uTime*2.+aB.y*9.))+u*u*(.5+aB.z*.8)+u*.6; p.xz+=vec2(sin(u*1.3+aB.x*9.),cos(u*1.1+aB.z*9.))*u*.5; q=aB.z; vec4 v=viewMatrix*vec4(p,1.); gl_PointSize=min(90.,(.55+.35*aB.z+near*.35)*projectionMatrix[1][1]*uPH*.5/max(.2,-v.z)); gl_Position=projectionMatrix*v; }`, fragmentShader: GLSL + `varying float k,q;void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; float c=smoothstep(.24,.06,r),g=pow(1.-r,2.4); vec3 t=mix(vec3(1.,.62,.24),vec3(1.,.50,.42),step(.7,q)); gl_FragColor=vec4(t*(g*.55+c*1.6)*k,1.); }` })); pm.frustumCulled = false; pm.position.copy(O).negate(); S.add(pm); this.pm = pm; }
@@ -100,41 +110,99 @@ export async function theEnd(g) {
 }
 
 // Inside -------------------------------------------------------------------------------------------------------------------------------------
-// If the day was skipped over, there are still some things that nobody forgets
-async function conjure(g) {
-  const { pl, juni } = g, o = pl.pos.clone(), set = (a, x, z, yaw, pose, st = {}) => { a.held = true; a.goal = null; a.pos.set(o.x + x, o.y, o.z + z); a.yaw = a.yawT = yaw; a.p.root.rotation.y = yaw; a.pose = pose; a.st = st; a.p.letGo(); }; for (const [k, fn] of [
-    ['run', () => { set(pl, -.7, .15, 1.75, 'idle', { plane: true }); pl.p.play('hop', { any: true }); set(juni, .75, -.2, 1.45, 'cheer'); }], ['dance', () => { set(pl, -.5, 0, -2.2, 'cheer'); set(juni, .5, 0, 2.3, 'idle'); juni.p.play('twirl', { any: true }); }],
-    ['curl', () => { set(juni, 0, -.16, Math.PI, 'kneelhug'); set(pl, 0, .17, 0, 'hug'); }], ['sit', () => { set(pl, -.20, 0, Math.PI, 'sit', { flat: true, lean: .9 }); set(juni, .20, 0, Math.PI, 'sit', { flat: true, lean: -.75 }); }]]) { if (g.memo[k]) continue; fn(); await g.wait(.5); keep(g, k, [[pl.p.root, 'tansy'], [juni.p.root, 'juniper']], { at: o, yaw: Math.PI, tmp: true, sec: 1.0 }); await g.wait(1.15); }
-  for (const a of [pl, juni]) { a.held = false; a.pose = 'idle'; a.st = {}; a.yawT = null; a.p.stop(); }
-}
-// Everything she did today, drawn in dust of light in the dark in front of the two of them. Whatever the player did, and only that
+// Missing captures must not be re-enacted by moving the live actors while
+// the chapter clock is stopped. The viewer shows the complete illustrated day.
+// In story mode prefer recorded moments and leave optional encounters optional.
+const STORY = new Set(['run', 'flower', 'osk', 'dance', 'fly', 'wings', 'soup', 'curl', 'sit']);
 const DAY = [['run', g => { g.audio.s('lark', { v: .8 }); }], ['flower', g => { g.audio.s('boing', { n: 3 }); g.later(.7, () => g.audio.s('pat')); }], ['spiders', g => g.audio.s('squish', { big: true })], ['pal', g => g.audio.s('peep', { f: .62 })], ['osk', g => { g.audio.s('bell'); g.audio.s('stroke'); }], ['frog', g => { g.audio.s('pad'); g.later(.5, () => g.audio.s('frog', { v: .8 })); }], ['dance', g => { g.audio.s('drops'); }], ['fly', g => { g.audio.s('flap', { v: .7 }); g.audio.s('whoosh'); }], ['wings', g => { g.audio.s('splash'); g.later(.3, () => g.audio.s('newtup')); }], ['soup', g => { g.audio.s('pat'); g.later(.6, () => g.audio.s('sigh', { v: .5 })); }], ['curl', g => { g.audio.s('heart'); g.later(1.1, () => g.audio.s('heart')); }], ['sit', g => g.audio.s('sigh', { v: .7 })]];
 async function remember(g, W, { ms, see, lamp }) {
-  const { pl } = g, L = DAY.filter(d => g.memo[d[0]]), n = L.length, all = [], big = { osk: 1.2, fly: 1.3, wings: 1.3, curl: 1.25, soup: 1.1 }, at = W(0, .16, 3.9), P = pl.p; g.audio.play('beside'); g.audio.full(.15); g.audio.level(.7, 2.5); let l2 = null; const seen = g.each(() => { if (!l2) return; P.gaze = l2; see(l2); }), mid = W(0, 1.1, 3.9); g.spark.pool(() => mid, 3.4, 2);
+  // Only the following shot still needs the assembled memories. Do not
+  // allocate the whole gallery or leave its particles in later chapters.
+  if (g.reviewSeeking && g.reviewTarget !== 'letting-go') return [];
+  const { pl } = g, L = DAY.filter(([key]) => g.review || g.memo[key] || STORY.has(key)), n = L.length, all = [], big = { osk: 1.2, fly: 1.3, wings: 1.3, curl: 1.25, soup: 1.1 }, at = W(0, .16, 3.9), P = pl.p; g.audio.play('beside'); g.audio.full(.15); g.audio.level(.7, 2.5); let l2 = null; const seen = g.each(() => { if (!l2) return; P.gaze = l2; see(l2); }), mid = W(0, 1.1, 3.9); g.spark.pool(() => mid, 3.4, 2);
   const back = (z, z2, d) => { g.shot(W(-.42, 1.02, -z), W(0, 1.12, 3.9), W(-.30, .98, -z2), W(0, 1.18, 3.9), d, ease.io, 46, 44); g.cam.shot.low = 1; }, front = (x, d) => g.shot(W(x, .78, 1.85), W(0, .50, 0), W(x * .7, .74, 1.6), W(0, .50, 0), d, ease.io, 36, 33), faces = ['wow', 'soft', 'laugh', 'tender', 'tender', 'laugh', 'joy', 'wow', 'joy', 'tender', 'low'];
   // How long each one takes to come together, and how long it is left alone afterwards. The first has all the time in the world
-  const form = i => i === 0 ? 7.6 : i === n - 1 ? 7.6 : i < 4 ? 5.9 : 4.9, hold = i => i === 0 ? 2.8 : i === n - 1 ? 4.2 : 1.8;
-  const made = []; for (const [i, [k]] of L.entries()) { made.push(new Moment(g, g.memo[k], at, 0, 1.85 * (big[k] || 1), form(i))); await g.wait(.04); }
+  const form = i => g.review ? (i === 0 || i === n - 1 ? 4 : 2.8) : i === 0 || i === n - 1 ? 7.6 : i < 4 ? 5.9 : 4.9, hold = i => i === 0 ? 2.8 : i === n - 1 ? 4.2 : 1.8;
+  const made = [];
+  for (const [i, [key]] of L.entries()) {
+    const capture = !g.review && g.memo[key];
+    const memory = capture || mural(key, g.gfx.phone || g.gfx.q === 'low');
+    const q = new Moment(g, memory, at, 0, 1.85 * (capture && big[key] || 1), form(i));
+    q.o.name = 'memory-' + key;
+    made.push(q);
+    await g.wait(.04);
+  }
   for (const [i, [k, snd]] of L.entries()) {
     const last = i === n - 1, q = made[i]; q.show(); all.push(q); l2 = at.clone().add(V(0, 1.0, 0)); ms.eyes = Math.min(1, .7 + i * .06); const D = form(i), near = i % 4 === 2 && !last; if (near) { front(-.35, 4.4); /* the dust goes by her first, and it is on her face before it is anything */ g.later(D * .42, () => back(2.6, 2.3, D + 2)); } else if (last) back(2.3, 1.15, D + hold(i)); else if (i === 0) { back(3.3, 2.5, D + 2); g.camHold = 0; } else back(2.8 - (i % 3) * .15, 2.4, D + 2);
     P.setFace(i ? 'soft' : 'wow'); g.audio.s('ting', { n: i % 7, v: .22 }); for (let q = 0; q < 3; q++) g.later(D * (.25 + q * .17), () => g.audio.s('ting', { n: (i + 2 * q + 2) % 9, v: .12 + q * .05 }));
     await g.wait(D * .72); /* and there they are */ snd(g); lamp(W(0, .42, 2.0), .5 + .7 * (i + 1) / n); g.spark.to(.62 * (i + 1) / n, 1.6); g.audio.full(.15 + .7 * (i + 1) / n); P.setFace(last ? 'cry' : faces[Math.min(i, faces.length - 1)]); await g.wait(D * .28 + hold(i)); if (last) break;
     { const a = lerp(1.12, -1.12, n > 2 ? i / (n - 2) : .5), up = i % 2; q.aside(W(Math.sin(a) * (7.4 + up), .7 + up * 2.9, 1.2 + Math.cos(a) * (7.4 + up)), 1.6 * (big[k] ? 1.15 : 1)); q.o.rotation.y = a * .8; await g.wait(1.1); }
   }
+  if (g.skipping) for (const q of all) q.update(q.sec);
   // All of it at once, right round the two of them
   g.off(seen); g.shot(W(-.3, 1.05, -1.3), W(0, 1.18, 3.5), W(0, 1.7, -5.4), W(0, 1.95, 4), 7.5, ease.io, 46, 62); g.cam.shot.low = 1; P.setFace('soft'); await g.wait(6.8); front(.3, 9); return all;
 }
+// Let the palms roll out from the knees, then meet just beyond the cape.
+function cradleMoth(P, seat, forewings) {
+  const c = { open: 0 }, work = V();
+  // The rolled border gathers at the forearms as the hands come out.
+  const trim = net => {
+    const { P: pos, Of, S, NA, N, L } = net;
+    const left = L.M.handL.elements[14], right = L.M.handR.elements[14];
+    for (let i = NA * 2; i < N; i++) {
+      const j = i * 3, x = pos[j], z = pos[j + 2];
+      const wrist = lerp(left, right, smooth(-.07, .07, x));
+      const amount = Math.min(1, smooth(-.06, -.18, z), smooth(.26, .18, Math.abs(x)));
+      if (amount === 0 || z >= wrist + .052) continue;
+      const tuck = (wrist + .052 - z) * amount;
+      pos[j + 2] += tuck; pos[j + 1] += tuck * .18;
+      Of[j + 2] = pos[j + 2] - S[j + 2]; Of[j + 1] = pos[j + 1] - S[j + 1];
+    }
+  };
+  for (const [k, s] of [['R', -1], ['L', 1]]) {
+    const rest = P.kneeH(k), p = V(), n = V(), f = V();
+    const to = seat.clone().add(V(s * .039, .338, .282)), down = V(s * .25, -1, .11), forward = V(-s * .34, .23, 1);
+    P.reach(k, () => {
+      const t = c.open, lift = Math.sin(Math.PI * t);
+      p.copy(rest.p()).lerp(to, t); p.y += lift * .036; p.x += s * lift * .044;
+      n.copy(rest.n()).lerp(down, t); n.x += s * lift;
+      f.copy(rest.f()).lerp(forward, t);
+      return p;
+    }, { n, f, pc: .038, pole: V(s * .90, -.45, -.15), curl: .11, cloth: trim });
+  }
+  const tip = V(), perch = V();
+  c.at = () => {
+    perch.copy(P.palm('R', work)).lerp(P.palm('L', tip), .5);
+    perch.y += .082; perch.z += .091;
+    return perch;
+  };
+  c.fold = t => {
+    for (const wing of forewings)
+      wing.rotation.y = -Math.sign(wing.position.x) * .80 * t;
+  };
+  return c;
+}
+
 async function inside(g) {
   const { pl, juni, osk, b } = g, o = g.oskA, FM = g.moth, H = new Hollow(g), m = g.theMothlet(); void b; g.dread = 0; g.rumble = 0; g.sky.set('heart'); g.sky.seaTarget = g.sky.seaOp = 0; g.canCurl = false; g.canFly = false; g.dismount(); pl.setMode('foot'); pl.brolly = false; g.killY = O.y - 30; FM.root.visible = false; g.audio.ambient('fly', 0); juni.held = false; juni.auto = null; osk.lookAt = false;
   const P = H.at(1.2, 23), J = H.at(2.5, 24), K = H.at(6, 27.5); pl.put(P.x, P.y, P.z, 0); juni.put(J.x, J.y, J.z, .2); g.putOsk(K.x, K.y, K.z, .45, 'rest'); osk.wake = osk.wk = 1; osk.mood = 'worry'; juni.p.root.visible = true; for (const q of [pl, juni]) q.pos.y = O.y; o.pos.y = O.y;
   // A small moth, as small as moths are
-  const SC = .030, mp = H.at(-1, -19.5); m.root.scale.setScalar(SC); m.scare = 0; m.lit(.24); m.halo.forEach(h => { h.scale.setScalar(h.scale.x * (m.hs ? 1 : .42)); }); m.hs = 1; m.root.position.set(mp.x, O.y + .16, mp.z); m.root.rotation.y = Math.PI; let shiver = 1, nod = 0; const ms = { pose: 'rest', eyes: .55 }; const mothU = g.each(dt => { m.root.position.x = mp.x + Math.sin(g.t * 47) * .004 * shiver; m.update(dt, ms); m.w.uSmk.value = 0; m.smoke.visible = false; void nod; });
+  const SC = .030, mp = H.at(singer.x, singer.z); m.root.scale.setScalar(SC); m.scare = 0; m.lit(.24); m.halo.forEach(h => { h.scale.setScalar(h.scale.x * (m.hs ? 1 : .42)); }); m.hs = 1; m.root.position.set(mp.x, O.y + .16, mp.z); m.root.rotation.y = Math.PI;
+  const forewings = m.wings.children.filter(w => w.material === m.mats[0]);
+  for (const wing of forewings) wing.rotation.y = 0;
+  m.ph = 0;
+  let shiver = 1, flight = null;
+  const ms = { pose: 'rest', eyes: .55 }, mothU = g.each(dt => {
+    if (flight) flight(dt);
+    else m.root.position.x = mp.x + Math.sin(g.t * 47) * .004 * shiver;
+    m.update(dt, ms); m.w.uSmk.value = 0; m.smoke.visible = false;
+  });
   // One light left, cupped in her hand
   const seed = new THREE.Group(), s1 = glowSprite('#ffc66a', .95, .8), s2 = glowSprite('#fff4d2', .30, 1); seed.add(s1, s2); g.add(seed); g.scope.o.push(seed); let carry = true, lampK = 1, low = 0; const hp = V(), hand = () => { const f = fwd(pl.yaw), r = V(-f.z, 0, f.x); return hp.copy(pl.pos).addScaledVector(f, .34).addScaledVector(r, .10).add(V(0, .84 - low, 0)); }; const hold = () => { pl.p.reach('R', () => hand().clone(), { rate: 9 }); pl.p.reach('L', () => hand().clone().add(V(.02, -.02, 0)), { rate: 9 }); }; hold(); g.seed = seed;
   const lampU = g.each(dt => { if (carry) { seed.position.lerp(hand().add(V(0, .10 + Math.sin(g.t * 2.2) * .015, 0)), 1 - Math.exp(-dt * 14)); } s1.material.opacity = .72 + .10 * Math.sin(g.t * 3.1); if (Math.random() < dt * 5) g.fx.add(seed.position, V((Math.random() - .5) * .3, .25, (Math.random() - .5) * .3), 1.5, .025, [1.9, 1.3, .5, 1], 0, .3); U.uLamp.value.set(seed.position.x, seed.position.y + .35, seed.position.z, 1.7 * lampK); const rx = pl.pos.x - O.x, rz = pl.pos.z - O.z, r = hyp(rx, rz); if (r > RAD - 5) { pl.pos.x = O.x + rx / r * (RAD - 5); pl.pos.z = O.z + rz / r * (RAD - 5); } });
   const jl = handLantern(); juni.p.J.handR.add(jl); g.scope.o.push(jl); const jg = glowSprite('#ffb860', 2.4, .55); g.add(jg); const jU = g.each(() => { jl.getWorldPosition(jg.position); }); g.unstick = () => g.blink(() => { pl.put(P.x, O.y, P.z, 0); pl.pos.y = O.y; });
   const wl = (g.scn || g.scenery).wM; wl.visible = false;
-  g.spark.set(.34); await g.wait(.4); await conjure(g); pl.put(P.x, P.y, P.z, 0); juni.put(J.x, J.y, J.z, .2); pl.pos.y = juni.pos.y = O.y; hold(); g.audio.play('within'); g.audio.full(.3); g.audio.level(.75, 2); g.fade(0, 2.4);
+  g.spark.set(.34); await g.wait(.4); pl.held = juni.held = false; pl.put(P.x, P.y, P.z, 0); juni.put(J.x, J.y, J.z, .2); pl.pos.y = juni.pos.y = O.y; hold(); g.audio.play('within'); g.audio.full(.3); g.audio.level(.75, 2); g.fade(0, 2.4);
   await g.scene_(async () => {
     const c = V((P.x + J.x) / 2, O.y + .8, P.z); g.shot(c.clone().add(V(-9, 3.4, -10)), c.clone().add(V(0, 1.2, 0)), c.clone().add(V(-6.5, 1.8, -8)), c.clone().add(V(0, .7, 0)), 7, ease.io, 54, 46); await g.wait(4.4); g.shot(c.clone().add(V(-1.9, .45, -2.4)), c.clone().add(V(.1, .05, 0)), c.clone().add(V(-1.6, .35, -2.1)), c.clone().add(V(.1, .05, 0)), 12, ease.io, 44, 40);
     juni.p.gaze = H.at(-6, 12).setY(O.y + 3); juni.p.setFace('low'); await g.say('Juniper', 'It’s so quiet.', 'low'); await g.wait(1.5); juni.p.setFace('empty'); await g.wait(.5); await g.say('Juniper', 'This is it, Tansy.', 'soft'); pl.p.gaze = juni.p.J.head.getWorldPosition(V()); pl.p.setFace('worry'); await g.wait(.6); await g.say('Juniper', 'This is what it’s like.', 'soft'); await g.wait(1.9);
@@ -166,7 +234,7 @@ async function inside(g) {
     await g.wait(1.4); pl.p.letGo(); pl.p.play('pocket', { any: true }); pl.p.setFace('empty'); await g.wait(2.9); await g.say('Tansy', 'I haven’t got any left.', 'low'); await g.wait(1.7); g.shot(c.clone().add(V(-.95, .34, -.85)), c.clone().add(V(0, .20, .28)), c.clone().add(V(-.85, .32, -.75)), c.clone().add(V(0, .20, .28)), 10, ease.io, 36, 32); pl.p.setFace('low'); await g.wait(.8); await g.say('Tansy', 'I can’t fix it.', 'cry'); await g.wait(.9); await g.say('Tansy', 'I’m sorry.', 'cry'); ms.eyes = .35; await g.wait(2.0);
   }, 'singer');
   // There is one thing left --------------------------------------------------------------------------------------------------------------
-  pl.held = true; pl.pose = 'kneel'; pl.pos.copy(face); pl.yaw = pl.yawT = 0; const mid = V(mp.x + .26, O.y, mp.z + .02), seat = V(mp.x + .52, O.y, mp.z + .02), W = (x, h, z) => mid.clone().add(V(x, h, z)); g.goal(''); await g.only('Sit down', [W(-2.5, .95, .9), W(0, .42, .25), W(-2.2, .82, .8), W(0, .42, .25), 40, 16]);
+  pl.held = true; pl.pose = 'kneel'; pl.pos.copy(face); pl.yaw = pl.yawT = 0; const mid = V(mp.x + .35, O.y, mp.z + .02), seat = V(mp.x + .70, O.y, mp.z + .02), W = (x, h, z) => mid.clone().add(V(x, h, z)); g.goal(''); await g.only('Sit down', [W(-2.5, .95, .9), W(0, .42, .25), W(-2.2, .82, .8), W(0, .42, .25), 40, 16]);
   await g.scene_(async () => {
     // Round beside it, on her knees; and down; and she doesn't look at it, because sometimes you'd rather nobody did
     pl.p.setFace('low'); m.look = null; ms.eyes = .4; shiver = .8; low = 0; { const L = limber(g, pl, 'kneel'), y1 = yawTo(seat, V(mp.x, 0, mp.z)); g.shot(W(-1.9, .80, 1.9), W(.05, .34, .1), W(-1.3, .72, 2.4), W(.05, .38, .05), 7, ease.io, 40, 37); await g.wait(.7); g.audio.s('grass', { v: .5 }); await shuffle(g, pl, L, V(seat.x + .06, O.y, Math.max(face.z, seat.z + .42)), y1 * .55, 3); await shuffle(g, pl, L, seat.clone().add(V(.10, 0, .04)), y1, 2); pl.p.gaze = V(mp.x, O.y + .35, mp.z); await g.wait(1.3); pl.p.gaze = null; await sink(g, pl, L, seat, Math.PI, { slow: 1.15, hard: .35 }); g.audio.s('grass', { v: .5 }); await g.wait(.5); await curl(g, pl, L); }
@@ -176,23 +244,45 @@ async function inside(g) {
     const all = await remember(g, W, { m, ms, see: v => { m.look = v; }, lamp: (p, k) => { if (p) seed.position.copy(p); lampK = k; } });
     pl.p.setFace('tender'); await g.wait(.6); await g.say('Tansy', 'It was a good day.', 'tender'); await g.wait(1.8); await g.say('Tansy', 'Even the bad bits.', 'soft'); await g.wait(1.6);
     // She hums the beginning of it. After a while, somebody hums the end
-    g.shot(W(-.15, .74, 1.75), W(0, .46, 0), W(-.1, .70, 1.55), W(0, .47, 0), 14, ease.io, 36, 32); pl.p.setFace('soft'); pl.p.gaze = W(-.26, .3, .1); g.audio.level(.25, 1); await g.wait(.9); g.audio.s('hum', { n: 3, v: .8 }); await g.wait(3.0); ms.eyes = 1; ms.pose = 'glide'; m.look = pl.p.J.head.getWorldPosition(V()); await g.wait(.7); g.audio.s('moth', { from: 3, to: 5, up: 12, v: .7, slow: .8 }); pl.p.setFace('wow'); await g.wait(2.8); pl.p.setFace('tender'); await g.wait(.5); inside.all = all;
+    g.shot(W(-.15, .74, 1.75), W(0, .46, 0), W(-.1, .70, 1.55), W(0, .47, 0), 14, ease.io, 36, 32); pl.p.setFace('soft'); pl.p.gaze = W(-.35, .3, .1); g.audio.level(.25, 1); await g.wait(.9); g.audio.s('hum', { n: 3, v: .8 }); await g.wait(3.0); ms.eyes = 1; ms.pose = 'glide'; m.look = pl.p.J.head.getWorldPosition(V()); await g.wait(.7); g.audio.s('moth', { from: 3, to: 5, up: 12, v: .7, slow: .8 }); pl.p.setFace('wow'); await g.wait(2.8); pl.p.setFace('tender'); await g.wait(.5); inside.all = all;
   }, 'day');
   // Whistle
   pl.held = true; pl.pose = 'sit'; pl.st = { flat: true }; { const p0 = W(-.6, .8, 1.9), l0 = W(0, .46, 0); g.cam.shot = { p0, l0, p1: W(-.5, .76, 1.7), l1: l0, dur: 14, t: 0, ease: ease.io, f0: 38, f1: 35 }; } g.goal('Whistle', `Press ${g.input.key('call')}`, null, 'When somebody’s lost, you put a light on, and you whistle'); await g.until(() => g.input.h?.call || g.input.h?.act); g.goal('');
   await g.scene_(async () => {
-    pl.held = true; pl.pose = 'sit'; pl.st = { flat: true }; const all = inside.all, h1 = V(seat.x - .03, O.y + .44, seat.z + .52), y0 = m.root.position.y; g.shot(W(-.5, .72, 1.6), W(.12, .56, .1), W(-.4, .72, 1.4), W(.14, .60, .12), 8, ease.io, 36, 33); g.audio.level(0, .4); pl.p.gaze = W(.4, 1.0, 5); pl.p.play('whistle', { any: true }); g.audio.s('whistle', { v: .22 }); await g.wait(3.1); g.audio.s('moth', { up: 12, v: .8, slow: .75 }); m.look = pl.p.J.head.getWorldPosition(V()); pl.p.gaze = W(-.26, .3, .1); pl.p.setFace('joy'); await g.wait(3.2);
+    pl.held = true; pl.pose = 'sit'; pl.st = { flat: true, restKnees: true };
+    const all = inside.all, cradle = cradleMoth(pl.p, seat, forewings), h1 = V();
+    g.shot(W(-.5, .72, 1.6), W(.12, .56, .1), W(-.4, .72, 1.4), W(.14, .60, .12), 8, ease.io, 36, 33); g.audio.level(0, .4); pl.p.gaze = W(.4, 1.0, 5); pl.p.play('whistle', { any: true }); g.audio.s('whistle', { v: .22 }); await g.wait(3.1); g.audio.s('moth', { up: 12, v: .8, slow: .75 }); m.look = pl.p.J.head.getWorldPosition(V()); pl.p.gaze = W(-.35, .3, .1); pl.p.setFace('joy'); await g.wait(3.2);
     // And a long way off, by the light, somebody else
     g.audio.s('whistle', { v: .09, pan: .6 }); pl.p.setFace('tender'); g.spark.to(1, 3); g.audio.play('lull'); g.audio.full(1); g.audio.level(.9, 2); await g.wait(2.6);
     // It climbs into her hands
-    const P2 = [['R', -.10], ['L', .10]]; for (const [k, x] of P2) pl.p.reach(k, () => h1.clone().add(V(x, -.09, -.05)), { rate: 5 }); g.shot(W(-1.5, .85, 1.35), W(.18, .58, .2), W(-1.15, .78, 1.2), W(.22, .60, .22), 22, ease.io, 38, 31); await g.wait(.9); ms.pose = 'fly'; ms.flap = 1; m.look = null; let u = 0; const go = g.each(dt => { u = Math.min(1, u + dt / 1.8); const e = ease.io(u); m.root.position.set(lerp(mp.x, h1.x, e), lerp(y0, h1.y - .02, e) + Math.sin(u * Math.PI) * .22, lerp(mp.z, h1.z, e)); if (u >= 1) ms.pose = 'rest'; }); await g.wait(2.5); pl.p.gaze = h1.clone(); await g.say('Tansy', 'You weren’t bad.', 'tender'); await g.wait(.7); await g.say('Tansy', 'You were only by yourself.', 'tender'); await g.wait(1.0);
+    g.shot(W(-.73, 1.39, 1.38), W(.10, .39, .21), W(-.85, 1.10, .94), W(.27, .43, .23), 22, ease.io, 38, 31);
+    const origin = m.root.position.clone();
+    let clock = 0;
+    m.look = null; pl.p.gaze = m.root.position;
+    flight = dt => {
+      clock = Math.min(3.2, clock + dt);
+      cradle.open = smooth(0, 1.2, clock);
+      // Circle out from her knees, turn back to face her and fold the forewings over the tails.
+      const u = clamp((clock - .85) / 2.35), arc = Math.sin(Math.PI * u);
+      cradle.fold(smooth(.24, .60, u));
+      m.root.rotation.y = Math.PI * (1 + smooth(.14, .70, u));
+      h1.copy(cradle.at());
+      m.root.position.lerpVectors(origin, h1, ease.io(u));
+      m.root.position.x -= .19 * arc;
+      m.root.position.z += .27 * arc;
+      m.root.position.y += .135 * arc;
+      ms.pose = u <= 0 ? 'glide' : u < .68 ? 'fly' : 'rest';
+      ms.flap = .64;
+    };
+    await g.wait(3.4); m.look = pl.p.J.head.getWorldPosition(V());
+    await g.say('Tansy', 'You weren’t bad.', 'tender'); await g.wait(.7); await g.say('Tansy', 'You were only by yourself.', 'tender'); await g.wait(1.0);
     // It lights, all on its own ----------------------------------------------------------------------------------------------------------------
     { let q = 0; const f = g.each(dt => { q = Math.min(1, q + dt / 3.4); m.lit(lerp(.3, 1, ease.io(q))); m.w.uGlow.value = .55; seed.position.copy(h1); lampK = lerp(.3, 1.5, ease.io(q)); }); void f; } g.audio.s('good'); g.audio.s('moth', { lit: true, v: .5, slow: .7 }); pl.p.setFace('wow'); g.fx.burst(h1.clone(), 40, [2, 1.5, .6], 1.6, .05); await g.wait(2.8); pl.p.setFace('tender'); await g.say('Tansy', 'You can let go of them, you know.', 'tender'); await g.wait(.6); await g.say('Tansy', 'They’ll come back.', 'joy'); await g.wait(.5);
     // Everything lets go at once
     all.forEach((q, i) => g.later(i * .12, () => q.go(3.4))); H.want = 1.05; H.rise = true; g.cam.also = null; juni.p.setFace('wow'); g.audio.play('lanterns'); g.audio.level(1.1, 2); await g.wait(.8);
-    g.camFn((p, l, e, tt) => { const a = -.55 + tt * .16, r = lerp(2.0, 13, ease.io(clamp(tt / 6))); p.set(mp.x + .3 + Math.sin(a) * r, O.y + lerp(.8, 4.2, ease.io(clamp(tt / 6))), mp.z + .2 + Math.cos(a) * r); l.set(mp.x + .3, O.y + lerp(.6, 3.6, smooth(1, 6, tt)), mp.z + .1); }, 60, 40, 64); pl.p.setFace('joy'); await g.wait(6.6);
+    g.camFn((p, l, e, tt) => { const a = -.55 + tt * .16, r = lerp(2.0, 13, ease.io(clamp(tt / 6))); p.set(mp.x + .35 + Math.sin(a) * r, O.y + lerp(1.54, 7.6, ease.io(clamp(tt / 6))), mp.z + .2 + Math.cos(a) * r); l.set(mp.x + .35, O.y + lerp(.6, 3.6, smooth(1, 6, tt)), mp.z + .1); }, 60, 40, 64); pl.p.setFace('joy'); await g.wait(6.6);
     // White gold, all the way across
-    const veil = g.veil = new THREE.Mesh(new THREE.SphereGeometry(.6, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffe9bd', side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); veil.renderOrder = 60; veil.frustumCulled = false; g.add(veil); let v = 0; g.veilT = 1; const vf = g.each(dt => { v = damp(v, g.veilT, g.veilT ? 1.9 : 1.1, dt); veil.material.opacity = v > .985 ? 1 : v; veil.position.copy(g.gfx.cam.position); if (!g.veilT && v < .01) { veil.visible = false; g.off(vf); } }); void vf; g.audio.s('big'); await g.wait(2.6); g.off(go); all.forEach(q => q.drop()); pl.st = {}; pl.p.gaze = null;
+    const veil = g.veil = new THREE.Mesh(new THREE.SphereGeometry(.6, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffe9bd', side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); veil.renderOrder = 60; veil.frustumCulled = false; g.add(veil); let v = 0; g.veilT = 1; const vf = g.each(dt => { v = damp(v, g.veilT, g.veilT ? 1.9 : 1.1, dt); veil.material.opacity = v > .985 ? 1 : v; veil.position.copy(g.gfx.cam.position); if (!g.veilT && v < .01) { veil.visible = false; g.off(vf); } }); void vf; g.audio.s('big'); await g.wait(2.6); flight = null; cradle.fold(0); all.forEach(q => q.drop()); pl.st = {}; pl.p.gaze = null;
   }, 'letting-go');
   for (const f of [mothU, lampU, jU]) g.off(f); wl.visible = true; pl.p.letGo(); pl.held = false; pl.pose = 'idle'; jl.removeFromParent(); jg.visible = false; seed.visible = false; m.root.visible = false; U.uLamp.value.set(0, -999, 0, 0); H.o.visible = false; g.phys.remove(H.col); g.scope.c = g.scope.c.filter(c => c !== H.col); FM.root.visible = true;
 }

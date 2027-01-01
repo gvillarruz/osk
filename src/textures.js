@@ -5,6 +5,23 @@ import { rng, TAU, clamp, lerp } from './util.js';
 import { make, blur, noiseT, fbmT, lum, detail, cells, carve, sm } from './relief.js';
 const R = rng(11), rr = (a, b) => a + (b - a) * R(), pick = a => a[R() * a.length | 0];
 const hsl = (h, s, l, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
+// Large close-up glows magnify even a single tinted or partially transparent
+// texel. Keep the colour in the material and store only radial falloff in alpha.
+export function glowMask() {
+  const size = 128, data = new Uint8Array(size * size * 4).fill(255);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const r = Math.hypot(x + .5 - size / 2, y + .5 - size / 2) * 2 / size;
+    const a = r < .18 ? lerp(1, .62, r / .18) : r < .5 ? lerp(.62, .14, (r - .18) / .32) : .28 * Math.max(0, 1 - r);
+    data[(y * size + x) * 4 + 3] = Math.round(a * 255);
+  }
+  const mask = new THREE.DataTexture(data, size, size);
+  mask.generateMipmaps = true;
+  mask.magFilter = THREE.LinearFilter;
+  mask.minFilter = THREE.LinearMipmapLinearFilter;
+  mask.needsUpdate = true;
+  return mask;
+}
+
 // Repeat a stroke across the borders so the texture tiles
 const wrap = (g, S, x, y, r, f) => { for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { const X = x + dx, Y = y + dy; if (X + r < 0 || X - r > S || Y + r < 0 || Y - r > S) continue; g.save(); g.translate(X, Y); f(g); g.restore(); } };
 // Brush dab: a tapered stroke with a dry-brush edge
@@ -160,7 +177,7 @@ export function paintTextures() {
   tex.petal = canvas(128, 64, g => { g.clearRect(0, 0, 128, 64); g.save(); g.translate(32, 40); g.fillStyle = '#ffd3e0'; g.beginPath(); g.moveTo(0, 20); g.bezierCurveTo(-26, 4, -18, -32, -4, -30); g.lineTo(0, -23); g.lineTo(4, -30); g.bezierCurveTo(18, -32, 26, 4, 0, 20); g.fill(); g.fillStyle = 'rgba(232,110,150,.5)'; g.beginPath(); g.ellipse(0, 12, 5, 9, 0, 0, TAU); g.fill(); g.restore(); g.save(); g.translate(96, 36); maple(g, 26, '#e0632f'); g.restore(); });
   // ---- Light, cloth and umbrellas -----------------------------------------------------
   tex.puff = canvas(256, 256, g => { for (let i = 0; i < 46; i++) { const a = R() * TAU, r = R() * 62, s = 26 + R() * 38, x = 128 + Math.cos(a) * r, y = 134 + Math.sin(a) * r * .66; const q = g.createRadialGradient(x, y - s * .2, 0, x, y, s); q.addColorStop(0, 'rgba(255,255,255,.42)'); q.addColorStop(.6, 'rgba(240,244,255,.2)'); q.addColorStop(1, 'rgba(230,236,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); } });
-  tex.glow = canvas(128, 128, g => { const q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(.18, 'rgba(255,255,255,.62)'); q.addColorStop(.5, 'rgba(255,255,255,.14)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); });
+  tex.glow = glowMask();
   tex.patchwork = canvas(512, 256, g => {
     const c = ['#d8553f', '#f0b95a', '#6fa3a8', '#f3e6c8', '#c9786a', '#8fae7e', '#e98f5b', '#5e7fa8'];
     for (let i = 0; i < 8; i++) {

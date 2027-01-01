@@ -1,23 +1,53 @@
 // The far shore. Morrow brings Tansy right up onto the stones, and nobody runs off without saying thank you.
-import * as THREE from 'three';
-import { V, clamp, lerp, smooth, hyp, ease, TAU, damp, dampAng, angDiff } from './util.js';
+import { V, clamp, smooth, ease, TAU, damp, angDiff } from './util.js';
 import { heightAt } from './terrain.js';
 import { DRAFT } from './newt.js';
-import { fwd } from './player.js';
-import { U } from './gfx.js';
-const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z)), NK = .36;
+import { U, mesh } from './gfx.js';
+import { rockGeo, rockMat } from './flora.js';
+const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
 // Anywhere on Morrow's head: az turns from the tip of her nose to her right, el climbs from her lips to her brow
 class Snout {
-  constructor(f) { this.f = f; const g = f.faceM.geometry; this.p = g.attributes.position; this.n = g.attributes.normal; this.u = new THREE.SphereGeometry(1, 72, 52).attributes.position; this.c = new Map(); }
-  one(az, el) { const k = Math.round(az * 40) + ',' + Math.round(el * 40); let r = this.c.get(k); if (r) return r; const x = Math.sin(az) * Math.cos(el), y = Math.sin(el), z = -Math.cos(az) * Math.cos(el); let b = 0, bd = -2; for (let i = 0; i < this.u.count; i++) { const d = x * this.u.getX(i) + y * this.u.getY(i) + z * this.u.getZ(i); if (d > bd) { bd = d; b = i; } } r = [V().fromBufferAttribute(this.p, b), V().fromBufferAttribute(this.n, b)]; this.c.set(k, r); return r; }
-  // Where that is in the world just now, and which way it faces
-  at(az, el, pad = 0) { const a = az * 40, e = el * 40, a0 = Math.floor(a), e0 = Math.floor(e), u = a - a0, v = e - e0, p = V(), n = V(); for (const [i, j, w] of [[0, 0, (1 - u) * (1 - v)], [1, 0, u * (1 - v)], [0, 1, (1 - u) * v], [1, 1, u * v]]) { const q = this.one((a0 + i) / 40, (e0 + j) / 40); p.addScaledVector(q[0], w); n.addScaledVector(q[1], w); } const h = this.f.head; h.updateWorldMatrix(true, false); h.localToWorld(p); n.transformDirection(h.matrixWorld); return { p: p.addScaledVector(n, pad), n }; }
+  constructor(f) {
+    this.face = f.faceM;
+    const geometry = this.face.geometry;
+    this.p = geometry.attributes.position;
+    this.n = geometry.attributes.normal;
+    this.cols = geometry.parameters.widthSegments;
+    this.rows = geometry.parameters.heightSegments;
+  }
+  // Barycentric interpolation on the actual triangle. Nearest vertices
+  // make the fingertips hop from one face to the next during the pat.
+  at(az, el, pad = 0) {
+    const x = (.75 - az / TAU) * this.cols, y = (.5 - el / Math.PI) * this.rows;
+    const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j;
+    const a = i + j * (this.cols + 1), b = a + (u > v ? 1 : this.cols + 1), c = a + this.cols + 2;
+    const tmp = V();
+    const sample = attr => V().fromBufferAttribute(attr, a).multiplyScalar(1 - Math.max(u, v))
+      .addScaledVector(tmp.fromBufferAttribute(attr, b), Math.abs(u - v))
+      .addScaledVector(tmp.fromBufferAttribute(attr, c), Math.min(u, v));
+    const p = this.face.localToWorld(sample(this.p));
+    const n = sample(this.n).transformDirection(this.face.matrixWorld);
+    return { p: p.addScaledVector(n, pad), n };
+  }
 }
 // Where the stones come down to the water
-export function landing(g) { const L = g.water.level, F = V(.91, 0, .41).normalize(), p = V(104, 0, -273); for (let i = 0; i < 90 && heightAt(p.x, p.z) < L + .20; i++) p.addScaledVector(F, .1); p.y = g.phys.floor(p.x, L + 2, p.z, .2).y; return { O: p, F }; }
+export function landing(g) { const L = g.water.level, F = V(.91, 0, .41).normalize(), p = V(104, 0, -273); for (let i = 0; i < 90 && heightAt(p.x, p.z) < L + .20; i++) p.addScaledVector(F, .1); p.y = g.phys.stand(p.x, p.z).y; return { O: p, F }; }
 export async function thankMorrow(g) {
   const pl = g.pl, P = pl.p, nw = g.newt, fy = g.ferry, R = fy.root, L = g.water.level, { O, F } = landing(g), S = V(-F.z, 0, F.x), Y = Math.atan2(-F.x, -F.z), sn = new Snout(fy), slim = g.gfx.cam.aspect < .8;
-  const at = (f, r, y) => O.clone().addScaledVector(F, f).addScaledVector(S, r).add(V(0, y, 0)), on = (f, r, y = 0) => { const q = at(f, r, 0), h = g.phys.floor(q.x, O.y + 3, q.z, .2).y; q.y = h + y; return q; };
+  const at = (f, r, y) => O.clone().addScaledVector(F, f).addScaledVector(S, r).add(V(0, y, 0)), on = (f, r, y = 0) => { const q = at(f, r, 0), h = g.phys.stand(q.x, q.z).y; q.y = h + y; return q; };
+  // A flat shelf at the edge of the flood. Morrow's moving collision
+  // volumes are above the bank, so the general floor query includes her.
+  // Keep the knees on the same dry surface throughout the farewell.
+  const slab = at(-.27, 0, .125);
+  const stone = rockGeo(48, '#93858a', 1), pos = stone.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    pos.setXYZ(i, pos.getX(i) * .84, Math.min(0, pos.getY(i) - .30), pos.getZ(i) * .66);
+  }
+  stone.computeVertexNormals();
+  const bank = g.add(mesh(stone, rockMat));
+  bank.position.copy(slab);
+  bank.rotation.y = Y;
+  g.col(g.phys.cyl(slab.x, slab.y - 1, slab.z, .48, 1, { surf: 'stone', cam: false }));
   // How she holds herself: s is how far out she still is, up how high she lifts her chin over the stones
   const M = { s: 13, t: 0, go: true, up: .05, u: 0, v: 0, dim: 0, back: 0 }, st = g.ferrySt = nw.st = { speed: 4, joy: .3, shut: 0, soft: 1, nod: 0, turn: 0, tilt: 0, nx: 0, ny: 0 };
   nw.off(); nw.st = g.ferrySt = st; nw.yaw = Y; pl.setMode('newt'); pl.held = false; g.cam.behind(Y, .2); let wash = 0;
@@ -33,18 +63,22 @@ export async function thankMorrow(g) {
     // She is off up the beach before her feet have finished landing. And then she remembers
     P.setFace('brave'); g.shot(on(6.9, -.3, .86), on(2.2, -1.2, .72), on(6.2, -.1, .84), on(3.7, -1.0, .76), 1.7, ease.io, slim ? 50 : 44, slim ? 46 : 38); M.dim = .5; pl.to(on(3.7, -1.15), 4.2); st.turn = -.25; st.nx = .5; await g.wait(.55); M.up = .2; st.joy = .2; st.tilt = -.16; g.audio.s('morrow', { ask: 1 }); await g.wait(.45); pl.goal = null; pl.vel.set(0, 0, 0); P.play('skid', { any: true }); P.setFace('wow'); g.audio.s('stones', { v: .6 }); await g.wait(.55); await g.say('Tansy', 'Oh! Wait —', 'wow'); pl.yawT = Y + Math.PI; P.gaze = () => sn.at(0, .5).p; await g.wait(.35);
     // Back she comes, both arms out
-    M.dim = 1; M.up = .13; g.shot(on(2.7, 3.6, 1.1), on(1.5, -.75, 1.0), on(1.5, 2.9, .9), at(-.35, 0, .55), 2.3, ease.io, slim ? 62 : 52, slim ? 52 : 38); P.setFace('tender'); st.turn = 0; st.nx = 0; st.tilt = 0; await pl.to(on(.62, -.10), 3.5); const H = { x: -.15, k: 0 }; pl.held = true; pl.vel.set(0, 0, 0); const p0 = pl.pos.clone(), y0 = pl.yaw; let k = 0; P.gaze = null;
+    M.dim = 1; M.up = .13; g.shot(on(2.7, 3.6, 1.1), on(1.5, -.75, 1.0), on(1.5, 2.9, .9), at(-.35, 0, .55), 2.3, ease.io, slim ? 62 : 52, slim ? 52 : 38); P.setFace('tender'); st.turn = 0; st.nx = 0; st.tilt = 0; await pl.to(on(.62, -.10), 3.5); const H = { x: -.20, k: 0 }; pl.held = true; pl.vel.set(0, 0, 0); const p0 = pl.pos.clone(), y0 = pl.yaw; let k = 0; P.gaze = null;
     // Close enough to lean on. Each hand finds its own place on that great wide nose
-    const in_ = g.each(dt => { k = Math.min(1, k + dt / .55); const e = ease.io(k), q = on(H.x, 0); pl.pos.lerpVectors(p0, q, e); pl.yaw = pl.yawT = y0 + angDiff(y0, Y + Math.PI) * e; }); let rub = 0, rb = 0; const ru = g.each(dt => { rb = damp(rb, rub, 4, dt); H.k += dt; });
-    const hand = (s, az, el) => { const q = () => { const w = s > 0 ? rb : 0, c = Math.sin(H.k * 2.5); return sn.at(az * (1 - w * .35), el + w * (.10 + .24 * c), .008); }; return { p: () => q().p, n: () => q().n }; }; const hL = hand(-1, .44, .30), hR = hand(1, -.40, .34);
-    P.play('bend', { any: true, d: .8 }); pl.pose = 'kneelhug'; M.up = .17; P.reach('L', hL.p, { n: hL.n, f: () => V(0, .9, 0).addScaledVector(F, -.5), rate: 8, up: .1 }); P.reach('R', hR.p, { n: hR.n, f: () => V(0, .9, 0).addScaledVector(F, -.5), rate: 8, up: .1 }); pl.st = { add: { hx: .22, sx: .40, nx: -.06, nz: .34, off: -.02 } }; await g.wait(.5); P.setFace('soft'); st.joy = .55; st.shut = 1; M.v = -.25; g.audio.s('morrow', { mm: 1 });
+    const in_ = g.each(dt => { k = Math.min(1, k + dt / .55); const e = ease.io(k), q = at(H.x, 0, .125); pl.pos.lerpVectors(p0, q, e); pl.yaw = pl.yawT = y0 + angDiff(y0, Y + Math.PI) * e; }); let rub = 0, rb = 0; const ru = g.each(dt => { rb = damp(rb, rub, 4, dt); H.k += dt; });
+    const hand = (s, az, el) => { const q = () => { const w = s > 0 ? rb : 0, c = Math.sin(H.k * 2.5); return sn.at(az * (1 - w * .35), el + w * (.05 + .14 * c), .003); }; return { p: () => q().p, n: () => q().n }; }; const hL = hand(-1, .255, .39), hR = hand(1, -.25, .44);
+    // A second bend on top of kneeling drives her face through the snout.
+    // Step onto the ledge, then drop to her knees and reach out.
+    M.up = .22;
+    await g.wait(.19);
+    pl.pose = 'kneelhug'; P.reach('L', hL.p, { n: hL.n, f: () => V(0, .9, 0).addScaledVector(F, -.5), rate: 8, up: .1 }); P.reach('R', hR.p, { n: hR.n, f: () => V(0, .9, 0).addScaledVector(F, -.5), rate: 8, up: .1 }); pl.st = { add: { hx: .12, sx: .19, nx: -.03, nz: .08, off: -.017 } }; await g.wait(.31); P.setFace('soft'); st.joy = .55; st.shut = 1; M.v = -.25; g.audio.s('morrow', { mm: 1 });
     g.shot(on(1.45, 2.25, 1.02), at(-.36, .02, .66), on(1.20, 2.05, .98), at(-.34, 0, .68), 7, ease.io, slim ? 54 : 46, slim ? 50 : 42); await g.wait(1.9); await g.say('Tansy', 'Thank you, Morrow. Thank you, thank you.', 'tender'); await g.wait(.4);
     // A good long rub, just above the nose
-    pl.st = { add: { sx: .06, nx: -.10, nz: .05 } }; rub = 1; P.setFace('happy'); P.gaze = () => sn.at(0, .95).p; g.shot(on(.85, -2.5, 1.02), at(-.40, 0, .68), on(.65, -2.25, .98), at(-.40, 0, .70), 7, ease.io, slim ? 56 : 46, slim ? 52 : 42); for (const d of [.3, 1.5, 2.7]) g.later(d, () => g.audio.s('pat', { v: .6 })); await g.wait(1.3); await g.say('Tansy', 'That was the best ride EVER.', 'joy'); st.shut = 0; st.joy = .75; await g.wait(.5);
+    pl.st = { add: { hx: .09, sx: .12, nx: -.10, nz: -.08, off: -.019 } }; rub = 1; P.setFace('happy'); P.gaze = () => sn.at(0, .95).p; g.shot(on(.85, -2.5, 1.02), at(-.40, 0, .68), on(.65, -2.25, .98), at(-.40, 0, .70), 7, ease.io, slim ? 56 : 46, slim ? 52 : 42); for (const d of [.3, 1.5, 2.7]) g.later(d, () => g.audio.s('pat', { v: .6 })); await g.wait(1.3); await g.say('Tansy', 'That was the best ride EVER.', 'joy'); st.shut = 0; st.joy = .75; await g.wait(.5);
     // And she says so too, all over Tansy
-    M.up = .18; st.nod = .12; await g.wait(.45); M.v = -.6; M.up = .13; st.nod = 0; g.audio.s('morrow', { v: 1 }); g.audio.s('breath', { v: 1 }); { const a = sn.at(0, .25, .05), n = a.n; for (let i = 0; i < 26; i++) g.fx.add(a.p.clone().add(V((Math.random() - .5) * .25, 0, (Math.random() - .5) * .25)), n.clone().multiplyScalar(1.6 + Math.random() * 1.8).add(V((Math.random() - .5) * .9, .5 + Math.random() * .8, (Math.random() - .5) * .9)), .5 + Math.random() * .5, .02 + Math.random() * .035, [.85, 1, 1.1, .8], -3.2, .5); } g.breeze = F.clone().multiplyScalar(7); P.setFace('shut'); pl.st = { add: { sx: -.10, nx: .05 } }; rub = 0; await g.wait(.55); g.breeze = null; P.setFace('joy'); await g.wait(.9);
+    M.up = .22; st.nod = .06; await g.wait(.45); M.v = -.28; M.up = .20; st.nod = 0; g.audio.s('morrow', { v: 1 }); g.audio.s('breath', { v: 1 }); { const a = sn.at(0, .25, .05), n = a.n; for (let i = 0; i < 26; i++) g.fx.add(a.p.clone().add(V((Math.random() - .5) * .25, 0, (Math.random() - .5) * .25)), n.clone().multiplyScalar(1.6 + Math.random() * 1.8).add(V((Math.random() - .5) * .9, .5 + Math.random() * .8, (Math.random() - .5) * .9)), .5 + Math.random() * .5, .02 + Math.random() * .035, [.85, 1, 1.1, .8], -3.2, .5); } g.breeze = F.clone().multiplyScalar(7); P.setFace('shut'); pl.st = { add: { hx: .095, sx: .09, nx: .05, off: -.019 } }; rub = 0; await g.wait(.55); g.breeze = null; P.setFace('joy'); await g.wait(.9);
     // One step back. One thing to ask
-    P.letGo(); pl.pose = 'idle'; pl.st = {}; M.up = .24; M.dim = 1; g.off(in_); { const a = pl.pos.clone(), b = on(.62, 0); let t = 0; const bk = g.each(dt => { t = Math.min(1, t + dt / .8); pl.st = { speed: t < 1 ? .6 : 0 }; pl.pos.lerpVectors(a, b, ease.io(t)); pl.pos.y = g.phys.floor(pl.pos.x, O.y + 2, pl.pos.z, .2).y; }); await g.wait(.85); g.off(bk); pl.st = {}; } g.off(ru);
+    P.letGo(); pl.pose = 'idle'; pl.st = {}; M.up = .24; M.dim = 1; g.off(in_); { const a = pl.pos.clone(), b = on(.62, 0); let t = 0; const bk = g.each(dt => { t = Math.min(1, t + dt / .8); pl.st = { speed: t < 1 ? .6 : 0 }; pl.pos.lerpVectors(a, b, ease.io(t)); pl.pos.y = g.phys.stand(pl.pos.x, pl.pos.z).y; }); await g.wait(.85); g.off(bk); pl.st = {}; } g.off(ru);
     P.gaze = () => sn.at(0, .8).p; g.shot(on(.75, 3.0, 1.10), at(slim ? -.32 : -.55, 0, .74), on(.55, 2.7, 1.06), at(slim ? -.30 : -.50, 0, .76), 6.5, ease.io, slim ? 64 : 42, slim ? 60 : 38); g.cam.shot.low = 1; P.setFace('tender'); await g.say('Tansy', 'I’ve got to go and find my sister now. Will you wait for us?', 'tender'); st.nod = -.22; M.up = .15; await g.wait(.4); st.nod = .08; M.up = .24; await g.wait(.35); st.nod = -.10; M.up = .12; st.joy = .6; await g.lines([['Morrow', 'Mmmm-orrow.']]); await g.wait(.3);
     // She puts her chin down on the stones, and keeps her lamps on the path
     pl.held = false; P.gaze = null; P.setFace('brave'); const gate = on(6.3, 1.2); st.joy = .2; st.nod = 0; M.up = .05; M.dim = .35; g.shot(at(-6.4, 1.9, 2.5), at(1.5, .5, .5), at(-5.6, 1.7, 2.35), at(3.4, .6, 1.0), 7.5, ease.io, slim ? 60 : 48, slim ? 56 : 42); const w = pl.to(gate, 1.75); g.audio.s('ferry', { v: .5 }); await g.wait(2.1); await w; pl.yawT = yawTo(gate, at(-2, 0, 0)); P.gaze = () => sn.at(0, .8).p; await g.wait(.55); pl.pose = 'wave'; P.setFace('happy'); st.joy = .8; M.v = .8; await g.wait(1.7); pl.pose = 'idle'; P.gaze = null; pl.yawT = Y; await g.wait(.45);

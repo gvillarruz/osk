@@ -82,7 +82,15 @@ export class Ferry {
     if ((this.blT -= dt) < 0) { this.bl += dt / .34; if (this.bl >= 1) { this.bl = 0; this.blT = 2.5 + Math.random() * 4.5; } } const joy = st.joy || 0; this.op = damp(this.op, st.sleepy ? 0 : lerp(st.vy == null ? .92 : 1, 0, smooth(.35, .8, st.shut ?? joy)), 7, dt); this.sm = damp(this.sm, lerp(.15, .95, joy), 5, dt); this.uE.value.set(this.op * (1 - Math.pow(Math.sin(this.bl * Math.PI), .7)), this.sm, 0, 0); this.uG.value.x = damp(this.uG.value.x, clamp(-(st.turn || 0) * 1.6 + Math.sin(t * .31) * .35, -1, 1), 4, dt); this.uG.value.y = damp(this.uG.value.y, Math.sin(t * .23) * .25, 4, dt); this.uMo.value.x = damp(this.uMo.value.x, lerp(.62, 1.05, joy), 4, dt); this.uMo.value.y = damp(this.uMo.value.y, joy > .6 ? .55 : 0, 5, dt); this.uMo.value.z = damp(this.uMo.value.z, joy, 4, dt);
     { // Lit, they brighten in the dark, flutter when she is knocked, and go out with a blink
       const dk = this.dark ?? 1, v = this.hl.value = damp(this.hl.value, this.hlT * this.hlK, this.hlT > this.hl.value ? 2.6 : 7, dt), lid = clamp(this.uE.value.x * 1.4), on = v * lid; for (const s of this.eyeGlow) s.material.opacity = on * lerp(.05, .26, dk); this.beamU.op.value = on * lerp(.05, 1, dk); this.beamU.uLv.value = this.lv ?? this.root.position.y; for (const m of this.beams) m.visible = on > .02; if (this.root.visible) { const p = this.hp ||= V(), q = this.hq ||= V(); this.head.updateWorldMatrix(true, false); p.set(0, 1.0, -2.4).applyMatrix4(this.head.matrixWorld); q.set(0, .86, -12).applyMatrix4(this.head.matrixWorld).sub(p).normalize(); U.uHead.value.set(p.x, p.y, p.z, on * lerp(.12, 1, dk)); const l = hyp(q.x, q.z) || 1; U.uHdir.value.set(q.x / l, q.z / l); this.hd = q; this.hon = on * dk; } else if (U.uHead.value.w) U.uHead.value.w = 0; }
-    this.lamps.forEach((l, i) => { l.rotation.z = Math.sin(t * 1.5 + i) * .07 * (.4 + mv); l.rotation.x = Math.cos(t * 1.2 + i) * .06; });
+    // Keep the empty hook below the passengers' hands. The rescue lantern only rides with the driver.
+    this.fold = damp(this.fold || 0, st.passenger ? 1 : 0, 6, dt);
+    this.hookPost.rotation.set(-1.36 * this.fold, 0, -.29 * this.fold);
+    // Respond to the same bank and swell on both sides, with very little residual swing at cruising speed.
+    const tilt = clamp((st.bank || 0) * .06, -.14, .14) + Math.sin(t * 1.1) * (.004 + .014 * mv);
+    for (const l of this.lamps) {
+      l.rotation.z = damp(l.rotation.z, tilt, 5, dt);
+      l.rotation.x = damp(l.rotation.x, Math.cos(t * .9) * (.005 + .015 * mv), 5, dt);
+    }
   }
 }
 // Sprouts: seed-bulb spirits with two leaves and a face that changes ------------------------------------

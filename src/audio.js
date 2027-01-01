@@ -141,6 +141,40 @@ export class Audio {
       case 'moth': { const N = [54, 57, 62, 61, 57], D = [.75, .75, 1.7, .8, 2.2], v = (o.v ?? 1), a = o.from || 0, b = o.to ?? 5, sl = o.slow || 1; let t = o.delay || 0; for (let i = a; i < b; i++) { const f = hz(N[i] + (o.up || 0)), d = D[i] * sl; if (o.lit) { this.held('choir', [N[i] + 12, N[i] + 24], d * 1.1, .42 * v, t); this.ring('box', N[i] + 24, .5 * v, 0, t); this.ring('harp', N[i] + 12, .5 * v, 0, t); } else { this.tone(f * .93, d * 1.25, .30 * v, 'sine', f, p, .95, t); this.tone(f * .465, d * 1.25, .26 * v, 'triangle', f * .5, p, .8, t); this.tone(f * 1.87, d, .055 * v, 'sawtooth', f * 2, p, 1, t + .04); this.puff(f * 3.2, 5, d, .16 * v, 'bandpass', f * 4, p, t); } t += d * .92; } break; }
       // The same tune, as small as it can be made: what the wind has been playing on the chimes all along
       case 'tune': { const N = [78, 81, 86, 85, 81], D = [.42, .42, .95, .42, 1.3]; let t = o.delay || 0; N.slice(0, o.n || 5).forEach((n, i) => { const f = hz(n + (o.up || 0)) * (1 + (r() - .5) * .006); this.tone(f * .985, D[i] * 1.6, .10 * (o.v ?? 1), 'sine', f, p, 1, t); this.tone(f * 2.01, D[i], .018 * (o.v ?? 1), 'sine', 0, p, 1, t + .01); this.puff(f, 9, D[i] * .9, .10 * (o.v ?? 1), 'bandpass', 0, p, t); t += D[i]; }); break; }
+      // The lighthouse. Soft edges on the two wings arrive slightly apart.
+      // Keep these on the effects bus so dialogue still ducks the wind.
+      case 'wingWash': {
+        const v = o.v ?? 1;
+        for (const side of [-1, 1]) {
+          const lag = side < 0 ? 0 : .042;
+          this.puff(660, 1.1, .72, .23 * v, 'bandpass', 105, p + side * .62, lag);
+          this.puff(3200, .85, .28, .048 * v, 'bandpass', 880, p + side * .40, lag + .075);
+        }
+        this.tone(103, .69, .12 * v, 'sine', 41, p, .18, .054);
+        break;
+      }
+      case 'lampDraw': {
+        // Glass and air being drawn inward. Each side narrows towards the
+        // beacon as the ring of moths contracts, then stops at the blackout.
+        const u = clamp(o.progress ?? 0), v = (.25 + u * u) * (o.v ?? 1);
+        for (const side of [-1, 1]) {
+          const pan = side * (.82 - .75 * u);
+          this.puff(490 + u * 870, 2.4, .40, .095 * v, 'bandpass', 840 + u * 1050, pan);
+          this.puff(2100 + r() * 1500, 5, .23, .036 * v, 'bandpass', 5500, pan, .035);
+        }
+        break;
+      }
+      case 'lampOut': {
+        // The lamp casing ticks as the light pinches off, with a short
+        // reflection from the other side of the tower and a low air thump.
+        this.puff(3400, 1.9, .095, .18, 'bandpass', 1100, -.16);
+        this.tone(1740, .55, .042, 'sine', 1660, -.14, .48);
+        this.tone(2823, .34, .021, 'sine', 2800, .28, .4, .027);
+        this.puff(155, .7, .96, .47, 'lowpass', 46, 0, .028);
+        this.tone(95, 1.2, .16, 'sine', 32, 0, .3, .036);
+        this.puff(1800, 1.6, .24, .041, 'bandpass', 650, .46, .165);
+        break;
+      }
       case 'beat': { const v = o.v ?? 1; this.puff(95, .5, 1.1, .75 * v, 'lowpass', 45, p); this.puff(420, .6, .9, .20 * v, 'bandpass', 130, p); this.tone(52, .9, .26 * v, 'sine', 30, p, .3); break; }
       case 'gale': { const v = o.v ?? 1; this.puff(260, .5, 1.5, .55 * v, 'bandpass', 1500, p); this.puff(110, .6, 1.4, .5 * v, 'lowpass', 60, p); break; }
       case 'curl': for (let i = 0; i < 9; i++) this.tone(420 + i * 85, .035, .05, 'triangle', 300, 0, .15, i * .017); this.puff(380, .7, .75, .30, 'bandpass', 1700); break;

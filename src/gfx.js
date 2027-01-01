@@ -150,7 +150,10 @@ export function toon(o = {}) {
           if(abs(vWP.x)<5.93&&abs(vWP.z)<4.43&&vWP.y>12.5&&vWP.y<16.17){ vec3 q=vWP-vec3(0.,15.1,0.),nW=normalize((vec4(normal,0.)*viewMatrix).xyz),dw=vec3(1.2,13.7,6.2)-vWP; float lw=dot(nW,-normalize(q))*.5+.5; outgoingLight=outgoingLight*vec3(1.02,.90,.78)*(.80+.20*lw)+diffuseColor.rgb*(vec3(.80,.50,.24)*(.16+.98*lw*lw)/(1.+dot(q,q)*.055)+vec3(.13,.20,.25)*max(dot(nW,normalize(dw)),0.)/(1.+dot(dw,dw)*.03)); } ${o.post || ''} ${o.soak ? wsub(WETP) : ''} }
         outgoingLight*=mix(.50,1.,mothShade(vWP.xz));
         #include <opaque_fragment>`)
-      .replace('#include <fog_fragment>', (o.noFog ? '' : 'gl_FragColor.rgb=fogged(gl_FragColor.rgb,vWP);') + ' gl_FragColor.rgb=safe3(gl_FragColor.rgb);');
+      .replace('#include <fog_fragment>', (o.noFog ? '' : 'gl_FragColor.rgb=fogged(gl_FragColor.rgb,vWP);') + ' gl_FragColor.rgb=safe3(gl_FragColor.rgb);'
+        // Opaque character pixels mark the existing scene target. Coverage
+        // survives MSAA resolve, without another mask texture or scene pass.
+        + (PEOPLE.test(o.key || '') ? ' if(uJoy.y>.01) gl_FragColor.a=0.;' : ''));
   };
   const key = [o.key || '', o.wind || '', rim, back, o.soft ? 1 : 0, o.noFog ? 1 : 0, o.lod ? 'L' : '', rel ? 'R' : '', o.soak ? 'W' + [o.wsc ?? 21, o.wdk ?? .3, o.wgl ?? 1] : ''].join('|');
   m.customProgramCacheKey = () => key;
@@ -270,8 +273,35 @@ export class Gfx {
       uniforms: { tDiffuse: u(null), uExp: u(1), uSat: u(1.1), uTint: u(new THREE.Color(1, 1, 1)), uVig: u(.35), uT: u(0), uRes: u(new THREE.Vector2(1, 1)), uPaint: u(1), uCrisp: u(0), uCon: u(.10), uSun: u(new THREE.Vector3(.5, .5, 0)), uSunC: u(new THREE.Color(1, .9, .7)), tDepth: u(null), uLens: u(new THREE.Vector4(0, 5, .12, 1600)), uDread: u(0), tSoft: u(null), uDrain: u(0), uSpk: u(new THREE.Vector4(0, 0, 0, 0)), uPool: u(Array.from({ length: 12 }, () => new THREE.Vector4(0, -999, 0, 0))), uIVP: u(new THREE.Matrix4()), uHasZ: u(1) },
       vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader: SAFE + `uniform sampler2D tDiffuse; vec3 tap(vec2 p){ return safe3(texture2D(tDiffuse,p).rgb); } float dh(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float dn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(dh(i),dh(i+vec2(1,0)),f.x),mix(dh(i+vec2(0,1)),dh(i+vec2(1,1)),f.x),f.y); } uniform float uDread,uExp,uSat,uVig,uT,uPaint,uCrisp,uCon;uniform vec3 uTint,uSun,uSunC;uniform vec2 uRes;uniform vec4 uLens;uniform highp sampler2D tDepth;uniform sampler2D tSoft;uniform float uDrain,uHasZ;uniform vec4 uSpk,uPool[12];uniform mat4 uIVP;varying vec2 vUv;
-        float cz(float z){ float f=uLens.y; return clamp((z>f?.9:1.15)*(abs(z-f)-f*.10)/max(z,.3),0.,1.)*uLens.x; } float coc(vec2 uv){ return cz(uLens.z*uLens.w/(uLens.w-texture2D(tDepth,uv).r*(uLens.w-uLens.z))); }
-        vec3 lens(vec2 uv,vec3 c0){ float R=coc(uv); vec3 s=mix(c0,min(texture2D(tSoft,uv).rgb,vec3(3.)),smoothstep(.12,.4,R)); float w=1.; float px=uRes.y*.0125; float a0=6.2832*fract(52.98*fract(dot(floor(uv*uRes),vec2(.0671,.00584))))*.16; for(int i=1;i<30;i++){ float a=a0+float(i)*2.39996,r=sqrt(float(i)/30.); vec2 q=uv+vec2(cos(a),sin(a))*r*px/uRes; vec4 T=texture2D(tSoft,q); float C=cz(T.a),k=smoothstep(r-.12,r+.04,min(C,max(R,C*.6))); vec3 t=min(T.rgb,vec3(3.)); k*=1.+dot(t,vec3(.25)); s+=t*k; w+=k; } return s/w; }
+        float cz(float z){
+          float f=uLens.y;
+          return clamp((z>f?.9:1.15)*(abs(z-f)-f*.10)/max(z,.3),0.,1.)*uLens.x;
+        }
+        vec3 lens(vec2 uv,vec3 c0,float actor){
+          float z=uLens.z*uLens.w/(uLens.w-texture2D(tDepth,uv).r*(uLens.w-uLens.z));
+          float R=cz(z);
+          // A sharp foreground must not gather distant bokeh or nearer
+          // grass. Keep the existing sample budget for out-of-focus areas.
+          if(R<.015 || actor>.98) return c0;
+          vec4 centre=texture2D(tSoft,uv);
+          float nearPlane=max(.05,z*.12);
+          float centreWeight=1.-smoothstep(nearPlane,nearPlane*2.,abs(centre.a-z));
+          vec3 s=mix(c0,min(centre.rgb,vec3(3.)),smoothstep(.12,.4,R)*centreWeight);
+          float w=1.,px=uRes.y*.0125;
+          float a0=6.2832*fract(52.98*fract(dot(floor(uv*uRes),vec2(.0671,.00584))))*.16;
+          for(int i=1;i<30;i++){
+            float a=a0+float(i)*2.39996,r=sqrt(float(i)/30.);
+            vec2 q=uv+vec2(cos(a),sin(a))*r*px/uRes;
+            vec4 T=texture2D(tSoft,q);
+            float k=smoothstep(r-.12,r+.04,min(cz(T.a),R));
+            k*=1.-smoothstep(nearPlane,nearPlane*2.,abs(T.a-z));
+            vec3 t=min(T.rgb,vec3(3.));
+            k*=1.+dot(t,vec3(.25));
+            s+=t*k;
+            w+=k;
+          }
+          return mix(c0,s/w,smoothstep(.015,.12,R)*(1.-actor));
+        }
         float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
         // Adjacent quadrants share their centre and axes. Read each pixel
         // once and blend by variance so nearby patches don't swap on a pan.
@@ -298,11 +328,50 @@ export class Gfx {
           }
           return sum/weight;
         }
-        void main(){ vec3 c=tap(vUv); if(uPaint>.5){ float z=texture2D(tDepth,vUv).r; z=uLens.z*uLens.w/(uLens.w-z*(uLens.w-uLens.z)); float k=mix(.16,.70,smoothstep(3.5,15.,z)); c=mix(c,kuw(vUv,c),k); } if(uCrisp>.01){ vec2 e=.9/uRes; vec3 s=(tap(vUv+vec2(e.x,0.))+tap(vUv-vec2(e.x,0.))+tap(vUv+vec2(0.,e.y))+tap(vUv-vec2(0.,e.y)))*.25,d=c-s; float m=max(max(abs(d.r),abs(d.g)),abs(d.b)); c=max(c+d*uCrisp/(1.+m*5.),0.); } if(uLens.x>.01) c=lens(vUv,c);
+        void main(){
+          vec4 centre=texture2D(tDiffuse,vUv);
+          vec3 c=safe3(centre.rgb);
+          float actor=(1.-smoothstep(.01,.97,centre.a))*smoothstep(.5,.85,uDrain);
+          if(uPaint>.5){ float z=texture2D(tDepth,vUv).r; z=uLens.z*uLens.w/(uLens.w-z*(uLens.w-uLens.z)); float k=mix(.16,.70,smoothstep(3.5,15.,z)); c=mix(c,kuw(vUv,c),k); } if(uCrisp>.01){ vec2 e=.9/uRes; vec3 s=(tap(vUv+vec2(e.x,0.))+tap(vUv-vec2(e.x,0.))+tap(vUv+vec2(0.,e.y))+tap(vUv-vec2(0.,e.y)))*.25,d=c-s; float m=max(max(abs(d.r),abs(d.g)),abs(d.b)); c=max(c+d*uCrisp/(1.+m*5.),0.); } if(uLens.x>.01) c=lens(vUv,c,actor);
           if(uSun.z>.004&&uLens.y>0.){ vec2 st=(uSun.xy-vUv)/15.,q=vUv+st*h(floor(vUv*uRes)+.5); float ac=0.,w=1.; for(int i=0;i<14;i++){ vec2 e=(q-uSun.xy)*vec2(uRes.x/uRes.y,1.); float b=dot(min(tap(clamp(q,.002,.998)),vec3(2.)),vec3(.36,.5,.14)); ac+=smoothstep(.55,1.15,b)*smoothstep(.85,.05,length(e))*w; w*=.95; q+=st; } c+=uSunC*min(ac,4.2)*.075*uSun.z; }
           c*=uExp*uTint; float l=dot(c,vec3(.2126,.7152,.0722)); float mxc=max(c.r,max(c.g,c.b)),mnc=min(c.r,min(c.g,c.b)); c=max(mix(vec3(l),c,uSat+.22*(1.-(mxc-mnc)/max(mxc,.001))),0.);
-          // Colour goes out of the valley as the gladness goes out of Tansy, and what is left of it lies round her like a wet wash on paper, with a bleeding edge
-          if(uDrain>.002){ float in1; float wm=clamp((c.r-c.b*1.7)*2.,0.,1.)*clamp((c.r-c.g*1.12)*6.,0.,1.)*smoothstep(.62,1.2,c.r); if(uHasZ>.5){ float dz=texture2D(tDepth,vUv).r; vec4 w=uIVP*vec4(vUv*2.-1.,dz*2.-1.,1.); w.xyz/=w.w; float n=dn(w.xz*.55+w.y*.4)*.6+dn(w.xz*2.3-w.y*1.7)*.4; in1=0.; float e=0.; vec3 q=(w.xyz-uSpk.xyz)*vec3(1.,.8,1.); float rr=uSpk.w; if(rr>.02){ float d=length(q)/rr+(n-.5)*.42; in1=smoothstep(1.,.62,d); e=smoothstep(.16,.0,abs(d-.93)); } for(int i=0;i<12;i++){ vec4 P=uPool[i]; if(P.w<.05) continue; float d=length((w.xyz-P.xyz)*vec3(1.,.7,1.))/P.w+(n-.5)*.42; in1=max(in1,smoothstep(1.,.62,d)); e=max(e,smoothstep(.16,.0,abs(d-.93))); } e*=step(dz,.99999); c*=1.+e*.10*uDrain; } else in1=clamp(1.15-uDrain,0.,1.); float lg=dot(c,vec3(.27,.58,.15)); vec3 gy=vec3(lg)*vec3(.90,.965,1.09)*mix(1.,.86,uDrain); gy=mix(gy,vec3(.40,.43,.47)*.62,.10*uDrain); float k=uDrain*(1.-in1); c=mix(c,gy,k*(1.-.75*wm)); }
+          // In the last few metres of the colour wash, use the actual
+          // silhouette. A small sphere would relight grass under her feet.
+          if(uDrain>.002){
+            float wm=clamp((c.r-c.b*1.7)*2.,0.,1.)*clamp((c.r-c.g*1.12)*6.,0.,1.)*smoothstep(.62,1.2,c.r);
+            float rr=uSpk.w;
+            float in1=clamp(1.15-uDrain,0.,1.);
+            if(uHasZ>.5){
+              float dz=texture2D(tDepth,vUv).r;
+              vec4 w=uIVP*vec4(vUv*2.-1.,dz*2.-1.,1.);
+              w.xyz/=w.w;
+              float n=dn(w.xz*.55+w.y*.4)*.6+dn(w.xz*2.3-w.y*1.7)*.4;
+              in1=0.;
+              float e=0.;
+              if(rr>.02){
+                vec3 q=(w.xyz-uSpk.xyz)*vec3(1.,.8,1.);
+                float d=length(q)/rr+(n-.5)*.42;
+                float wash=smoothstep(1.10,3.4,rr);
+                float onActor=actor*(1.-smoothstep(.72,1.10,length(q)));
+                in1=mix(onActor*smoothstep(.02,.44,rr),1.-smoothstep(.62,1.,d),wash);
+                e=(1.-smoothstep(0.,.16,abs(d-.93)))*wash;
+              }
+              for(int i=0;i<12;i++){
+                vec4 P=uPool[i];
+                if(P.w<.05) continue;
+                float d=length((w.xyz-P.xyz)*vec3(1.,.7,1.))/P.w+(n-.5)*.42;
+                in1=max(in1,1.-smoothstep(.62,1.,d));
+                e=max(e,1.-smoothstep(0.,.16,abs(d-.93)));
+              }
+              c*=1.+e*step(dz,.99999)*.10*uDrain;
+            }else{
+              in1=max(in1,actor*smoothstep(.02,.44,rr)*(1.-smoothstep(1.10,3.4,rr)));
+            }
+            float lg=dot(c,vec3(.27,.58,.15));
+            vec3 gy=vec3(lg)*vec3(.90,.965,1.09)*mix(1.,.86,uDrain);
+            gy=mix(gy,vec3(.40,.43,.47)*.62,.10*uDrain);
+            c=mix(c,gy,uDrain*(1.-in1)*(1.-.75*wm));
+          }
           // Near the First Moth the colour runs out of things, all but what is lit by a flame, and the dark comes in from the sides like smoke
           if(uDread>.002){ float lg=dot(c,vec3(.3,.55,.15)),wm=clamp((c.r-c.b)*2.2,0.,1.); c=mix(c,vec3(lg)*vec3(.72,.62,1.08),uDread*.58*(1.-wm)); vec2 q=(vUv-.5)*vec2(1.,.92); float a=atan(q.y,q.x),s=dn(vec2(cos(a),sin(a))*2.4+vec2(uT*.13,-uT*.21))*.6+dn(q*9.+vec2(-uT*.3,uT*.24))*.4; float e=smoothstep(.30,.74,length(q)+(s-.5)*.34); c*=1.-uDread*e*.93; c+=vec3(.010,.008,.030)*uDread*e; }
           { float gn=clamp((c.g-c.b)*2.2,0.,1.)*clamp((c.g-c.r*.82)*4.,0.,1.); float gl=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(gl)*vec3(.70,1.06,.36)+c*vec3(.14,.06,.10),gn*smoothstep(.30,.95,c.g)*.55); }
@@ -322,7 +391,14 @@ export class Gfx {
     this.composer?.dispose();
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples }); if (q !== 'low') rt.depthTexture = new THREE.DepthTexture(4, 4);
     this.composer = new EffectComposer(r, rt); this.composer.addPass(new RenderPass(this.scene, this.cam)); this.keep?.dispose(); this.keep = null; U.uSR.value.x = 0; this.mirror ??= true; if (q !== 'low') { this.steps = q === 'high' && !ph ? 20 : 15; this.composer.addPass(this.keep = new Keep(this, ph ? 3 : 2.5)); }
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .4, .75, .82); { const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = SAFE + hp.fragmentShader.replace(/vec4 texel = texture2D\( ?tDiffuse, vUv ?\);/, 'vec4 texel = vec4(safe3(texture2D(tDiffuse,vUv).rgb),1.);'); } this.composer.addPass(this.bloom); this.soft?.dispose(); this.soft = null; if (q !== 'low') this.composer.addPass(this.soft = new Soft(this));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .4, .75, .82); { const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = SAFE + hp.fragmentShader.replace(/vec4 texel = texture2D\( ?tDiffuse, vUv ?\);/, 'vec4 texel = vec4(safe3(texture2D(tDiffuse,vUv).rgb),1.);'); }
+    // Keep additive bloom in RGB without adding its glow to the coverage channel.
+    Object.assign(this.bloom.blendMaterial, {
+      blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor
+    });
+    this.composer.addPass(this.bloom);
+    this.soft?.dispose(); this.soft = null; if (q !== 'low') this.composer.addPass(this.soft = new Soft(this));
     const keep = this.final?.uniforms; this.final = new ShaderPass(this.grade); if (keep) for (const k in keep) if (k !== 'tDiffuse') this.final.uniforms[k].value = keep[k].value;
     this.final.uniforms.uPaint.value = q === 'low' || ph ? 0 : 1; this.final.uniforms.uHasZ.value = q === 'low' ? 0 : 1; this.final.uniforms.uCrisp.value = ph ? .55 : q === 'low' ? .35 : .12; this.final.uniforms.uCon.value = ph ? .34 : .16; this.composer.addPass(this.final); this.resize();
   }

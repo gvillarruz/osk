@@ -2,15 +2,34 @@
 import * as THREE from 'three';
 import { toon, tex, paint, merge, mesh, place, tube, ball, cyl, box, canvas, glowSprite, outline, U } from './gfx.js';
 import { V, rng, TAU, smooth, hyp, noise, lerp, col, clamp } from './util.js';
-import { heightAt, PLACES } from './terrain.js';
+import { heightAt, PIER_YAW, PLACES } from './terrain.js';
 import { TILE } from './textures.js';
 import { Room } from './room.js';
 import { Lamp } from './lamp.js';
+import { windmillBank } from './windmillBank.js';
+import { ferryPier } from './ferryPier.js';
 import { canopy, leafMat, barkMat, rockMat, isleMat, plainMat, rootMat, rockGeo, arch, partsOf, plantMat, leafOf, lotus } from './flora.js';
 const R = rng(5), rr = (a, b) => a + (b - a) * R();
 let M; export const mats = () => M ||= { wood: toon({ key: 'tx', map: tex.wood, vc: true }), tile: toon({ key: 'tx', map: tex.tiles, vc: true, side: THREE.DoubleSide }), tileG: toon({ key: 'txg', map: tex.tiles, vc: true, relief: false }), stone: toon({ key: 'tx', map: tex.stone, vc: true }), plaster: toon({ key: 'plas', map: tex.plaster, vc: true, color: '#fff1e6', post: 'outgoingLight+=diffuseColor.rgb*vec3(.25,.165,.075)*dot(uAmb,vec3(.4));' }), thatch: toon({ key: 'tx', map: tex.thatch, vc: true, side: THREE.DoubleSide, rim: .2 }), plasterD: toon({ key: 'plas', map: tex.plaster, vc: true, side: THREE.DoubleSide, post: 'outgoingLight+=diffuseColor.rgb*vec3(.25,.165,.075)*dot(uAmb,vec3(.4));' }), glass: toon({ key: 'pl2', color: '#ffe9b0', emissive: '#ffbf5e', ei: .25 }), cloth: toon({ key: 'cloth', vc: true, side: THREE.DoubleSide, wind: 'cloth', back: .4 }) };
 export const uvs = (g, s) => { const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv; for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)); if (ay > .7) u.setXY(i, p.getX(i) * s, p.getZ(i) * s); else if (ax > .7) u.setXY(i, p.getZ(i) * s, p.getY(i) * s); else u.setXY(i, p.getX(i) * s, p.getY(i) * s); } return g; };
 const B = (w, h, d, x, y, z, c, s = .4, ry = 0) => { const g = uvs(box(w, h, d, c), s); return place(g, x, y, z, 0, ry); };
+
+// Always evaluate a shared corner from the same half-step angle, even
+// at the far side of the spiral. Map the entire landing in one grain frame.
+export function landingTread(mid, width, height, index, centre, step) {
+  const board = box(width, .16, 1, '#b98a62'), { position, uv, normal } = board.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const r = mid + Math.sign(position.getX(i)) * width / 2;
+    const edge = index + Math.sign(position.getZ(i)) * .5;
+    const a = edge * step + .9, local = (edge - centre) * step;
+    const y = position.getY(i), x = r * Math.cos(local), z = r * Math.sin(local);
+    position.setXYZ(i, r * Math.cos(a), height + y, r * Math.sin(a));
+    if (Math.abs(normal.getY(i)) > .7) uv.setXY(i, (x - mid) * .6, z * .6);
+    else uv.setXY(i, (Math.abs(normal.getX(i)) > .7 ? z : x) * .6, y * .6);
+  }
+  board.computeVertexNormals();
+  return board;
+}
 
 // Roof surfaces: concave slopes with upswept corners. v runs from the ridge (0) to the eave (1).
 const prof = (v, h, k) => h * Math.pow(1 - v, k);
@@ -144,15 +163,38 @@ export class Buildings {
     for (const x of [-9, 0, 9]) for (const s of [-1, 1]) l.push(place(cyl(.24, .28, 13, 8, '#a82f2a'), x, 1.6, s * 1.4)); g.add(mesh(merge(l), M.wood)); this.scene.add(g); this.bridgeYaw = yaw; this.lamps = this.lamps || []; for (const x of [-19.7, 19.7]) for (const s of [-1, 1]) { const q = lantern(1.7), wx = bx + x * .79 + s * 2.75 * -.61, wz = bz + x * .61 + s * 2.75 * .79; q.position.set(wx, heightAt(wx, wz) - .05, wz); this.scene.add(q); this.lamps.push(q); this.phys.cyl(wx, heightAt(wx, wz) - .3, wz, .4, 2.3, { cam: false }); }
   }
   landing() {
-    const [x, z, y] = PLACES.landing, g = this.landG = new THREE.Group(), l = [], a = -.75; g.position.set(x, 0, z); g.rotation.y = a; for (let i = 0; i < 13; i++) l.push(place(uvs(box(.72, .14, 3.2, i % 2 ? '#c08a5c' : '#b57d52'), .5), i * .78, y + .05, 0)); for (const i of [0, 3, 6, 9]) for (const s of [-1, 1]) { l.push(place(cyl(.15, .17, 8, 8, '#6b432f'), i * 1.02, y - 3.3, s * 1.5)); this.phys.cyl(x + i * 1.02 * Math.cos(a) + s * 1.5 * Math.sin(a), y - 1, z - i * 1.02 * Math.sin(a) + s * 1.5 * Math.cos(a), .18, 1.7, { cam: false }); } this.phys.box(x + 4.68 * Math.cos(a), y - .1, z - 4.68 * Math.sin(a), 10.2, .4, 3.2, a, { cam: false });
-    l.push(place(cyl(.09, .11, 3.2, 8, '#5b3a2a'), 1, y + 1.6, -1.35), place(box(1.5, .62, .1, '#2f5f5a'), 1.1, y + 2.75, -1.32), place(cyl(.05, .05, 1, 6, '#5b3a2a'), 1.5, y + 3.25, -1.35, 0, 0, Math.PI / 2)); g.add(mesh(merge(l), M.wood)); const sign = canvas(256, 104, q => { q.fillStyle = '#2f5f5a'; q.fillRect(0, 0, 256, 104); q.strokeStyle = '#f0cf86'; q.lineWidth = 5; q.strokeRect(7, 7, 242, 90); q.fillStyle = '#fff1cf'; q.font = '600 34px Fraunces, Georgia, serif'; q.textAlign = 'center'; q.fillText('Night Ferry', 128, 50); q.font = '500 21px "DM Sans", sans-serif'; q.fillText('light the lamp & wait', 128, 80); }); const sg = mesh(new THREE.PlaneGeometry(1.46, .6), toon({ key: 'sign', map: sign, side: THREE.DoubleSide }), false); sg.position.set(1.1, y + 2.75, -1.25); g.add(sg);
-    this.ferryLamp = new THREE.Group(); this.ferryLamp.position.set(1.9, y + 2.7, -1.35); this.ferryLamp.add(mesh(merge([place(cyl(.16, .2, .4, 8, '#caa04a', true), 0, 0, 0), place(cyl(.03, .22, .14, 8, '#7c5a26'), 0, .26, 0)]), plainMat)); this.ferryGlow = glowSprite('#ffc35e', 4.5, 0); this.ferryLamp.add(this.ferryGlow); g.add(this.ferryLamp); this.scene.add(g); this.landEnd = V(x + 9.4 * Math.cos(a), y + .15, z - 9.4 * Math.sin(a)); this.landLamp = V(x + 1.9 * Math.cos(a) - 1.35 * Math.sin(a), y + .1, z - 1.9 * Math.sin(a) - 1.35 * Math.cos(a)); this.landYaw = a;
+    const [x, z, y] = PLACES.landing, a = PIER_YAW, { g, lamp, glow } = ferryPier();
+    this.landG = g; this.ferryLamp = lamp; this.ferryGlow = glow; this.landYaw = a;
+    g.position.set(x, y, z); g.rotation.y = a; this.scene.add(g);
+    for (let i = 0; i < 4; i++) for (const side of [-1, 1]) {
+      const p = g.localToWorld(V(i * 3.06, -1, side * 1.5));
+      this.phys.cyl(p.x, p.y, p.z, .18, 1.7, { cam: false });
+    }
+    const mid = g.localToWorld(V(4.68, -.1, 0));
+    this.phys.box(mid.x, mid.y, mid.z, 10.2, .4, 3.2, a, { cam: false });
+    this.landEnd = g.localToWorld(V(9.4, .15, 0));
+    this.landLamp = g.localToWorld(V(lamp.position.x, .1, lamp.position.z));
   }
   lighthouse() {
     const [x, z, y] = PLACES.head, P = this.phys, g = this.lightG = new THREE.Group(); g.position.set(x, y, z); this.scene.add(g); const H = 24, rad = h => lerp(4.3, 2.9, h / H), l = []; const st = [], wd = [];
     for (let i = 0; i < 6; i++) { const w = new THREE.CylinderGeometry(rad((i + 1) * 4), rad(i * 4), 4, 64, 6, true), u = w.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, u.getX(k) * 6, u.getY(k) + i * .37); l.push(place(paint(w, i % 2 ? '#e0584a' : '#fffaf0', (c, X, Y, Z) => c.multiplyScalar(.90 + .16 * noise(Math.atan2(Z, X) * 3 + i * 7, Y * .9 + 5))), 0, i * 4 + 2, 0)); if (i) st.push(place(paint(new THREE.TorusGeometry(rad(i * 4) + .02, .07, 8, 64), '#f3e2c4'), 0, i * 4, 0, Math.PI / 2)); } for (let i = 0; i < 8; i++) P.cyl(x, y + i * 3, z, rad(i * 3 + 1.5) - .05, 3); st.push(place(uvs(cyl(5.2, 5.6, .7, 28, '#e9e2d8'), .4), 0, .1, 0)); P.cyl(x, y - 1, z, 5.4, 1.45); st.push(place(uvs(cyl(6.1, 6.4, .6, 28, '#d8cfc2'), .4), 0, -.1, 0)); P.cyl(x, y - 1, z, 6.2, 1.2);
     // Outside stair: two and a half turns with three landings, two broken gaps
-    this.steps = []; this.landings = []; const turns = 2.6, n = 118, flat = i => [30, 62, 94].findIndex(k => Math.abs(i - k) <= 3), hs = [.75]; for (let i = 1; i < n; i++) hs.push(hs[i - 1] + (flat(i) >= 0 && flat(i) === flat(i - 1) ? 0 : (H - .55) / (n - 1 - 18))); const R = i => rad(hs[i]) + .95 + 2.1 * smooth(97, 109, i), endA = turns * TAU + .9; for (let i = 0; i < n; i++) { const t = i / (n - 1), h = hs[i], a = t * turns * TAU + .9, r = R(i); const land = flat(i); const gap = [46, 47, 48, 78, 79, 80, 81].includes(i); if (gap) continue; const wide = land >= 0 ? 2.8 : 1.7, cx = Math.cos(a) * (r + (wide - 1.7) / 2), cz = Math.sin(a) * (r + (wide - 1.7) / 2), hh = h; wd.push(place(uvs(box(wide, .16, .98, '#b98a62'), .6), cx, hh, cz, 0, -a, 0)); P.box(x + cx, y + hh - .02, z + cz, wide, .2, 1.0, -a, { cam: false }); if (i % 4 === 0) { wd.push(place(box(.09, 1, .09, '#f3e9da'), Math.cos(a) * (r + wide - .92), hh + .5, Math.sin(a) * (r + wide - .92))); } this.steps.push(V(x + cx, y + hh + .1, z + cz)); if (land >= 0 && [30, 62, 94][land] === i) this.landings.push({ p: V(x + cx * 1.06, y + hh + .08, z + cz * 1.06), a }); }
+    this.steps = []; this.landings = []; const turns = 2.6, n = 118, flat = i => [30, 62, 94].findIndex(k => Math.abs(i - k) <= 3), hs = [.75]; for (let i = 1; i < n; i++) hs.push(hs[i - 1] + (flat(i) >= 0 && flat(i) === flat(i - 1) ? 0 : (H - .55) / (n - 1 - 18))); const R = i => rad(hs[i]) + .95 + 2.1 * smooth(97, 109, i), endA = turns * TAU + .9;
+    // Seven neighbouring treads share a height at each puzzle. Cut their
+    // edges on the same radii so their top surfaces never fight for depth.
+    const stepAngle = turns * TAU / (n - 1);
+    for (let i = 0; i < n; i++) {
+      const hh = hs[i], a = i * stepAngle + .9, r = R(i), land = flat(i);
+      if ([46, 47, 48, 78, 79, 80, 81].includes(i)) continue;
+      const wide = land >= 0 ? 2.8 : 1.7, mid = r + (wide - 1.7) / 2;
+      const cx = Math.cos(a) * mid, cz = Math.sin(a) * mid;
+      if (land < 0) wd.push(place(uvs(box(wide, .16, .98, '#b98a62'), .6), cx, hh, cz, 0, -a, 0));
+      else {
+        const centre = [30, 62, 94][land];
+        wd.push(landingTread(mid, wide, hh, i, centre, stepAngle));
+      }
+      P.box(x + cx, y + hh - .02, z + cz, wide, .2, 1.0, -a, { cam: false });
+      if (i % 4 === 0) { wd.push(place(box(.09, 1, .09, '#f3e9da'), Math.cos(a) * (r + wide - .92), hh + .5, Math.sin(a) * (r + wide - .92))); } this.steps.push(V(x + cx, y + hh + .1, z + cz)); if (land >= 0 && [30, 62, 94][land] === i) this.landings.push({ p: V(x + cx * 1.06, y + hh + .08, z + cz * 1.06), a }); }
     const rp = []; for (let i = 0; i < n; i++) { const a = i / (n - 1) * turns * TAU + .9, q = R(i) + (flat(i) >= 0 ? 1.88 : .78); rp.push(V(Math.cos(a) * q, hs[i] + 1, Math.sin(a) * q)); } wd.push(tube(rp, .045, '#f3e9da', 200, 5));
     // Lantern room
     st.push(place(uvs(cyl(5, 3.2, .7, 28, '#f3e9da'), .3), 0, H + .05, 0)); P.cyl(x, y + H - .35, z, 5, .75); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; if (Math.abs(((a - (turns * TAU + .9) % TAU + 9.42) % TAU) - Math.PI) < .42) continue; P.box(x + Math.cos(a) * 4.85, y + H + .9, z + Math.sin(a) * 4.85, .2, 1.1, 1.3, -a, { cam: false }); }
@@ -196,6 +238,7 @@ export class Buildings {
       const px = r * .15, pz = -r * .1, hgt = [2.4, 3.6, 4.6][k]; const s2 = []; const stp = (ox, oz, rad, h) => { const sd = ox * 3.1 + oz * 1.7 + 60, F = [[0, h + .05], [rad * .5, h + .05], [rad * .84, h + .01], [rad * .98, h - .07], [rad * 1.05, h - .24], [rad * 1.02, h * .72 - .2], [rad * 1.10, h * .44 - .2], [rad * 1.12, h * .2 - .2], [rad * 1.34, -.12], [rad * 1.42, -.5]], m = new THREE.LatheGeometry(F.map(([X, Y]) => new THREE.Vector2(X, Y)).reverse(), 34), mp = m.attributes.position; for (let i = 0; i < mp.count; i++) { const X = mp.getX(i), Y = mp.getY(i), Z = mp.getZ(i), D = Math.hypot(X, Z), a = Math.atan2(Z, X), ca = Math.cos(a), sa = Math.sin(a), e = smooth(rad * .7, rad * 1.05, D), low = smooth(h, h - .5, Y), f = 1 + e * (.10 * (noise(ca * 1.6 + sd, sa * 1.6 + 9) - .5) + low * (.42 * (noise(ca * 1.9 + sd, sa * 1.9 + Y * .7 + 20) - .5) + .20 * (noise(ca * 5 + sd, sa * 5 + Y * 1.9 + 40) - .5))) * 1, fl = Y > .04 && D * f > rad * 1.07 ? rad * (1.07 + .02 * noise(ca * 7, Y * 3 + sd)) / D : f; mp.setXYZ(i, X * fl, Y, Z * fl); } m.computeVertexNormals(); s2.push(place(paint(m, '#a99fa6', (c, X, Y, Z) => c.lerp(col('#c8b7ae'), noise(X * 1.3 + sd, Y * 2.2 + Z) * .7).multiplyScalar(.7 + .3 * smooth(-.3, h * .8, Y))), ox, 0, oz)); this.phys.cyl(x + ox, y - .5, z + oz, rad * 1.09, h + .5, { cam: false }); }; stp(px, pz, 1.7, hgt); const ns = k + 2; for (let i = 0; i < ns; i++) { const a = -.6 + i * .95, d = 3.6 + (k === 2 ? .3 : 0); stp(px + Math.cos(a) * d, pz + Math.sin(a) * d, 1.05, hgt * (i + 1) / (ns + 1)); } g.add(mesh(merge(s2), rockMat));
       const ln = lantern(1.6); ln.position.set(px, hgt, pz); g.add(ln); this.phys.cyl(x + px, y + hgt, z + pz, .36, 1.8);
       if (k === 1) { // The windmill: limewashed tower, shingle cap, latticed sails with patched cloth
+        g.add(windmillBank(top, this.beaconPos.clone().sub(g.position)));
         const w = new THREE.Group(), ox = -r * .1, oz = -r * .62; this.phys.cyl(x + ox, y, z + oz, 1.95, 6.5); for (const [Y, R] of [[6.3, 1.7], [7.0, 1.3], [7.7, .85], [8.4, .4]]) this.phys.cyl(x + ox, y + Y, z + oz, R, .75); const T = [[2.15, -.3], [2.1, .35], [1.98, .5], [1.86, .62], [1.70, 1.6], [1.50, 3.0], [1.33, 4.4], [1.24, 5.6], [1.22, 6.5]], at = Y => { let q = 0; while (q < T.length - 2 && T[q + 1][1] < Y) q++; return lerp(T[q][0], T[q + 1][0], clamp((Y - T[q][1]) / (T[q + 1][1] - T[q][1]))); };
         const tw = new THREE.LatheGeometry(T.map(([X, Y]) => new THREE.Vector2(X, Y)), 40), tu = tw.attributes.uv, tp = tw.attributes.position; for (let i = 0; i < tu.count; i++) tu.setXY(i, tu.getX(i) * 3, tp.getY(i) * .3); g.add(mesh(place(paint(tw, '#fff2dc', (c, X, Y, Z) => { const n = noise(X * 1.4 + 9, Y * 1.1 + Z * 1.4 + 20); c.lerp(col('#e9c7a4'), clamp(n * .8 - .2)).lerp(col('#8f9a6a'), smooth(1.5, .4, Y) * n * .8); if (Y < .55) c.set('#a99fa6').multiplyScalar(.75 + .5 * n); }), ox, 0, oz), M.plaster));
         const wb = [], sh = [], gl = []; for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, S = rr(.20, .32), q = rockGeo(i % 5 + 3, ['#a99fa6', '#bfb0ac', '#948a9c'][i % 3], .5); wb.push(place(q, Math.cos(a) * 2.05, i % 2 ? .12 : .34, Math.sin(a) * 2.05, 0, -a, 0, S * .8, S * .7, S * 1.1)); }

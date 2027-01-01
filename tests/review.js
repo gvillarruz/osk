@@ -4,6 +4,8 @@
 import { REVIEW_SCENES as scenes } from '../src/reviewCatalog.js';
 import { V } from '../src/util.js';
 import { U } from '../src/gfx.js';
+import { RINGS } from '../src/bellring.js';
+import { ferryClearance } from '../src/ferryContact.js';
 import { ShotScenery } from '../src/shot.js';
 
 function checkTracking() {
@@ -68,6 +70,48 @@ async function checkFlower(g) {
   if (together < 4 || !received) throw Error('Missing shared grip or release in flower handoff.');
 }
 
+async function checkApplause(g) {
+  const J = g.juni.p;
+  const left = V(), right = V();
+  let claps = 0, closed = false;
+  // Let Tansy finish her dance, then sample Juniper's response at 30 Hz.
+  for (let i = 0; i < 232; i++) {
+    g.step(1 / 30);
+    await Promise.resolve();
+    if (i < 160) continue;
+    const l = J.palm('L'), r = J.palm('R'), gap = l.distanceTo(r);
+    if (l.x <= r.x || gap < .045) throw Error('Juniper crossed her hands during applause.');
+    if (i > 160 && Math.max(l.distanceTo(left), r.distanceTo(right)) > .034) {
+      throw Error('Juniper’s hands jumped during applause.');
+    }
+    if (gap < .068 && !closed) { closed = true; claps++; }
+    if (gap > .12) closed = false;
+    left.copy(l); right.copy(r);
+  }
+  if (claps !== 2) throw Error('Expected two seated claps. Saw ' + claps);
+}
+
+async function checkLotusLeap(g, tick) {
+  const sisters = [g.pl, g.juni];
+  const start = g.pl.pos.y;
+  let low = start, flying = 0, riding = 0;
+  for (let i = 0; i < 126; i++) {
+    await tick();
+    low = Math.min(low, g.pl.pos.y);
+    if (sisters.every(a => a.p.pose === 'jump' && Math.abs(a.p.cur.lL - a.p.cur.lR) > .32)) flying++;
+    if (g.jRide && sisters.every(a => a.p.pose === 'ride' && a.rider?.weight > .99)) riding++;
+    for (const actor of sisters) {
+      const d = actor.p.limbs.clipDepth();
+      if (Math.max(d['hand in body'], d['hand in leg'], d['arm in body']) > .006) {
+        throw Error(actor.p.who + ' clipped during the lotus leap');
+      }
+    }
+  }
+  if (start - low < .08 || g.pl.pos.y - low < 40 || flying < 20 || riding < 10) {
+    throw Error('Expected the lotus to compress, both sisters to spring up, then settle on Osk.');
+  }
+}
+
 export async function testReview({ full = false } = {}) {
   const g = window.__game;
   if (!g?.start || g.ch !== -1 || document.body.dataset.review !== 'list') {
@@ -103,10 +147,52 @@ export async function testReview({ full = false } = {}) {
       if (viewer.loading || viewer.error || g.reviewSeeking || g.ch !== scene.chapter) {
         throw Error('Failed to reach ' + scene.id);
       }
-      let fixed = null;
+      if (scene.id === 'letting-go') {
+        const art = g.scene.children.filter(o => o.name.startsWith('memory-'));
+        if (new Set(art.map(o => o.name)).size !== 12 || art.some(o => o.material.uniforms.uK.value < 1)) {
+          throw Error('Missing or unfinished murals after the jump.');
+        }
+      }
+      const outdoors = ['sprouts', 'oak-race', 'race-finish'].includes(scene.id);
+      const finish = scene.id === 'race-finish';
+      let fixed = null, last = null, walked = 0, rings = 0;
       const tick = async () => {
         if (g.ui.full && g.ui.ts > .5) g.input.hit.act = true;
         g.step(.05);
+        if (!Number.isFinite(g.contacts.after)) throw Error(scene.id + ' invalid arm contact');
+        if (scene.id === 'osk-returns' && g.bellR.b.visible) rings = g.bellR.n;
+        const gap = ferryClearance(g);
+        if (!(gap >= -.002)) throw Error(scene.id + ' Osk crossed the ferry by ' + (-gap).toFixed(3) + ' m');
+        if (scene.chapter === 4 && scene.id !== 'osk-returns' &&
+            (g.bellR.b.visible || g.bellR.far.visible || g.bellR.t < 3.2)) {
+          throw Error(scene.id + ' started a bell call from an earlier scene');
+        }
+        if (outdoors && (g.juni.held || g.juni.pose === 'sit')) {
+          throw Error(scene.id + ' kept Juniper seated on the front step');
+        }
+        if (finish) {
+          const distance = last ? last.distanceTo(g.juni.pos) : 0;
+          if (distance > .20) throw Error('Juniper jumped on the way to the gate');
+          walked += distance;
+          (last ||= V()).copy(g.juni.pos);
+        }
+        if (scene.id === 'first-touch' && g.cut && !viewer.ended) {
+          // Measure in the animated nose's frame so a stale world target
+          // can't pass while his breathing pulls him away from either palm.
+          for (const side of ['R', 'L']) {
+            const p = g.osk.nose.worldToLocal(g.pl.p.palm(side));
+            const pad = V(side === 'R' ? -.10334 : .10334, .08366, -.1125);
+            if (!(p.distanceTo(pad) < .003)) throw Error('Lost ' + side + ' palm contact with Osk.');
+          }
+        }
+        if (scene.id === 'crossing' && (g.hl.visible || g.spot.visible)) {
+          throw Error('Boarding lantern reappeared on the crossing.');
+        }
+        if (scene.id === 'sisters' && Math.abs(g.pl.p.lnW) > .5 && g.pl.p.pose === 'sit') {
+          if (g.pl.p.hw.R < .90 || g.juni.p.hw.L < .90 || g.contacts.after > .006) {
+            throw Error('Hands left the knees or crossed a sleeve during the lean.');
+          }
+        }
         const view = g.cam.scenery;
         if (view.active !== g.flora.locked || view.active !== !!U.uFloraLock.value.w) {
           throw Error(scene.id + ' scenery lock mismatch');
@@ -121,14 +207,22 @@ export async function testReview({ full = false } = {}) {
           if (!Number.isFinite(v.lengthSq())) throw Error(scene.id + ' invalid position');
         }
       };
-      for (let step = 0; step < 10 && !viewer.ended; step++) await tick();
+      if (scene.id === 'lotus-leap') await checkLotusLeap(g, tick);
+      else for (let step = 0; step < 10 && !viewer.ended; step++) await tick();
+      if (finish) {
+        // Check the full walk even when the viewer test stops before the gale.
+        for (let step = 0; step < 190 && !viewer.ended; step++) await tick();
+        if (walked < 7) throw Error('Juniper never caught up with Tansy');
+      }
       if (scene.id === 'mill-house') await checkApproach(g);
       if (scene.id === 'flower') await checkFlower(g);
-      if (full) {
+      if (scene.id === 'twirl') await checkApplause(g);
+      if (full || ['first-touch', 'rain-dance', 'lantern-reach', 'osk-returns', 'listening', 'morrow', 'all-aboard', 'thanks', 'cliff', 'sisters', 'crossing'].includes(scene.id)) {
         fixed = null;
         for (let step = 0; step < 6000 && !viewer.ended && !viewer.error; step++) await tick();
         if (!viewer.ended) throw Error(scene.id + ' did not finish');
       }
+      if (scene.id === 'osk-returns' && rings !== RINGS.length) throw Error('Missed Osk’s bell call.');
       if (viewer.error || g.bad?.size) throw Error(scene.id + ' ' + [...(g.bad || [])].join(', '));
       report.push(scene.id);
     }

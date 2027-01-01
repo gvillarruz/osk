@@ -30,23 +30,79 @@ import { keep } from './memory.js';
 export { stove, bench, SEAT } from './supper.js';
 import { bowlMesh } from './supper.js';
 let nB = 0; export function bowl(g, a) { // It sits in her two hands: palms under the curve of it, fingers wrapped round the front, thumbs up the side
-  const o = bowlMesh(nB++); g.add(o); const P = a.p, up = V(), Q = { t: 9, lap: 0, lk: 0, set: null }, w = v => v.applyQuaternion(o.quaternion), sh = a === g.gran ? -.008 : 0; /* clear of the fringe on her shawl */
+  const o = bowlMesh(nB++); g.add(o); const P = a.p, up = V(), Q = { t: 9, lap: 0, lk: 0, set: null }, w = v => v.applyQuaternion(o.quaternion), kid = P.who === 'tansy', gran = a === g.gran;
+  o.scale.setScalar(kid ? .88 : .96);
   const lip = V(), rim = V();
   const c = () => {
-    const u = smooth(0, .84, Q.t) * smooth(2.8, 1.9, Q.t);
-    const p = P.J.chest.localToWorld(V(0, a === g.gran ? -.032 : -.05, -.269 + sh));
+    const u = Q.sip = smooth(0, .84, Q.t) * smooth(2.8, 1.9, Q.t);
+    const p = P.J.chest.localToWorld(V(0, -.004, kid ? -.326 : gran ? -.314 : -.288));
     o.rotation.set(.21 * smooth(.35, 1, u), P.root.rotation.y, 0, 'YXZ');
     if (u > 0) {
       // Bring the near lip of the bowl to the lower lip of the moving face.
       P.headM.localToWorld(lip.set(0, -.59, -.955));
-      p.lerp(lip.sub(w(rim.set(0, .092, .112))), u);
+      p.lerp(lip.sub(w(rim.set(0, .092, .112).multiplyScalar(o.scale.x))), u);
     }
-    if (Q.lk > .001) p.lerp(P.J.hips.localToWorld(V(-.050, .112, -.185 + sh)), Q.lk);
+    if (Q.lk > .001) p.lerp(P.J.hips.localToWorld(V(-.07, .126, -.259)), Q.lk);
     if (Q.set) p.lerp(Q.set.p, Q.set.k).add(up.set(0, Math.sin(Q.set.k * Math.PI) * .07, 0));
     return p;
   };
-  const hold = (k, s) => P.reach(k, () => o.localToWorld(V(s * .083, .040, .031)), { rate: 8, up: -.9, n: () => w(V(s * .72, -.64, .27)), f: () => w(V(s * .32, .02, -1)) }); hold('L', -1); hold('R', 1);
-  o.position.copy(c()); const f = g.each(dt => { Q.t += dt; Q.lk = damp(Q.lk, Q.lap, 4, dt); if (Q.set) { const b = Q.set; b.t = Math.min(1, b.t + dt / .75); b.k = b.t * b.t * (3 - 2 * b.t); if (b.t >= 1 && !b.done) { b.done = 1; o.position.copy(b.p); g.off(f); g.audio.s('pat', { v: .3 }); P.letGo(b.h); return; } } o.position.lerp(up.copy(c()), 1 - Math.exp(-dt * (Q.set ? 30 : 14))); });
+  // Keep the shawl, its tassels and the yellow cape on the near side of
+  // the bowl, including the part of the sip where the rim tilts.
+  const toDish = new THREE.Matrix4(), fromDish = new THREE.Matrix4(), pt = V();
+  const clearDish = net => {
+    o.updateWorldMatrix(true, false);
+    toDish.copy(o.matrixWorld).invert().multiply(P.g.matrixWorld);
+    fromDish.copy(toDish).invert();
+    for (let i = net.NA * 2; i < net.N; i++) {
+      const j = i * 3;
+      pt.fromArray(net.P, j).applyMatrix4(toDish);
+      if (Math.abs(pt.x) > .137 || pt.z > .14 || pt.z < -.15 || pt.y < -.04) continue;
+      const fringe = gran && i >= net.N - net.NA;
+      const top = fringe ? .165 : .11;
+      if (pt.y > top + .02) continue;
+      const radius = .128 + (fringe ? .009 : 0);
+      const back = Math.sqrt(Math.max(0, radius * radius - pt.x * pt.x));
+      const margin = Math.min(1, smooth(-.04, .025, pt.y), smooth(top + .02, top, pt.y));
+      if (!back || pt.z >= back || !margin) continue;
+      pt.z += (back - pt.z) * margin;
+      pt.applyMatrix4(fromDish);
+      pt.toArray(net.P, j);
+      for (let k = j; k < j + 3; k++) net.Of[k] = net.P[k] - net.S[k];
+    }
+  };
+  // The two hands need the same bowl transform in the same update. If it
+  // moved after their IK pass they would trail it on the way to the mouth.
+  let seen = -Infinity;
+  const placeDish = () => {
+    if (seen === P.t || Q.set?.done) return;
+    const dt = P.t - seen;
+    seen = P.t;
+    o.position.lerp(c(), 1 - Math.exp(-dt * (Q.set ? 30 : 14)));
+  };
+  const hold = (k, s) => {
+    const pad = V();
+    const h = P.reach(k, () => {
+      placeDish();
+      const roll = smooth(.4, 1, Q.sip);
+      return o.localToWorld(pad.set(s * (kid ? .073 : .080), .065 - .027 * roll, kid ? .076 - .030 * roll : .068));
+    }, { rate: 8, up: -.9, n: () => w(V(s * .62, -.48, .65)), f: () => w(V(s * .8, .08, -.87)) });
+    h.cloth = clearDish;
+    P.hw[k] = 1;
+  };
+  // Discard any elbow correction left over from the previous gesture.
+  P.limbs.fresh = true;
+  hold('L', -1); hold('R', 1);
+  o.position.copy(c());
+  const f = g.each(dt => {
+    Q.t += dt; Q.lk = damp(Q.lk, Q.lap, 4, dt);
+    if (!Q.set) return;
+    const b = Q.set;
+    b.t = Math.min(1, b.t + dt / .75);
+    b.k = b.t * b.t * (3 - 2 * b.t);
+    if (b.t >= 1 && !b.done) {
+      b.done = 1; o.position.copy(b.p); g.off(f); g.audio.s('pat', { v: .3 }); P.letGo(b.h);
+    }
+  });
   return { o, sip: () => { Q.t = 0; }, // up to her mouth and down again
     lap: k => { Q.lap = 1; P.letGo(k === 'L' ? 'R' : 'L'); }, // down on her knee, in one hand
     set: (p, k) => { if (Q.set) return; P.letGo(k === 'L' ? 'R' : 'L'); Q.set = { p: p.clone(), h: k, t: 0, k: 0 }; }, // down beside her, and let go
@@ -189,10 +245,44 @@ export async function cheer(g, Y) {
   }, 'flower');
   n = 2; const spot = V(1.2, 12, 9.75); g.cam.behind(Math.PI, .2); task('do the twirly dance', spot.clone().setY(12.9)); pl.put(1.3, null, 8.3, Math.PI); await g.press_('Do the twirly dance', spot, 1.6);
   await g.scene_(async () => {
+    // Place the hands over her knees first. The standing clap crosses the
+    // wrists in this seated pose, making the sleeve solver push them apart.
+    const hands = [['L', 1], ['R', -1]].map(([side, sign]) => J.reach(side,
+      V(), { n: V(sign, 0, 0), f: V(), rate: 5, back: 5, curl: .04 }));
+    const poseHands = (lift, close) => {
+      for (const { p, n, f } of hands) {
+        const sign = n.x;
+        p.set(seat.x + sign * (.094 + .013 * lift - .079 * close),
+          seat.y + .259 + .168 * lift + sign * .004, seat.z + .295 - .017 * lift + .011 * close + sign * .004);
+        n.set(sign, .68 - .41 * lift, .18 * lift);
+        f.set(-sign * .3, .95 * lift - .15, .90 - .53 * lift);
+      }
+    };
+    poseHands(0, 0);
     const o = V(1.2, 12, 9.5); pl.put(o.x, null, o.z, 0); pl.yaw = pl.yawT = 0; P.setFace('joy'); g.shot(V(seat.x + 1.7, Y + 1.12, seat.z - 1.0), V(o.x, 12.62, o.z), V(seat.x + 1.35, Y + 1.0, seat.z - .8), V(o.x, 12.62, o.z), 7, ease.io, 46, 42); const T = [0, 2, 1, 3, 2, 4, 3, 5, 4, 6, 7]; T.forEach((q, i) => g.later(i * .36, () => g.audio.ring('pizz', g.audio.m.tone(q, 66), .6))); P.play('twirl', { any: true }); await g.wait(1.35); P.play('clap', { any: true, d: .9 }); await g.wait(.7); pl.st = { bal: true }; P.play('hop', { any: true }); await g.wait(.7); pl.st = {}; P.play('twirl', { any: true }); g.fx.burst(V(o.x, 12.3, o.z), 24, [1.4, 1.1, .8], 2.4, .05); await g.wait(1.2);
     // …and one twirl too many
-    P.play('stagger', { any: true }); await g.wait(.8); g.audio.s('land'); g.fx.dust(pl.pos, 6); g.cam.shake = .06; pl.held = true; pl.pose = 'sit'; pl.st = { flat: true }; P.setFace('wow'); await g.wait(.9); P.setFace('laugh'); g.shot(V(seat.x - .75, seat.y + .72, seat.z + 1.9), V(seat.x, seat.y + .62, seat.z), V(seat.x - .6, seat.y + .70, seat.z + 1.6), V(seat.x, seat.y + .62, seat.z), 5, ease.io, 40, 36); smile(); await g.wait(.5); J.play('clap', { any: true, d: 1.6 }); g.later(.35, () => g.audio.s('pat')); g.later(.75, () => g.audio.s('pat')); await g.wait(1.0); await g.say('Juniper', 'Bravo.', 'mask');
-    g.shot(V(o.x - .7, 12.62, o.z - 1.9), V(o.x, 12.55, o.z), V(o.x - .6, 12.6, o.z - 1.6), V(o.x, 12.55, o.z), 7, ease.io, 40, 36); P.setFace('happy'); P.gaze = V(seat.x, seat.y + .65, seat.z); await g.wait(.6); await g.say('Tansy', 'Did it work?', 'happy'); jc(6, -1); await g.wait(.4); await g.say('Juniper', 'It worked.', 'mask'); g.spark.to(.80, 3); await g.wait(1.3); g.shot(V(o.x - .55, 12.62, o.z - 1.55), V(o.x, 12.56, o.z), V(o.x - .5, 12.6, o.z - 1.4), V(o.x, 12.56, o.z), 6, ease.io, 38, 34); P.setFace('worry'); await g.wait(1.6); pl.held = false; pl.pose = 'idle'; pl.st = {}; g.shot(g.gfx.cam.position.clone(), V(o.x, 12.56, o.z), V(o.x - .66, 13.02, o.z - 2.1), V(o.x, 12.84, o.z), 1.15, ease.io, 36, 40); await g.wait(.5); await g.say('Tansy', 'I’ll find something BETTER. You wait there!', 'brave'); smile(0); P.gaze = null;
+    P.play('stagger', { any: true }); await g.wait(.8); g.audio.s('land'); g.fx.dust(pl.pos, 6); g.cam.shake = .06; pl.held = true; pl.pose = 'sit'; pl.st = { flat: true }; P.setFace('wow'); await g.wait(.9); P.setFace('laugh'); g.shot(V(seat.x - .75, seat.y + .72, seat.z + 1.9), V(seat.x, seat.y + .62, seat.z), V(seat.x - .6, seat.y + .70, seat.z + 1.6), V(seat.x, seat.y + .62, seat.z), 5, ease.io, 40, 36); smile();
+    // Two small claps in time with the pats. Tilt the fingertips together
+    // and keep the wrists apart so the cuffs never have to switch sides.
+    let time = 0, previous = 0;
+    const strike = beat => smooth(beat - .21, beat, time) - smooth(beat + .02, beat + .20, time);
+    const clap = g.each(dt => {
+      // This callback runs after the arms have reached the previous targets.
+      if ((previous < .85 && time >= .85) || (previous < 1.25 && time >= 1.25)) g.audio.s('pat');
+      previous = time;
+      time += dt;
+      const lift = smooth(.02, .71, time) * (1 - smooth(1.42, 2.19, time));
+      poseHands(lift, strike(.85) + strike(1.25));
+    });
+    await g.wait(1.5);
+    await g.say('Juniper', 'Bravo.', 'mask');
+    g.shot(V(o.x - .7, 12.62, o.z - 1.9), V(o.x, 12.55, o.z), V(o.x - .6, 12.6, o.z - 1.6), V(o.x, 12.55, o.z), 7, ease.io, 40, 36); P.setFace('happy'); P.gaze = V(seat.x, seat.y + .65, seat.z); await g.wait(.6);
+    g.off(clap);
+    poseHands(0, 0);
+    await g.say('Tansy', 'Did it work?', 'happy'); jc(6, -1); await g.wait(.4); await g.say('Juniper', 'It worked.', 'mask'); g.spark.to(.80, 3); await g.wait(1.3); g.shot(V(o.x - .55, 12.62, o.z - 1.55), V(o.x, 12.56, o.z), V(o.x - .5, 12.6, o.z - 1.4), V(o.x, 12.56, o.z), 6, ease.io, 38, 34);
+    if (g.skipping) J.clearReach();
+    else J.letGo();
+    P.setFace('worry'); await g.wait(1.6); pl.held = false; pl.pose = 'idle'; pl.st = {}; g.shot(g.gfx.cam.position.clone(), V(o.x, 12.56, o.z), V(o.x - .66, 13.02, o.z - 2.1), V(o.x, 12.84, o.z), 1.15, ease.io, 36, 40); await g.wait(.5); await g.say('Tansy', 'I’ll find something BETTER. You wait there!', 'brave'); smile(0); P.gaze = null;
   }, 'twirl');
   g.cam.behind(0, .2);
 }

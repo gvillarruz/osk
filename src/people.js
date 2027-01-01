@@ -69,8 +69,8 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
   c=mix(c0,c,far); // seen from the side, the eye round the corner is not drawn
   // nose: the form does most of the work
   { vec2 n=p-vec2(.0,-.310); c=mix(c,uSk*vec3(.80,.42,.35),exp(-dot(n/vec2(.066,.020),n/vec2(.066,.020)))*.75); vec2 b=p-vec2(.045,-.215); c=mix(c,sha,exp(-dot(b/vec2(.030,.075),b/vec2(.030,.075)))*.40); vec2 h=p-vec2(-.016,-.217); c+=vec3(.15,.12,.10)*exp(-dot(h/vec2(.022,.040),h/vec2(.022,.040))); c=mix(c,vec3(.95,.36,.28),exp(-dot((p-vec2(0.,-.245))/vec2(.09,.05),(p-vec2(0.,-.245))/vec2(.09,.05)))*.16); }
-  // As the cheek turns away, draw the lips in a plane across the
-  // face. Keep the centre independent of speech width and roundness.
+  // As the cheek turns away, project the lips across the face. In profile
+  // let the silhouette cut through the opening, even for a narrow vowel.
   {
     vec3 under=c;
     float yaw=clamp(va,-1.62,1.62), side=sign(va);
@@ -80,6 +80,16 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     float proj=q.x*cos(yaw)+(q.z+.905)*sin(yaw)-side*turn*(.199+.012*uOld);
     float x=mix(p.x,proj,smoothstep(.32,.97,abs(va)));
     float width=mw*mix(1.,.59-.17*openness+.17*uMo.w,turn);
+    float atEdge=smoothstep(.96,1.38,abs(va));
+    // The eye direction at the lips differs from that at the head pivot
+    // in close-ups. Measure from the jaw along the local screen horizontal.
+    vec2 horizontal=normalize(vec2(-vCam.z-.92,max(abs(vCam.x),.0001)));
+    float jaw=.92+.01*uFreck+.008*uOld+.27*clamp(q.y+.51,-.22,.015);
+    float inset=dot(vec2(q.x*side,q.z),horizontal)+jaw;
+    // Keep the near corner on the cheek as the camera goes behind it.
+    float shorten=1.-.45*smoothstep(.18,.53,-horizontal.x);
+    x=mix(x,side*(inset-(.035+.12*mw)*shorten),atEdge);
+    width=mix(width,(.045+.535*mw)*shorten,atEdge);
     float mt=x/width, cheek=mt*side;
     float arc=sqrt(max(0.,1.-mt*mt)), edge=1.-arc*arc;
     float y=p.y+.542+.011*uOld-turn*(.025+.038*cheek*sm);
@@ -103,7 +113,7 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     c=mix(c,vec3(.40,.095,.05),exp(-dot(co,co)*48.)*.58*step(0.,sm));
     vec2 lp=vec2(x,y-bt+.045);
     c=mix(c,uSk*vec3(.92,.62,.56),exp(-dot(lp/vec2(.10,.022),lp/vec2(.10,.022)))*.42);
-    c=mix(under,c,smoothstep(.02,.18,gND)*(1.-smoothstep(.77,.91,ax))*(1.-smoothstep(1.65,1.91,abs(va))));
+    c=mix(under,c,mix(smoothstep(.02,.18,gND),1.,atEdge)*(1.-smoothstep(.77,.91,ax-.3*atEdge))*(1.-smoothstep(1.65,1.91,abs(va))));
   }
   if(uOld>.5){ vec3 wr=uSk*vec3(.76,.50,.42); for(int i=0;i<3;i++){ float fi=float(i); vec2 o=vec2(ax-.56,p.y+.055+fi*.042-.02); c=mix(c,wr,ln(abs(o.y-o.x*(.30-fi*.34)),.0055,aa*1.5)*smoothstep(0.,.02,o.x)*smoothstep(.15,.05,o.x)*.6); } vec2 o=vec2(ax-.225-(p.y+.42)*-.28,p.y+.44); c=mix(c,wr,ln(abs(o.x),.0065,aa*1.6)*smoothstep(.13,.06,abs(o.y))*.55); for(int i=0;i<2;i++){ float fi=float(i); c=mix(c,wr,ln(abs(p.y-.355-.075*fi-.02*cos(p.x*(5.+fi*2.)+fi)),.006,aa*1.5)*smoothstep(.40-.12*fi,.2,ax)*.6); } c=mix(c,wr,ln(abs(e.y+.215-e.x*.06+.02*(1.-t*t)),.006,aa*1.6)*step(abs(t),.96)*.42); }
   // a tear running down
@@ -122,7 +132,7 @@ const CEL = (t, rimC, rimK) => `{ vec3 A=max(diffuseColor.rgb,0.),W3=vec3(.333);
   vec3 E=uSunCol*.62+uAmb*.62; float el=dot(E,W3); vec3 tn=mix(vec3(1.),E/max(el,.001),.22)*clamp(mix(1.,el/.95,.62),.50,1.10); vec3 sh=mix(vec3(1.),uAmb/max(dot(uAmb,W3),.001),.30);
   bool rm=abs(vWP.x)<5.93&&abs(vWP.z)<4.43&&vWP.y>12.5&&vWP.y<16.17; if(rm){ vec3 q=vWP-vec3(0.,15.1,0.),nW=normalize((vec4(normal,0.)*viewMatrix).xyz); float lw=dot(nW,-normalize(q))*.5+.5; k=smoothstep(.42,.54,lw); tn=vec3(1.04,.92,.76)*(.80+.24*lw); sh=vec3(1.,.90,.86); }
   vec3 dk=A*sh*${t & 1 ? 'vec3(.88,.73,.64)' : t === 2 ? 'vec3(.70,.62,.66)' : 'vec3(.80,.745,.67)'}; dk=mix(dk,dk*dk/max(max(dk.r,max(dk.g,dk.b))  ,.02),.12); vec3 cl=mix(dk,A,k)*tn;
-  float fr=1.-abs(dot(normalize(vViewPosition),normal)); float rl=smoothstep(${t === 2 ? '.70,.77' : t ? '.66,.74' : '.85,.91'},fr+.10*k)*smoothstep(-.05,.35,nl)*(rm?0.:1.)*mix(.35,1.,k)${t === 2 ? '*(vLk.x>0.?1.:.15)*smoothstep(-.15,.35,vHq.z/uHr.y+max(0.,(vHq.y-uHr.x)/uHr.y))' : ''}; vec3 rc=mix(A,${t === 2 ? `mix(A*2.3+vec3(.035,.018,.020),vec3(${rimC}),smoothstep(.04,.16,dot(A,W3)))` : t ? `vec3(${rimC})` : `mix(A*1.3,vec3(${rimC}),.45)`},.72)*mix(vec3(1.),uRimCol/max(dot(uRimCol,W3),.001),.35); cl=mix(cl,rc*max(tn.g,.75)*1.10,rl*${rimK}${t === 2 ? '*mix(.42,1.,smoothstep(.05,.22,dot(A,W3)))*mix(1.,.40,smoothstep(.45,.75,dot(A,W3)))' : ''});
+  float fr=1.-abs(dot(normalize(vViewPosition),normal)); float rl=smoothstep(${t === 2 ? '.70,.77' : t ? '.66,.74' : '.85,.91'},fr+.10*k)*smoothstep(-.05,.35,nl)*(rm?0.:1.)*mix(.35,1.,k)${t === 2 ? '*(vLk.x>0.?mix(.16,1.,smoothstep(.11,.38,vLk.w)):.15)*smoothstep(-.15,.35,vHq.z/uHr.y+max(0.,(vHq.y-uHr.x)/uHr.y))' : ''}; vec3 rc=mix(A,${t === 2 ? `mix(A*2.3+vec3(.035,.018,.020),vec3(${rimC}),smoothstep(.04,.16,dot(A,W3)))` : t ? `vec3(${rimC})` : `mix(A*1.3,vec3(${rimC}),.45)`},.72)*mix(vec3(1.),uRimCol/max(dot(uRimCol,W3),.001),.35); cl=mix(cl,rc*max(tn.g,.75)*1.10,rl*${rimK}${t === 2 ? '*mix(.42,1.,smoothstep(.05,.22,dot(A,W3)))*mix(1.,.40,smoothstep(.45,.75,dot(A,W3)))' : ''});
   cl+=max(dd-A*uSunCol*1.12,0.)*.45+A*uFlash*.6; outgoingLight=cl; }`;
 // Faces get a little of their own light when the sky goes dark, the way a painter would
 const FACEFILL = `{ float dk=1.-smoothstep(.35,1.1,dot(uAmb+uSunCol*.5,vec3(.333))); outgoingLight+=diffuseColor.rgb*(uAmb*(.20+.30*dk)+vec3(.16,.11,.085)*dk+uSunCol*.045); outgoingLight*=vec3(1.10,1.03,1.01); }` + KNEE.replaceAll('.80', '.90');
@@ -185,13 +195,59 @@ const HAIRP = `{ float a=vLk.z*3.+vLk.x*61.; float s1=vn(vec2(a,vLk.y*1.1+vLk.x*
 export const HAIRF = `{ vec3 sd=normalize((viewMatrix*vec4(uSunDir,0.)).xyz); vec3 hv=normalize(normalize(vViewPosition)+sd*.7+vec3(0.,.55,0.)); float hb=dot(normal,hv); float br=.05*sin(vLk.x*40.)+.10*(vn(vec2(vLk.z*13.+vLk.x*51.,1.))-.5); hb=normal.y*.86+dot(normal,sd)*.16; float tk=vn(vec2(vLk.z*30.+vLk.x*83.,2.)); br+=.09*(tk-.5); float ring=smoothstep(.47+br,.56+br,hb)*smoothstep(.80+br*1.8,.70+br*1.8,hb)*(.45+.55*smoothstep(-.2,.7,dot(normal,sd)))*(.6+.4*smoothstep(.3,.6,tk)); outgoingLight+=(diffuseColor.rgb*1.9+vec3(.24,.19,.14))*ring*(uSunCol*.40+uAmb*.32); float nl=dot(normal,sd); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.5,.2,.08)*exp(-nl*nl*9.)*.35; }`;
 // Expressions: eyes open, smile in the eyes, brow height, brow slant (+ worried, - fierce), mouth curve, width, open, round, blush, tears, pupil
 // Gestures: values are poses to blend toward (arms) or offsets to add (body and head)
+// Response order from the collarbone out. Free arms take a curved path;
+// props, hand targets and collision correction are applied on top of it.
+const ARM_RATE = {
+  uL: 23, uR: 24, aL: 15, aR: 16, aLy: 15, aRy: 16, aLz: 15, aRz: 16,
+  fL: 13, fR: 14, wL: 11, wR: 12, rollL: 12, rollR: 13, over: 17
+};
+const GESTURE_JOINTS = Object.keys(ARM_RATE).filter(n => !n.startsWith('roll') && n !== 'over');
+function armArc(p, a, side, weight) {
+  const s = side === 'L' ? -1 : 1, key = 'a' + side, out = key + 'z', elbow = 'f' + side;
+  const c = p.cur, v = p.cv, pitch = c[key], spread = c[out] * s;
+  if (!weight || pitch == null || !v) return;
+  const forward = clamp(v[key] * .12, -1, 1), outward = clamp(v[out] * s * .12, -1, 1);
+  const transit = Math.min(1, Math.hypot(forward, outward)) * weight;
+  // Fold on the way up, trail on the way down. Clear the coat on return.
+  const fold = .26 * transit * smooth(1.45, .23, c[elbow]);
+  a[elbow] += fold;
+  a[key] -= .48 * fold;
+  a[out] += s * transit * smooth(1.7, .25, spread) * (.15 - .05 * forward);
+  a['w' + side] -= weight * (.24 * forward + .065 * v[elbow] / (1 + Math.abs(v[elbow]) * .25));
+  a['roll' + side] -= s * .32 * outward * weight;
+}
+function poseSprings(p, a, dt, rate, motion) {
+  const c = p.cur, velocities = p.cv ||= {}, drive = p.armDrive ||= {};
+  for (const n in a) {
+    const speed = ARM_RATE[n];
+    let target = a[n], w = rate;
+    if (speed) {
+      // Ease into a new gesture before accelerating the limb. Keep the
+      // authored gait timing at speed, and retain the pace of short clips.
+      const free = speed * (p.clip ? 1.24 : 1);
+      w = lerp(Math.min(rate, free), rate, motion);
+      const alpha = (1 - motion) * Math.exp(-free * 1.4 * dt);
+      target = drive[n] = target + ((drive[n] ?? target) - target) * alpha;
+    }
+    if (c[n] == null) { c[n] = target; velocities[n] = 0; continue; }
+    const d = c[n] - target, v = velocities[n] || 0, q = (v + w * d) * dt;
+    const x = w * dt, decay = 1 / (1 + x + .48 * x * x + .235 * x * x * x);
+    velocities[n] = (v - w * q) * decay;
+    c[n] = target + (d + q) * decay;
+  }
+}
 const ABS = new Set(['aL', 'aR', 'aLy', 'aRy', 'aLz', 'aRz', 'fL', 'fR', 'wL', 'wR']), ACT = {
   calm: (t, kid, old, m) => old ? { aL: .55, aR: .62, aLy: -.35, aRy: .30, fL: 1.25, fR: 1.35, wR: -.3 } : m ? { aR: .42, fR: 1.22, aRy: .05, aRz: .22, wR: -.35, aL: .06, fL: .35, nz: .05 } : { aL: .42, fL: 1.22, aLy: -.05, aLz: -.22, wL: -.35, aR: .06, fR: .35, nz: -.05 },
   happy: (t, kid) => ({ aL: .46, aR: .46, aLy: .10, aRy: -.10, aLz: -.34, aRz: .34, fL: 1.42, fR: 1.42, wL: -.4, wR: -.4, uL: .08, uR: .08, sx: -.05, nx: -.04, nz: Math.sin(t * 2.2) * .09, hy: (kid ? .016 : .006) * Math.abs(Math.sin(t * 4.4)) }),
   joy: (t, kid, old) => old ? { aL: .86, aR: .86, aLy: -.42, aRy: .42, aLz: -.05, aRz: .05, fL: 1.85, fR: 1.85, uL: .16, uR: .16, sx: -.04, nx: -.06, nz: Math.sin(t * 3) * .08 } : { aL: 1.05, aR: 1.05, aLy: .0, aRy: .0, aLz: -.42, aRz: .42, fL: 1.75 + Math.sin(t * 9) * .12, fR: 1.75 - Math.sin(t * 9) * .12, uL: .22, uR: .22, sx: -.10, nx: -.10, nz: Math.sin(t * 3.6) * .08, hy: (kid ? .042 : .016) * Math.abs(Math.sin(t * 6.4)) },
   wow: () => ({ aL: 1.02, aR: 1.02, aLy: -.34, aRy: .34, aLz: -.04, aRz: .04, fL: 2.0, fR: 2.0, wL: .15, wR: .15, uL: .20, uR: .20, sx: -.12, hx: -.05, nx: -.03 }),
   sad: t => ({ aL: .40, aLy: -.86, aLz: .0, fL: 1.42, aR: .14, aRy: .10, aRz: .06, fR: .42, uL: .10, uR: .10, sx: .10, nx: .16, nz: .06, sy: Math.sin(t * .8) * .06 }),
-  worry: t => ({ aL: .56, aR: .56, aLy: -.60, aRy: .60, aLz: -.02, aRz: .02, fL: 1.72, fR: 1.72, uL: .18, uR: .18, sx: .07, nx: .02, sy: Math.sin(t * 1.4) * .10, nz: Math.sin(t * 1.1) * .06 }),
+  worry: (t, kid, old) => {
+    // Juniper's longer forearms need less inward rotation. Otherwise the
+    // palms overlap and contact correction alternates between them.
+    const turn = kid || old ? .60 : .30;
+    return { aL: .56, aR: .56, aLy: -turn, aRy: turn, aLz: -.02, aRz: .02, fL: 1.72, fR: 1.72, uL: .18, uR: .18, sx: .07, nx: .02, sy: Math.sin(t * 1.4) * .10, nz: Math.sin(t * 1.1) * .06 };
+  },
   brave: () => ({ aR: .42, aRy: .58, aRz: .10, fR: 1.88, wR: .2, aL: -.10, aLz: -.26, fL: .50, uL: .05, uR: .05, sx: -.12, hx: -.03, nx: -.02 }),
   tender: (t, kid, old) => ({ aR: .36, aRy: .72, aRz: .04, fR: 1.74, aL: old ? .52 : .22, aLy: old ? -.5 : -.2, fL: old ? 1.2 : .62, sx: .03, nx: .05, nz: .11 + Math.sin(t * .9) * .03 }),
   cry: t => ({ aL: 1.30, aR: 1.22, aLy: -.44, aRy: .44, aLz: .0, aRz: .0, fL: 2.12 + Math.sin(t * 3.1) * .05, fR: 2.12 - Math.sin(t * 3.1) * .05, uL: .16 + Math.sin(t * 8.5) * .05, uR: .16 + Math.sin(t * 8.5) * .05, sx: .12 + Math.sin(t * 8.5) * .012, nx: .18 })
@@ -321,6 +377,11 @@ class Strand {
     { const h = Math.max(dt, .008); SF.copy(a).sub(this.la).divideScalar(h).sub(rv); this.la.copy(a); SE.copy(this.av); this.av.lerp(SF, 1 - Math.exp(-12 * dt)); SE.sub(this.av).divideScalar(h).clampLength(0, 5); this.aa.lerp(SE, 1 - Math.exp(-14 * dt)); }
     const wet = o.soak.value, w0 = Math.hypot(wind.x, wind.z), wm = Math.min(w0, 7) * (1 - .35 * wet), wd = this.wd; if (w0 > .15) { const e = 1 - Math.exp(-3 * dt); wd.x += (wind.x / w0 - wd.x) * e; wd.y += (wind.z / w0 - wd.y) * e; if (wd.lengthSq() > .02) wd.normalize(); else wd.set(wind.x / w0, wind.z / w0); }
     const go = this.go = lerp(this.go || 0, smooth(2.6, 5.6, Math.hypot(rv.x, rv.z)), 1 - Math.exp(-2.2 * dt)), bx = Math.sin(yaw), bz = Math.cos(yaw), Gv = (o.g || 9) * (1 - .55 * go * (o.run ? 1 : 0) + .30 * wet); if (o.run && go > 0) dir = SG.copy(dir).lerp(SE.set(bx, -.10, bz), go * .62).normalize(); /* always behind her back, however she turns */ const N = Math.max(1, Math.ceil(dt * 60)), h = dt / N, sx = w0 > .001 ? wind.x / w0 * wm : 0, sz = w0 > .001 ? wind.z / w0 * wm : 0, bp = (o.run || 0) * go * 6 * (1 - .35 * wet); P[0].copy(a);
+    // Row Y of the inverse transform gives the floor plane beneath her.
+    // On a rolling boat its world Y intercept can be far from the seat.
+    const m = inv.elements, up = (this.up ||= V()).set(m[1], m[5], m[9]);
+    const scale = 1 / up.length(), floor = ((o.tail ? .052 : .065) - m[13]) * scale;
+    up.multiplyScalar(scale);
     for (let i = 1; i <= n; i++) {
       const u = i / n, d = D[i], w = W[i], gu = .66 + .24 * Math.sin(t * 1.7 - u * 1.6 + ph) + .10 * Math.sin(t * 4.3 - u * 3 + ph), rp = Math.sin(t * 6.4 - i * .95 + ph * 2) * o.fl * (.10 + .26 * wm) * u; const F = SF.set((sx + bx * bp) * gu * o.wind - wd.y * rp, clamp(wind.y, -3, 5) * o.wind * .5 - Gv, (sz + bz * bp) * gu * o.wind + wd.x * rp).multiplyScalar(.35 + .65 * u).addScaledVector(this.aa, .55); F.y += (o.rip || 0) * Math.sin(t * 5.2 - i * 1.05 + ph) * (.6 + 1.5 * wm) * u; F.y -= Gv * .65 * (1 - u); F.divideScalar(9); F.addScaledVector(dir, (o.hold || 1.5) * Math.pow(1 - u, 1.6)).normalize();
       const om = lerp(13, o.slow || 6.2, u), z2 = (1.6 + .32 * wet) * om, mx = lerp(o.cone[0], o.cone[1], u) + .30 * go * (o.run ? 1 : 0), cm = Math.cos(mx); for (let k = 0; k < N; k++) { w.addScaledVector(SE.copy(F).sub(d), om * om * h).multiplyScalar(1 / (1 + z2 * h)).clampLength(0, 5); d.addScaledVector(w, h).normalize(); w.addScaledVector(d, -w.dot(d)); }
@@ -364,13 +425,12 @@ class Strand {
         d.normalize();
         p.copy(P[i - 1]).addScaledVector(d, L);
       }
-      const floor = ((o.tail ? .052 : .065) - inv.elements[13]) / inv.elements[5];
-      if (p.y < floor && P[i - 1].y >= floor) {
-        const dy = clamp((floor - P[i - 1].y) / L, -1, 0);
-        d.set(d.x + bx * .65, 0, d.z + bz * .65).setLength(Math.sqrt(1 - dy * dy));
-        d.y = dy;
+      if (p.dot(up) < floor && P[i - 1].dot(up) >= floor - 1e-6) {
+        const dy = clamp((floor - P[i - 1].dot(up)) / L, -1, 0);
+        d.x += bx * .65; d.z += bz * .65;
+        d.addScaledVector(up, -d.dot(up)).setLength(Math.sqrt(1 - dy * dy)).addScaledVector(up, dy);
         p.copy(P[i - 1]).addScaledVector(d, L);
-        w.y = Math.max(0, w.y);
+        w.addScaledVector(up, -Math.min(0, w.dot(up)));
       }
     }
     const dn = SE.set(0, -1, 0), p0 = SF.copy(P[0]).applyMatrix4(inv);
@@ -537,24 +597,60 @@ export class Person {
     }
   }
   hair(who, o) {
-    const HR = o.HR, HY = this.HY, L = [], c1 = o.h1, c2 = o.h2, O = V(0, HY, 0), H = (x, y, z) => V(x * HR, HY + y * HR, z * HR);
-    // A point on the head at azimuth az (0 = front, + = right) and el radians down from the crown; below the ears hair hangs
-    const at = (az, el, r = 1.06) => { const s = el < PI / 2 ? Math.sin(el) : who === 'gran' ? 1 - .56 * (el - PI / 2) : 1, y = el < PI / 2 ? Math.cos(el) : -(el - PI / 2) * .92; return H(Math.sin(az) * s * r, y * r * 1.03, -Math.cos(az) * s * r * (.99 - .02 * Math.cos(az))); };
-    const add = (p, w, th, x = {}) => L.push(lock(p, w * HR, th * HR, { c1, c2, o: O, ...x }));
-    const cap = headGeo(who), cp = cap.attributes.position, ix = [], line = who === 'gran' ? .82 : .60, low = who === 'gran' ? -.14 : who === 'juniper' ? -.44 : -.60; // The scalp sinks into the skin along a smooth line, so the hair always starts in one clean curve
-      const eg = who === 'juniper' ? .20 : .16, fd = k => { const y = cp.getY(k), z = cp.getZ(k); return Math.min(Math.max(z - eg, y - (line - .55 * smooth(-.35, .16, z)) - (who === 'juniper' ? .16 * smooth(-.25, .0, z) : 0)), y - low + .1 * z); }, FD = Array.from({ length: cp.count }, (_, k) => fd(k)); for (let i = 0; i < cap.index.count; i += 3) { const q = [0, 1, 2].map(k => cap.index.getX(i + k)); if (Math.max(...q.map(k => FD[k])) > -.02) ix.push(...q); }
-      cap.setIndex(ix); for (let k = 0; k < cp.count; k++) { const e = HR * (1 + .03 * clamp(FD[k] / .07, -1.6, 1)); cp.setXYZ(k, cp.getX(k) * e, cp.getY(k) * e, cp.getZ(k) * e); } cap.translate(0, HY, 0); cap.deleteAttribute('uv'); paint(cap, who === 'gran' ? '#e2dcdf' : '#' + col(c1).lerp(col(c2), .45).getHexString(), c => c.multiplyScalar(.95)); cap.setAttribute('lk', new THREE.BufferAttribute(new Float32Array(cp.count * 3), 3)); L.push(cap);
+    const HR = o.HR, HY = this.HY, L = [], c1 = o.h1, c2 = o.h2;
+    // Fit a stationary layer to the face itself. Raise only the crown under
+    // the part, keeping the edge buried in the forehead and behind the ears.
+    const cap = headGeo(who), cp = cap.attributes.position, ix = [];
+    const old = who === 'gran', braid = who === 'juniper';
+    const low = old ? -.14 : braid ? -.44 : -.60;
+    const edge = new Float32Array(cp.count);
+    for (let k = 0; k < cp.count; k++) {
+      const x = cp.getX(k), y = cp.getY(k), z = cp.getZ(k);
+      const front = 1 - smooth(-.80, -.26, z);
+      const part = Math.abs(x - (braid ? .25 : .10));
+      const hairline = (old ? .82 : .64) + front * (.088 - .15 * part + .025 * Math.sin(16 * x + .6));
+      const ear = .55 * smooth(-.35, .16, z) - (braid ? .16 * smooth(-.25, 0, z) : 0);
+      edge[k] = Math.min(Math.max(z - (braid ? .20 : .16), y - hairline + ear), y - low + .10 * z);
+      const crown = smooth(.67, 1.055, y) * smooth(0, .16, edge[k]);
+      const radius = 1 + .03 * clamp(edge[k] / .07, -1.6, 1) + (old ? .09 : .14) * crown;
+      cp.setXYZ(k, x * radius, y * radius, z * radius);
+    }
+    const indices = cap.index.array;
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i], b = indices[i + 1], c = indices[i + 2];
+      if (Math.max(edge[a], edge[b], edge[c]) > -.02) ix.push(a, b, c);
+    }
+    cap.setIndex(ix);
+    cap.computeVertexNormals();
+    // Blend the coincident pole vertices into a smooth crown.
+    const normal = cap.attributes.normal;
+    for (let i = 0; i < cp.count; i++) {
+      const x = cp.getX(i), y = cp.getY(i), z = cp.getZ(i);
+      const blend = smooth(.83, 1.175, y);
+      normal.setXYZ(i, lerp(normal.getX(i), x, blend), lerp(normal.getY(i), y, blend), lerp(normal.getZ(i), z, blend));
+    }
+    cap.normalizeNormals();
+    cap.scale(HR, HR, HR).translate(0, HY, 0);
+    cap.deleteAttribute('uv');
+    paint(cap, col(c1).lerp(col(c2), old ? .42 : .22));
+    L.push(cap);
     if (who === 'tansy') {
       tansyHair(this.hs = new Hair(HR, HY, c1, c2, { seed: 4021 }));
       // The band runs from ear to ear over the crown, with the bow above her right ear
-      { const rb = e => 1.285 + .195 * smooth(0, .9, e) - .03 * smooth(1.05, 1.5, e), pts = []; for (let i = -15; i <= 15; i++) { const u = Math.abs(i) / 15, e = u * 1.24, az = 1.24 + .10 * smooth(.8, 1.5, e); pts.push(i ? at(Math.sign(i) * az, e, rb(e) + .012) : H(0, (rb(0) + .012) * 1.03, 0)); } const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, .0056, 8); L.push(this.deco(g, '#b8322a'));
-        const c = at(1.30, 1.18, 1.485), ax = V(-.05, .30, .95).normalize(), out = V(.97, .16, -.16).normalize(); for (const q of [-1, 1]) { const g = new THREE.SphereGeometry(1, 16, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .34 + .66 * smooth(-1, .30, z); p.setXYZ(i, x * .0105 * k, y * .0175 * k, z * .0165); } g.computeVertexNormals(); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), ax.clone().multiplyScalar(q))); g.translate(c.x + ax.x * q * .0185 + out.x * .004, c.y + ax.y * q * .0185, c.z + ax.z * q * .0185); L.push(this.deco(g, '#dd3a30')); } L.push(this.deco(new THREE.SphereGeometry(.0088, 12, 10).translate(c.x + .006, c.y, c.z), '#c22c26')); }
+      { const at = (az, el, r) => this.hs.at(az, el, r), pts = [];
+        for (let i = -18; i <= 18; i++) {
+          const e = Math.abs(i) * .070, az = 1.24 + .20 * smooth(.86, 1.32, e);
+          const r = 1.241 + .19 * smooth(.135, .495, e) + .14 * smooth(.47, .95, e) - .34 * smooth(1.09, 1.26, e);
+          pts.push(at(Math.sign(i) * az, e, r));
+        }
+        const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, .0056, 8); L.push(this.deco(g, '#b8322a'));
+        const c = at(1.31, 1.09, 1.607), ax = V(-.05, .30, .95).normalize(), out = V(.97, .16, -.16).normalize(); for (const q of [-1, 1]) { const g = new THREE.SphereGeometry(1, 16, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .34 + .66 * smooth(-1, .30, z); p.setXYZ(i, x * .0105 * k, y * .0175 * k, z * .0165); } g.computeVertexNormals(); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), ax.clone().multiplyScalar(q))); g.translate(c.x + ax.x * q * .0185 + out.x * .004, c.y + ax.y * q * .0185, c.z + ax.z * q * .0185); L.push(this.deco(g, '#dd3a30')); } L.push(this.deco(new THREE.SphereGeometry(.0088, 12, 10).translate(c.x + .006, c.y, c.z), '#c22c26')); }
     }
     if (who === 'juniper') {
       juniperHair(this.hs = new Hair(HR, HY, c1, c2, { seed: 977 }));
     }
     if (who === 'gran') {
-      granHair(this.hs = new Hair(HR, HY, c1, c2, { seed: 311, taper: .56 })); const bc = H(.06, 1.50, .26);
+      granHair(this.hs = new Hair(HR, HY, c1, c2, { seed: 311, taper: .56 })); const bc = this.hs.H(.06, 1.50, .26);
       { const E = new THREE.Euler(.10, .30, 1.42), y0 = bc.y - HR * .28; L.push(this.deco(place(new THREE.CylinderGeometry(.0046, .0046, .36, 10), bc.x, y0, bc.z - .02, .10, .30, 1.42), '#c08a3a')); for (const q of [-1, 1]) { const e = V(0, .180 * q, 0).applyEuler(E); L.push(this.deco(new THREE.SphereGeometry(.0112, 12, 10).translate(bc.x + e.x, y0 + e.y, bc.z - .02 + e.z), '#e0aa48')); } }
       // Spectacles of the thinnest wire, drawn without an ink line of their own
       { const W = [], gy = HY - .108 * HR, gx = .372 * HR, gz = -1.022 * HR, R = .218 * HR, wire = '#6b5a4c', pt = (x, y, z) => V(x * HR, HY + y * HR, z * HR); for (const q of [-1, 1]) { W.push(this.deco(place(new THREE.TorusGeometry(R, .00175, 8, 48), q * gx, gy, gz, 0, q * -.20, 0), wire)); W.push(this.deco(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([pt(q * .586, -.085, -.980), pt(q * .83, -.06, -.80), pt(q * 1.0, .02, -.38), pt(q * 1.05, .05, -.04), pt(q * 1.03, -.04, .10)]), 20, .0015, 6), wire)); } W.push(this.deco(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([pt(-.158, -.108, -1.056), pt(0, -.062, -1.108), pt(.158, -.108, -1.056)]), 12, .00170, 6), wire)); this.J.head.add(mesh(mergeGeometries(W.map(g => { if (g.attributes.uv) g.deleteAttribute('uv'); return g; })), this.mHair)); }
@@ -592,7 +688,8 @@ export class Person {
     // lo: how much of the gladness has gone out of them. It drags at the feet, lets the arms hang and brings the head down
     const lo = this.lo = damp(this.lo || 0, clamp(1 - (this.glad ?? 1)), 1.6, dt); void lo;
     const n1 = Math.sin(t * .47 + 2) * .6 + Math.sin(t * .29) * .4, n2 = Math.sin(t * .36 + 1), still = 1 - mv, br = Math.sin(this.brP = (this.brP || 0) + dt * (1.9 + run * 2)) * (.022 + .02 * run);
-    const A = { off: 0, hy: 0, px: 0, hx: 0, hz: 0, ht: 0, sx: 0, sy: 0, sz: 0, nx: 0, ny: 0, nz: 0, lL: 0, lR: 0, kL: -.05, kR: -.05, tL: 0, tR: 0, lLz: 0, lRz: 0, aL: 0, aR: 0, aLz: -.13, aRz: .13, aLy: 0, aRy: 0, fL: .2, fR: .2, uL: 0, uR: 0, wL: 0, wR: 0 };
+    if (!calm) this.fromGesture = null;
+    const A = { off: 0, hy: 0, px: 0, hx: 0, hz: 0, ht: 0, sx: 0, sy: 0, sz: 0, nx: 0, ny: 0, nz: 0, lL: 0, lR: 0, kL: -.05, kR: -.05, tL: 0, tR: 0, lLz: 0, lRz: 0, aL: 0, aR: 0, aLz: -.13, aRz: .13, aLy: 0, aRy: 0, fL: .2, fR: .2, uL: 0, uR: 0, wL: 0, wR: 0, rollL: 0, rollR: 0, over: 0 };
     let ik = calm ? 1 : 0; const talk = this.talk > 0;
     if (calm) {
       const amp = lerp(.52, 1.0, smooth(2.5, 5.6, q0)) * mv, jog = smooth(1.8, 3.4, q0);
@@ -623,14 +720,60 @@ export class Person {
       A.px += n1 * .02 * still; A.hz += -n1 * .035 * still; A.sz += n1 * .045 * still; A.sy += n2 * .05 * still; A.uL += br * .9; A.uR += br * .9;
       if (kid) { A.aLz -= .05 * still; A.aRz += .05 * still; A.hx += .02 * still; const b = this.fid(t, 9.5, 0); if (still > .9 && b > 0 && lo < .35) { A.hy += .03 * Math.abs(Math.sin(b * 9)); A.aLz -= .3 * Math.sin(b * PI); A.aRz += .3 * Math.sin(b * PI); } const hb = this.fid(t, 23, 14, 6.5), hk = smooth(0, .14, hb) * smooth(1, .86, hb) * still * (lo < .35 ? 1 : 0); if (hk > 0 && !talk) { const r = Math.sin(hb * 24) * hk; A.aL -= .58 * hk; A.aR -= .58 * hk; A.aLy += .75 * hk; A.aRy -= .75 * hk; A.fL -= .3 * hk; A.fR -= .3 * hk; A.uL += .07 * hk; A.uR += .07 * hk; A.sy += r * .30; A.sx -= .07 * hk; A.hy += .010 * r; A.nx -= .16 * hk; A.nz += r * .10; } } else if (old) { A.hx += .1; A.nx -= .06; A.aL += .42 * still; A.aR += .42 * still; A.aLy -= .55 * still; A.aRy += .55 * still; A.fL += .95 * still; A.fR += .95 * still; } else { const b = Math.sin(clamp(this.fid(t, 13, 3)) * PI) * still; A.aR += .25 * b; A.fR += 1.9 * b; A.aRy += .75 * b; const c = Math.sin(clamp(this.fid(t, 17, 9)) * PI) ** .5 * still; A.aLz -= .55 * c; A.fL += 1.35 * c; A.aL -= .35 * c; A.aLy -= .7 * c; }
       // Acting: each feeling has its own gesture. It lands with the line, eases, and comes back now and then for emphasis
-      { const e = this.expr, F = ACT[e] || ACT.calm; if (talk && !this.wasTalk || e !== this.actE) { this.actT = 0; this.actN = (this.actN || 0) + 1; this.actE = e; } this.wasTalk = talk; this.actT += dt; const T = this.actT, c = T % 3.6, bump = smooth(0, .38, c) * smooth(2.7, 1.5, c), low = F.keep || 0, goal = talk ? lerp(F.rest, 1, bump) : low * (this.inScene || st.scene ? 1 : 0); this.actW = damp(this.actW || 0, goal * still, talk ? 7 : 3.5, dt); const w = this.actW; if (w > .004) { const a = F(t, kid, old, this.actN & 1), beat = talk ? Math.sin(t * 5.3) * .5 + Math.sin(t * 3.1 + 1) * .5 : 0; for (const n in a) A[n] = ABS.has(n) ? lerp(A[n], a[n], w) : A[n] + a[n] * w; A.fR += beat * .13 * w; A.fL -= beat * .09 * w; A.wR += beat * .22 * w; A.wL -= beat * .14 * w; if (talk) { A.nx += (Math.sin(t * 6.1) * .035 + Math.sin(t * 3.3) * .03) * still; A.nz += Math.sin(t * 1.7) * .05 * still; A.sy += Math.sin(t * 1.3) * .05 * still; } }
+      {
+        const e = this.expr, F = ACT[e] || ACT.calm, scene = this.inScene || st.scene;
+        if ((talk && !this.wasTalk) || e !== this.actE) {
+          // The old line can still have its full gesture weight when the
+          // next expression starts. Blend the targets before the shoulder
+          // springs and contact solver, including when the actor turns.
+          this.fromGesture = null;
+          if (scene && this.actW > .04 && this.actE && !this.clip && C.aL != null) {
+            const from = this.gesturePose ||= {};
+            for (const n of GESTURE_JOINTS) from[n] = C[n];
+            this.fromGesture = from;
+          }
+          this.actT = 0;
+          this.actN = (this.actN || 0) + 1;
+          this.actE = e;
+        }
+        this.wasTalk = talk;
+        this.actT += dt;
+        const c = this.actT % 3.6, bump = smooth(0, .38, c) * smooth(2.7, 1.5, c);
+        const goal = talk ? lerp(F.rest, 1, bump) : scene ? F.keep || 0 : 0;
+        const w = this.actW = damp(this.actW || 0, goal * still, talk ? 7 : 3.5, dt);
+        if (w > .004) {
+          const a = F(t, kid, old, this.actN & 1);
+          for (const n in a) A[n] = ABS.has(n) ? lerp(A[n], a[n], w) : A[n] + a[n] * w;
+          if (talk) {
+            const beat = (Math.sin(t * 5.3) * .5 + Math.sin(t * 3.1 + 1) * .5) * w;
+            A.fR += beat * .13; A.fL -= beat * .09; A.wR += beat * .22; A.wL -= beat * .14;
+            A.nx += (Math.sin(t * 6.1) * .035 + Math.sin(t * 3.3) * .03) * still;
+            A.nz += Math.sin(t * 1.7) * .05 * still;
+            A.sy += Math.sin(t * 1.3) * .05 * still;
+          }
+        }
+        if (this.fromGesture) {
+          const mix = smooth(0, .32, this.actT);
+          if (!scene || mix === 1) this.fromGesture = null;
+          else for (const n of GESTURE_JOINTS) A[n] = lerp(this.fromGesture[n], A[n], mix);
+        }
         // Listening: small nods, and now and then a tilt of the head
         if (!talk && this.listening) { const b = this.fid(t, 4.3 + this.o.hip, this.ph0 ||= Math.random() * 4, 1.1); if (b > 0) A.nx += .13 * Math.sin(b * PI) * Math.abs(Math.sin(b * TAU)) * still; A.nz += Math.sin(t * .55 + this.ph0) * .055 * still; } }
     }
     const hipG = o.hip - .08; // how far the hips drop to sit on the ground
     switch (pose) {
-      case 'wave': A.aRz = 2.45 + Math.sin(t * 8.5) * .1; A.aR = .1; A.aRy = 0; A.fR = .35; A.wR = 0; A.over = Math.sin(t * 8.5) * .5; A.uR = .2; A.sz -= .07; A.nz += .09; if (kid) A.hy += Math.abs(Math.sin(t * 8.5)) * .022; break;
-      case 'cheer': { const b = Math.abs(Math.sin(t * 6.4)); A.aLz = -2.55 + Math.sin(t * 12.8) * .14; A.aRz = 2.55 - Math.sin(t * 12.8) * .14; A.aL = A.aR = .12; A.fL = A.fR = .3; A.uL = A.uR = .25; A.nx = -.2; A.sx = -.08; A.off = -.035 + b * .1; ik = b > .35 ? .35 : 1; A.lL = .25; A.lR = -.15; A.kL = -.75; A.kR = -.6; A.tL = A.tR = -.6; break; }
+      case 'wave': A.aRz = 2.38 + Math.sin(t * 8.5) * .11; A.aR = .18; A.aRy = .06;
+        A.fR = .45 + .095 * Math.sin(t * 8.5 - .55);
+        A.over = Math.sin(t * 8.5 - .32) * .42;
+        A.rollR = .32 * Math.sin(t * 8.5 - 1.12); A.uR = .2; A.sz -= .07; A.nz += .09; if (kid) A.hy += Math.abs(Math.sin(t * 8.5)) * .022; break;
+      case 'cheer': { const b = Math.abs(Math.sin(t * 6.4));
+        const l = Math.sin(t * 6.4 - .5), r = Math.sin(t * 6.4 + .34);
+        A.aLz = -2.37 - l * .20;
+        A.aRz = 2.48 + r * .15;
+        A.aL = .19; A.aR = .11;
+        A.fL = .48 - l * .21; A.fR = .40 - r * .19;
+        A.uL = .20 + l * .07; A.uR = .22 + r * .06;
+        A.nx = -.2; A.sx = -.08; A.off = -.035 + b * .1; ik = b > .35 ? .35 : 1; A.lL = .25; A.lR = -.15; A.kL = -.75; A.kR = -.6; A.tL = A.tR = -.6; break; }
       case 'point': A.aR = 1.5; A.fR = .06; A.aRz = .04; A.uR = .1; A.sy += .16; A.wR = 0; A.hx += .04; break;
       case 'reach': A.aR = 1.75 + Math.sin(t * 1.4) * .04; A.fR = .22; A.aRz = .02; A.wR = -.45; A.uR = .16; A.sy += .2; A.hx += .1; A.nx -= .26; A.aL = -.15; A.hy += .012; break;
       case 'hug': A.aL = 1.3; A.aR = 1.2; A.aLy = -.55; A.aRy = .55; A.aLz = -.05; A.aRz = .05; A.fL = .95; A.fR = 1.05; A.sx = .1 + br; A.nx = .06; A.nz = .24; A.sz = Math.sin(t * 1.1) * .035; A.hz = Math.sin(t * 1.1) * .02; A.uL = A.uR = .12; break;
@@ -646,13 +789,14 @@ export class Person {
       case 'slide': { const f = Math.sin(t * 8); A.off = -hipG; A.hx = -.42 + br; A.sx = .16; A.lL = 1.62; A.lR = 1.42; A.kL = -.22; A.kR = -.55; A.tL = .2; A.tR = .15; A.lLz = -.12; A.lRz = .1; A.aLz = -1.5 - f * .12; A.aRz = 1.5 + f * .12; A.aL = A.aR = -.25; A.fL = A.fR = .35; A.uL = A.uR = .2; A.nx = .24; A.hz = side * 1.5; A.sz = -side; break; }
       case 'push': A.aL = 1.62; A.aR = 1.62; A.fL = A.fR = .22; A.aLy = -.08; A.aRy = .08; A.wL = A.wR = .95; A.hx = .28 + .12 * mv; A.sx = .16; A.nx = -.42; A.off = -.05; A.sy = -cs * .12 * mv; A.uL = A.uR = .1; break;
       case 'swim': { const f = Math.sin(t * 3), k = Math.sin(t * 6.4); A.off = -.30 + Math.sin(t * 2.2) * .022; A.hx = .6 * mv; A.sx = .05; A.nx = -.55 * mv; A.aL = A.aR = 1.15 + f * .42; A.aLz = -.75 - Math.cos(t * 3) * .5; A.aRz = -A.aLz; A.fL = A.fR = .4 - f * .25; A.lL = k * .5; A.lR = -k * .5; A.kL = -.4 - clamp(-k) * .5; A.kR = -.4 - clamp(k) * .5; A.tL = A.tR = -.7; break; }
-      case 'ride': { const f = st.fast || 0, b = Math.sin(t * 2.7); A.off = -.02 + b * .006; A.hx = .1 + f * .16; A.sx = .1 + f * .2 + b * .025; A.lL = A.lR = 1.12; A.lLz = -.68; A.lRz = .68; A.kL = A.kR = -1.3; A.tL = A.tR = .2; A.aL = .95 + f * .32; A.aR = .9 + f * .32; A.aLy = -.12; A.aRy = .12; A.aLz = -.12; A.aRz = .12; A.fL = A.fR = .5 - f * .2; A.nx = -.18 - f * .25; A.sz = Math.sin(t * 1.35) * .03; break; }
+      case 'ride': { const f = st.fast || 0, b = Math.sin(t * 2.7); A.off = (kid ? -.025 : -.060) + b * .006; A.hx = (kid ? .17 : .29) + f * .10; A.sx = (kid ? .25 : .40) + f * .10 + b * .025; A.lL = A.lR = 1.12; A.lLz = -.68; A.lRz = .68; A.kL = A.kR = -1.3; A.tL = A.tR = .2; A.aL = .95 + f * .32; A.aR = .9 + f * .32; A.aLy = -.12; A.aRy = .12; A.aLz = -.12; A.aRz = .12; A.fL = A.fR = .5 - f * .2; A.nx = (kid ? -.36 : -.58) - f * .18; A.sz = Math.sin(t * 1.35) * .03; break; }
       case 'sit': this.seatOn = !!st.seat; if (st.flat) { ik = 0; // on level ground: knees drawn up, arms round them
         // cu: 0 is a comfortable sit with the legs half out in front and a hand on each knee; 1 is curled up small behind them
         const cg = st.curl ?? (this.lo > .30 || /^(low|sad|cry|hurt|empty)$/.test(this.expr) ? 1 : 0), cu = this.cu = this.cu == null || this.settle < .05 ? cg : damp(this.cu, cg, 1.8, dt), w = Math.sin(t * .9) * .012, sw = Math.sin(t * .62), q = 1 - cu; Object.assign(A, onGround(o, cu, { tL: (.46 + .16 * sw) * q, tR: (.20 - .12 * sw) * q })); A.sx = lerp(.10, .22, cu) + br + w; A.nx += lerp(-.03, .04, cu);
         A.lLz = lerp(-.13, -.05, cu); A.lRz = lerp(.13, .05, cu); A.aL = .95; A.aR = .90; A.aLy = .10; A.aRy = -.10; A.aLz = -.20; A.aRz = .20; A.fL = .55; A.fR = .60; A.sz = Math.sin(t * .5) * .02;
         // One hand talks; the other stays where it is
-        if (talk) { A.nx += Math.sin(t * 5.7) * .04; A.nz += Math.sin(t * 1.9) * .04; A.aR = 1.02 + Math.sin(t * 3.1) * .12; A.aRy = .16; A.aRz = .34; A.fR = 1.22 + Math.sin(t * 5.3) * .20; A.wR = -.25 + Math.sin(t * 4.4) * .25; } break; }
+        if (talk) { A.nx += Math.sin(t * 5.7) * .04; A.nz += Math.sin(t * 1.9) * .04; }
+        if (talk && !st.restKnees) { A.aR = 1.02 + Math.sin(t * 3.1) * .12; A.aRy = .16; A.aRz = .34; A.fR = 1.22 + Math.sin(t * 5.3) * .20; A.wR = -.25 + Math.sin(t * 4.4) * .25; } break; }
         A.off = -hipG + (kid ? .075 : .14); A.hx = -.04; A.sx = .06 + br; A.lL = 1.5; A.lR = 1.38; A.kL = -1.35 + Math.sin(t * 1.6) * .08; A.kR = -1.5 - Math.sin(t * 1.6 + 1) * .08; A.lLz = -.08; A.lRz = .08; A.tL = A.tR = -.1; A.aL = .52; A.aR = .48; A.aLy = -.2; A.aRy = .2; A.fL = A.fR = .62; A.sz = Math.sin(t * .5) * .03; if (st.seat) { const r = old ? .064 : .052, drop = clamp((st.seat / S + r - (o.hip - o.th)) / o.th, -.2, .9), a = Math.acos(drop); A.off = -o.hip + .008 + r; A.hx = -.02; A.sx = .09 + br; A.lL = a + .015; A.lR = a - .015; A.kL = -a + .10; A.kR = -a - .06; A.tL = -.10; A.tR = .06; } if (talk && !st.seat) { A.aR += .3 + Math.sin(t * 2.6) * .2; A.fR += .6; A.nx += Math.sin(t * 5.7) * .04; } break;
       case 'lie': A.hx = -1.5; A.off = -(o.hip - .1); A.aLz = -.75; A.aRz = 1.9; A.fR = .5; A.aL = .15; A.lL = .28; A.kL = -.62; A.lR = -.02; A.kR = -.1; A.tL = A.tR = -.4; A.nz = .22; A.nx = .1; A.sx = br * 1.4; break;
       case 'cling': A.aL = A.aR = 2.55; A.fL = A.fR = .2; A.uL = A.uR = .3; A.lL = .35 + Math.sin(t * 4.4) * .3; A.lR = .1 - Math.sin(t * 4.4) * .3; A.kL = A.kR = -.7; A.tL = A.tR = -.5; A.nx = .25; A.sz = Math.sin(t * 2.2) * .08; break;
@@ -671,7 +815,21 @@ export class Person {
       A.uR = high ? .16 : .04;
       A.wR = -.20;
     }
-    if (lift > .3 && ik) ik = .35; this.g.rotation.y = spin; if (st.over) Object.assign(A, st.over); if (st.add) for (const n in st.add) A[n] = (A[n] || 0) + st.add[n]; const kk = calm ? lerp(9, 26, this.settle * mv + (1 - mv) * .15) : pose === 'climb' ? 20 : lerp(9, 15, this.settle), /* every joint has some weight: it starts gently as well as stopping gently */ wq = 2 * kk * (this.woke > 0 ? .45 : 1), xq = wq * dt, eq = 1 / (1 + xq + .48 * xq * xq + .235 * xq * xq * xq), Cv = this.cv ||= {}; this.woke = Math.max(0, (this.woke || 0) - dt); for (const n in A) { if (C[n] === undefined) { C[n] = A[n]; Cv[n] = 0; continue; } const d = C[n] - A[n], v = Cv[n] || 0, q = (v + wq * d) * dt; Cv[n] = (v - wq * q) * eq; C[n] = A[n] + (d + q) * eq; } this.ik = damp(this.ik, ik, ik ? 16 : 18, dt);
+    if (lift > .3 && ik) ik = .35;
+    this.g.rotation.set(0, spin, 0);
+    if (st.ride) this.g.quaternion.premultiply(st.ride.tilt);
+    if (st.over) Object.assign(A, st.over);
+    if (st.add) for (const n in st.add) A[n] = (A[n] || 0) + st.add[n];
+    const constrained = pose === 'ride' || pose === 'cling' || pose === 'climb' || pose === 'push' ||
+      pose === 'hug' || pose === 'kneelhug' || pose === 'sit' && st.flat || pose === 'swim';
+    const motion = constrained ? 1 : calm ? mv : 0;
+    const free = (1 - motion) * (1 - clamp(A.hug * 3));
+    armArc(this, A, 'L', free * (1 - this.hw.L));
+    armArc(this, A, 'R', prop ? 0 : free * (1 - this.hw.R));
+    const kk = calm ? lerp(9, 26, this.settle * mv + (1 - mv) * .15) : pose === 'climb' ? 20 : lerp(9, 15, this.settle);
+    poseSprings(this, A, dt, 2 * kk * (this.woke > 0 ? .45 : 1), motion);
+    this.woke = Math.max(0, (this.woke || 0) - dt);
+    this.ik = damp(this.ik, ik, ik ? 16 : 18, dt);
     // Gaze: eyes first, then the head
     let gy = 0, gp = 0; if (this.look && !['lie', 'climb', 'slide'].includes(pose)) { const hy = (o.head + this.HY + C.off + C.hy) * S, dx = this.look.x - R.position.x, dy = this.look.y - R.position.y - hy, dz = this.look.z - R.position.z; gy = -Math.atan2(rgt({ x: dx, z: dz }), fwd({ x: dx, z: dz })); gp = Math.atan2(dy, Math.hypot(dx, dz) + .01); const attention = smooth(2.26, 1.83, Math.abs(gy)); gy = clamp(gy, -1.15, 1.15) * attention; gp = clamp(gp, -.6, .75) * attention; } else if (calm) gy = -yr * .1; if ((this.sT -= dt) < 0) { const f = this.look ? .35 : 1; this.sT = .5 + Math.random() * 2.6; this.sx = (Math.random() * 2 - 1) * .55 * f; this.sy = (Math.random() * 2 - 1) * .3 * f; if (Math.random() < .3) this.blinkT = 0; } if (!this.look && still > .5 && calm) { gy += this.sx * .7; gp += this.sy * .35; } this.gy = damp(this.gy, gy * .74, 5.5, dt); this.gp = damp(this.gp, gp * .7, 5.5, dt); const eh = clamp((gy - this.gy) * 1.6 + this.sx * .35, -1, 1), ev2 = clamp((gp - this.gp) * 1.8 + this.sy * .3, -1, 1); this.ey = damp(this.ey, eh, 24, dt); this.ep = damp(this.ep, ev2, 24, dt);
     // Body
@@ -683,7 +841,31 @@ export class Person {
       k.p = pose; k.f = st.flat; k.r = root; k.x = R.position.x; k.z = R.position.z; }
     J.hips.rotation.set(-hx, C.ht, hz); const hd = this.gy, hpch = this.gp;
     J.spine.rotation.set(-C.sx * .5 - lean * .3, C.sy * .45 - C.ht * .6, C.sz * .5 - (calm ? side * .2 : 0)); J.chest.rotation.set(-C.sx * .5, C.sy * .55 - C.ht * .4 + hd * .16, C.sz * .5 - hz * .35); J.neck.rotation.set(-C.nx * .4 + hpch * .35 + sq * .25, C.ny * .4 + hd * .36 - C.sy * .35, C.nz * .4 - C.sz * .3); J.head.rotation.set(-C.nx * .6 + hpch * .6 + sq * .3, C.ny * .6 + hd * .5 - C.sy * .35, C.nz * .6 - hz * .4 - C.sz * .3 + hd * -.06);
-    J.shL.rotation.z = -C.uL * .9; J.shR.rotation.z = C.uR * .9; J.shL.position.y = J.shR.position.y = o.sho - .01 - o.chest + (C.uL + C.uR) * .012; J.armL.rotation.set(C.aL, C.aLy, C.aLz); J.armR.rotation.set(C.aR, C.aRy, C.aRz); J.foreL.rotation.set(C.fL, 0, 0); J.foreR.rotation.set(C.fR, 0, (C.over || 0) * (pose === 'wave' ? 1 : 0)); J.handL.rotation.set(C.wL, 0, 0); J.handR.rotation.set(C.wR, 0, this.grip = damp(this.grip || 0, prop?.userData.grip === 'umbrella' ? -.20 : 0, 9, dt)); const hug = pose === 'sit' && st.flat && !this.clip && !st.free; if (hug && !this.hugH) this.hugH = Object.fromEntries(['L', 'R'].map(k => [k, this.kneeH(k)])); for (const k of ['L', 'R']) { const h = this.hands[k] || (hug ? this.hugH[k] : null); if (hug && !this.hands[k]) h.w = k === 'R' && talk && (this.cu || 0) < .6 && Math.sin(t * 1.1) > -.35 ? .06 : 1; this.hw[k] = damp(this.hw[k], h ? h.w ?? 1 : 0, h ? h.rate : this.hl[k]?.back ?? 8, dt); if (h) this.hl[k] = h; if (this.hw[k] > .004 && this.hl[k]) this.aim(k, this.hl[k], Math.min(1, this.hw[k] * 1.015)); }
+    const shoulder = o.sho - .01 - o.chest;
+    J.shL.rotation.z = -C.uL * .9;
+    J.shR.rotation.z = C.uR * .9;
+    J.shL.position.y = shoulder + .024 * C.uL;
+    J.shR.position.y = shoulder + .024 * C.uR;
+    J.armL.rotation.set(C.aL, C.aLy, C.aLz);
+    J.armR.rotation.set(C.aR, C.aRy, C.aRz);
+    J.foreL.rotation.set(C.fL, 0, 0);
+    J.foreR.rotation.set(C.fR, 0, C.over);
+    this.grip = damp(this.grip || 0, prop?.userData.grip === 'umbrella' ? -.20 : 0, 9, dt);
+    J.handL.rotation.set(C.wL, 0, C.rollL);
+    J.handR.rotation.set(C.wR, 0, C.rollR + this.grip);
+    const hug = pose === 'sit' && st.flat && !this.clip && !st.free; if (hug && !this.hugH) this.hugH = Object.fromEntries(['L', 'R'].map(k => [k, this.kneeH(k)])); for (const k of ['L', 'R']) { const h = this.hands[k] || (hug ? this.hugH[k] : null); if (hug && !this.hands[k]) h.w = !st.restKnees && k === 'R' && talk && (this.cu || 0) < .6 && Math.sin(t * 1.1) > -.35 ? .06 : 1; this.hw[k] = damp(this.hw[k], h ? h.w ?? 1 : 0, h ? h.rate : this.hl[k]?.back ?? 8, dt); if (h) this.hl[k] = h;
+      // A riding hand is the base pose. Authored gestures, props and reaches
+      // lift just the hands they need, then settle back onto the same scale.
+      if (st.ride) {
+        const grip = st.ride[k], clip = this.clip?.any && !this.clip.off ? this.clip.n : null;
+        const free = (k === 'R' && (prop || clip === 'throw' || clip === 'wave')) ||
+          (k === 'L' && clip === 'sling') || ['gasp', 'toss', 'pocket', 'gather', 'blow'].includes(clip) ||
+          Math.abs(st.over?.['a' + k + 'z'] || 0) > .8;
+        grip.free = damp(grip.free, free ? 1 : 0, free ? 18 : 11, dt);
+        const weight = st.ride.weight * (1 - smooth(.005, .995, grip.free));
+        if (weight > .001 && this.hw[k] < .985) this.aim(k, grip, weight);
+      }
+      if (this.hw[k] > .004 && this.hl[k]) this.aim(k, this.hl[k], Math.min(1, this.hw[k] * 1.015)); }
     if (C.hug > .02) for (const k of ['L', 'R']) if (!(this.hw[k] > .3)) this.aim(k, this.own(k), Math.min(1, C.hug * 1.04));
     for (const [n, s, p0] of [['L', -1, ph], ['R', 1, (ph + .5) % 1]]) {
       let a = C['l' + n], b = C['k' + n], f = C['t' + n], z = C['l' + n + 'z'], r = 0;
@@ -783,6 +965,7 @@ export class Person {
     h.gap = Math.max(0, distance - D);
     W.copy(a).addScaledVector(d, D);
     const yw = this.root.rotation.y, pole = IK[5].set(Math.cos(yw) * s * .75 + Math.sin(yw) * .35, h.up ?? -1, -Math.sin(yw) * s * .75 + Math.cos(yw) * .35);
+    if (h.pole) pole.copy(h.pole);
     projectTangent(pole, d);
     const u = (L1 * L1 - L2 * L2 + D * D) / (2 * D), e = Math.sqrt(Math.max(0, L1 * L1 - u * u)), E = IK[6].copy(a).addScaledVector(d, u).addScaledVector(pole, e);
     const d1 = IK[7].copy(E).sub(a).normalize(), d2 = IK[8].copy(W).sub(E).normalize(), X = IK[9].copy(pole).cross(d).normalize(), basis = (x, y, qt) => { IM.makeBasis(x, y, IK[10].copy(x).cross(y)); return qt.setFromRotationMatrix(IM); };
