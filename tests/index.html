@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Character motion checks · Tansy &amp; the Night Ferry</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+<style>
+  body { margin: 3em auto; padding: 0 1em; max-width: 50em; color: #fbf4e2; background: #0d1833; font: 16px/1.5 system-ui; }
+  summary { cursor: pointer; }
+  pre { overflow: auto; }
+  #status { color: #f2c76b; }
+  [data-result=failed] { color: #ffad92; }
+</style>
+<h1>Character motion checks</h1>
+<p id="status" role="status">Starting…</p>
+<script type="module">
+  const status = document.getElementById('status');
+  const suites = [
+    ['Arm movement and hand clearance', './limbs.js', 'testLimbs'],
+    ['Coat and leg clearance', './coat.js', 'testCoat'],
+    ['Lantern, umbrella and gaze', './props.js', 'testProps'],
+    ['Rescue, reunion and field swing', './embrace.js', 'testEmbrace']
+  ];
+  let failed = 0, frames = 0;
+  for (const [name, path, fn] of suites) {
+    status.textContent = 'Running ' + name.toLowerCase() + '…';
+    const row = document.createElement('details'), label = document.createElement('summary'), report = document.createElement('pre');
+    document.body.append(row);
+    row.append(label, report);
+    try {
+      const result = await (await import(path))[fn]();
+      const count = [result].flat().reduce((total, item) => total + item.frames, 0);
+      frames += count;
+      label.textContent = name + ' passed · ' + count + ' frames';
+      report.textContent = JSON.stringify(result, null, 2);
+    } catch (error) {
+      failed++;
+      row.open = true;
+      row.dataset.result = 'failed';
+      label.textContent = name + ' failed';
+      report.textContent = String(error) + '\n' + (error.stack || '');
+      console.error(error);
+    }
+  }
+  status.textContent = failed ? failed + ' checks failed' : 'All checks passed across ' + frames + ' frames';
+  document.body.dataset.result = failed ? 'failed' : 'passed';
+</script>
+</html>

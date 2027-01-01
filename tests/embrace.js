@@ -1,0 +1,82 @@
+// Run on the game page with await (await import('./tests/embrace.js')).testEmbrace()
+import { Matrix4 } from 'three';
+import { Person } from '../src/people.js';
+import { Actor } from '../src/player.js';
+import { rescueHug, familyHug } from '../src/embrace.js';
+import { swing } from '../src/field.js';
+import { V } from '../src/util.js';
+
+// Sample the animated fingers against the other actor's body, in that
+// actor's scaled model space. World-space distances below are in metres.
+function handProbe(p, side) {
+  const { position, skinIndex, skinWeight } = p.g.children.find(m => m.material === p.mSkin).geometry.attributes;
+  const name = 'hand' + side, indices = [], matrix = new Matrix4(), pt = V(), delta = V();
+  for (let i = 0; i < position.count; i++) {
+    if (skinWeight.getX(i) > .999 && p.skel.bones[skinIndex.getX(i)].name === name) indices.push(i);
+  }
+  if (!indices.length) throw Error('Missing hand geometry');
+  return other => {
+    matrix.copy(other.g.matrixWorld).invert().multiply(p.J[name].matrixWorld);
+    let peak = 0;
+    for (const i of indices) {
+      pt.fromBufferAttribute(position, i).sub(p.limbs.bind[name]).applyMatrix4(matrix);
+      peak = Math.max(peak, other.limbs.out(pt, 0, delta));
+    }
+    return peak * other.s;
+  };
+}
+
+export async function testEmbrace() {
+  const report = [], updates = new Set(), waits = new Set(), dt = 1 / 30;
+  const g = {
+    cut: true, autumn: true, fx: { add() {} },
+    each(f) { updates.add(f); return f; }, off(f) { updates.delete(f); },
+    until(fn) { return new Promise(resolve => waits.add({ fn, resolve })); },
+    wait(t) { return this.until(h => (t -= h) <= 0); }
+  };
+  const actor = who => {
+    const p = new Person(who), a = new Actor(g, p);
+    a.probes = { L: handProbe(p, 'L'), R: handProbe(p, 'R') };
+    return a;
+  };
+  const pl = g.pl = actor('tansy'), juni = g.juni = actor('juniper'), gran = g.gran = actor('gran');
+  for (const name of ['rescue', 'family', 'swing']) {
+    const family = name === 'family', lift = name === 'swing';
+    const actors = family ? [pl, juni, gran] : [pl, juni];
+    pl.put(family ? .35 : 0, 0, family ? .55 : lift ? .85 : .50, family ? .70 : 0);
+    juni.put(family ? -.50 : 0, 0, family ? .56 : 0, family ? -.35 : Math.PI);
+    gran.put(0, 0, 0, Math.PI);
+    juni.p.glad = lift ? 1 : .35;
+    for (const a of actors) {
+      const p = a.p;
+      p.t = 1; p.ph = 0; p.sT = 100; p.blinkT = 100;
+      a.pose = a === gran ? 'wave' : a === juni && name === 'rescue' ? 'kneel' : 'idle';
+      for (let i = 0; i < 36; i++) p.update(dt, { pose: a.pose, held: true });
+    }
+    let done = false, frames = 0, peak = 0, gap = 0, clearance = Infinity;
+    const action = family ? familyHug(g, V()) : lift ? swing(g, juni, pl, V(), Math.PI) : rescueHug(g, () => g.wait(1.5));
+    action.then(() => { done = true; });
+    while (!done && frames < 180) {
+      for (const a of actors) if (a.held) { a.p.look = a.p.gaze(); a.update(dt); }
+      for (const update of updates) update(dt);
+      for (const w of waits) if (w.fn(dt)) { waits.delete(w); w.resolve(); }
+      for (const a of actors) a.p.root.updateMatrixWorld(true);
+      for (const a of actors) {
+        const p = a.p, head = p.headM.getWorldPosition(V());
+        for (const b of actors) if (b !== a) {
+          const q = b.p;
+          clearance = Math.min(clearance, head.distanceTo(q.headM.getWorldPosition(V())) - p.o.HR * p.s - q.o.HR * q.s);
+          peak = Math.max(peak, a.probes.L(q), a.probes.R(q));
+        }
+        if (frames >= 30 && frames < 48) for (const k of ['L', 'R']) gap = Math.max(gap, p.palm(k).distanceTo(p.hands[k].p()));
+      }
+      frames++;
+      // Allow the scene promises (including the two simultaneous approaches) to resume.
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    if (!done || updates.size || waits.size || actors.some(a => a.held || a.p.hands.L || a.p.hands.R)) throw Error(name + ' failed to release');
+    if (!(peak < .005 && clearance > 0 && gap < .012)) throw Error(name + ' contact failure ' + JSON.stringify({ peak, clearance, gap }));
+    report.push({ name, frames, maxDepthMm: peak * 1000, maxHoldGapMm: gap * 1000, minHeadClearanceMm: clearance * 1000 });
+  }
+  return report;
+}

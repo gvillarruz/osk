@@ -1,6 +1,6 @@
 // The Long Field: where the story starts, last summer, and where it ends. Two sisters running down a hill for no reason at all.
 import * as THREE from 'three';
-import { hold } from './embrace.js';
+import { hold, embrace } from './embrace.js';
 import { U, toon, mesh, merge, place, box, ball, cyl, paint, tube, glowSprite } from './gfx.js';
 import { angDiff, V, clamp, lerp, damp, smooth, hyp, ease, rng, TAU, dampAng } from './util.js';
 import { heightAt } from './terrain.js';
@@ -89,9 +89,45 @@ const scatter = (R, n, seed, w = 2.6) => { const Q = rng(seed), o = []; for (let
 function air(g) { let l = 2, b = 1; g.each(dt => { if ((l -= dt) < 0) { l = 7 + Math.random() * 7; g.audio.s('lark', { pan: Math.random() * 1.6 - .8, v: .8 }); } if ((b -= dt) < 0) { b = 2 + Math.random() * 3; g.audio.s('bird', { pan: Math.random() * 1.8 - .9 }); } }); }
 // Both of them round and round, her feet off the ground, and down in a heap
 async function swing(g, by, who, at, yaw) {
-  const A = by, B = who, a0 = A.pos.clone(), b0 = B.pos.clone(), ya = A.yaw, yb = B.yaw; A.held = B.held = true; A.pose = 'hug'; B.pose = 'hug'; B.st = { air: 1 }; hold(A.p, B.p, { L: [1.75, .34], R: [-1.72, .62], rate: 9, up: -.5 }); hold(B.p, A.p, { L: [1.55, .92], R: [-1.6, .78], rate: 9, up: .2 }); A.p.setFace('laugh'); B.p.setFace('joy'); B.p.root.rotation.order = 'YXZ'; let t = 0, y = yaw; const D = 2.1;
-  const f = g.each(dt => { t += dt; const w = 7.4 * smooth(0, .3, t) * smooth(D + .3, D * .5, t), k = smooth(.05, .5, t) * smooth(D + .1, D - .55, t); y += w * dt; const z = smooth(0, .34, t); A.yaw = ya + angDiff(ya, y) * z; A.pos.lerpVectors(a0, at, z); const F = fwd(y), l = .62 * k, r = .28 + Math.sin(l) * .74; B.pos.set(at.x + F.x * r, at.y + .05 + k * .40 + (1 - Math.cos(l)) * .5, at.z + F.z * r); if (z < 1) B.pos.lerpVectors(b0, B.pos.clone(), z); B.yaw = yb + angDiff(yb, y + Math.PI) * z; B.p.root.rotation.x = -l; A.p.root.rotation.x = .10 * k; if (Math.random() < dt * 40) g.fx.add(V(at.x + (Math.random() - .5) * 2.6, at.y + .2 + Math.random() * .5, at.z + (Math.random() - .5) * 2.6), V(F.z * 2, 1 + Math.random() * 1.6, -F.x * 2), 1.6, .04 + Math.random() * .03, [[1.4, 1.35, 1.2, 1], [1.5, .8, .95, 1], [.7, .85, 1.5, 1]][Math.random() * 3 | 0], -.5, 1); });
-  if (!g.autumn) g.later(.95, () => keep(g, 'run', [[A.p.root, 'juniper'], [B.p.root, 'tansy']], { at })); await g.until(() => g.skipping || t > D); g.off(f); A.p.letGo(); B.p.letGo(); A.p.root.rotation.x = B.p.root.rotation.x = 0; B.p.root.rotation.order = 'XYZ'; B.st = {};
+  const A = by, B = who, a0 = A.pos.clone(), b0 = B.pos.clone(), ya = A.yaw, yb = B.yaw;
+  // Keep the pivot between the shoulders as the legs swing out, in each
+  // actor's local frame. Turning in world space tips the pair into each other.
+  const a = { nx: -.025, nz: .34, sz: .22, sx: 0, ny: .44, hz: .05 };
+  const b = { nx: -.18, nz: .34, sz: .22, sx: -.038, ny: .44, hz: .04 };
+  const release = [embrace(A, a), embrace(B, b, 'cling')];
+  const ra = A.p.root.rotation, rb = B.p.root.rotation, oa = ra.order, ob = rb.order;
+  ra.order = rb.order = 'YXZ'; B.st.air = 1;
+  const catchHold = { L: [1.16, .302, .026, .17], R: [-1.03, .275, .037, .08], wrap: .24, rate: 10, up: -.56 };
+  hold(A.p, B.p, catchHold);
+  hold(B.p, A.p, { L: [1.05, .76, .01, -.1], R: [-.84, .79, .01, -.22], wrap: .24, rate: 10, up: .22 });
+  A.p.setFace('laugh'); B.p.setFace('joy');
+  let t = 0;
+  const D = 2.6, F = V();
+  const f = g.each(dt => {
+    t = Math.min(D, t + dt);
+    const z = smooth(0, .46, t), k = smooth(.26, .86, t) * smooth(D, D - .74, t);
+    const y = yaw + TAU * 2 * smooth(.32, D, t), pitch = .46 * k;
+    A.yaw = ya + angDiff(ya, yaw) * z + y - yaw;
+    B.yaw = yb + angDiff(yb, yaw + Math.PI) * z + y - yaw;
+    ra.set(.035 * k, A.yaw, 0); rb.set(-pitch, B.yaw, 0);
+    A.pos.lerpVectors(a0, at, z);
+    fwd(y, F);
+    const radius = .201 + Math.sin(pitch) * .77;
+    B.pos.copy(at).addScaledVector(F, radius);
+    B.pos.y += .35 * k + (1 - Math.cos(pitch)) * .60;
+    B.pos.lerp(b0, 1 - z);
+    // Leave room for her waist to rise through the catch, then draw her in.
+    catchHold.clearance = .034 * smooth(.86, .52, t) + .015 * smooth(1.85, 2.1, t);
+    a.off = -.08 * (1 - k);
+    b.lL = -.14 * k; b.lR = -.08 * k;
+    b.kL = -k * (1.05 + .22 * Math.sin(6 * t)); b.kR = -k * (.64 - .14 * Math.sin(6 * t));
+    b.tL = b.tR = -.44 * k;
+    if (Math.random() < dt * 40) g.fx.add(V(at.x + (Math.random() - .5) * 2.6, at.y + .2 + Math.random() * .5, at.z + (Math.random() - .5) * 2.6), V(F.z * 2, 1 + Math.random() * 1.6, -F.x * 2), 1.6, .04 + Math.random() * .03, [[1.4, 1.35, 1.2, 1], [1.5, .8, .95, 1], [.7, .85, 1.5, 1]][Math.random() * 3 | 0], -.5, 1); });
+  if (!g.autumn) g.later(1.24, () => keep(g, 'run', [[A.p.root, 'juniper'], [B.p.root, 'tansy']], { at }));
+  await g.until(() => g.skipping || t >= D);
+  g.off(f);
+  release.forEach(done => done());
+  ra.set(0, A.yaw, 0, oa); rb.set(0, B.yaw, 0, ob);
 }
 // On their backs in the flowers, heads together, looking up. c: where their heads meet, yaw: which way the first one's feet point
 function lie(g, a, b, c, yaw) {

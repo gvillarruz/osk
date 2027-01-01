@@ -13,6 +13,14 @@ With Python 3 installed, run this in this folder:
 
 Then open http://localhost:8000
 
+## Character motion checks
+
+With the game server running, open http://localhost:8000/tests/ in a browser.
+The page runs the character rigs independently of story progress. Expand each
+result for the frame count and contact measurements. Test distances are in
+millimetres. The checks compare animated vertices with the rigs' collision
+surfaces, so also watch the silhouettes, hair and fabric in the game.
+
 ## Controls
 
 | | Keyboard and mouse | Gamepad | Touch |

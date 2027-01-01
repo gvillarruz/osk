@@ -16,14 +16,27 @@ import { keep } from './memory.js';
 export { stove, bench, SEAT } from './supper.js';
 import { bowlMesh } from './supper.js';
 let nB = 0; export function bowl(g, a) { // It sits in her two hands: palms under the curve of it, fingers wrapped round the front, thumbs up the side
-  const o = bowlMesh(nB++); g.add(o); const P = a.p, up = V(), Q = { t: 9, lap: 0, lk: 0, set: null, u: 0 }, w = v => v.applyQuaternion(o.quaternion), sh = a === g.gran ? -.035 : 0; /* clear of the fringe on her shawl */
-  const c = () => { const u = Q.u = Q.t < 2.8 ? smooth(0, .8, Q.t) * smooth(2.8, 1.9, Q.t) : 0, p = P.J.chest.localToWorld(V(0, -.055 + u * .115, -.275 + sh * (1 - u) + u * .045)); if (Q.lk > .001) p.lerp(P.J.hips.localToWorld(V(-.050, .112, -.185 + sh)), Q.lk); if (Q.set) p.lerp(Q.set.p, Q.set.k).add(up.set(0, Math.sin(Q.set.k * Math.PI) * .07, 0)); return p; };
-  const hold = (k, s) => P.reach(k, () => o.localToWorld(V(s * .088, .040, .010)), { rate: 8, up: -.9, n: () => w(V(s * .76, -.64, .10)), f: () => w(V(-s * .06, .02, -1)) }); hold('L', -1); hold('R', 1);
-  o.position.copy(c()); const f = g.each(dt => { Q.t += dt; Q.lk = damp(Q.lk, Q.lap, 4, dt); if (Q.set) { const b = Q.set; b.t = Math.min(1, b.t + dt / .75); b.k = b.t * b.t * (3 - 2 * b.t); if (b.t >= 1 && !b.done) { b.done = 1; o.position.copy(b.p); g.off(f); g.audio.s('pat', { v: .3 }); P.letGo(b.h); return; } } o.position.lerp(up.copy(c()), 1 - Math.exp(-dt * (Q.set ? 30 : 14))); o.rotation.set(Q.u * .34, P.root.rotation.y, 0, 'YXZ'); });
+  const o = bowlMesh(nB++); g.add(o); const P = a.p, up = V(), Q = { t: 9, lap: 0, lk: 0, set: null }, w = v => v.applyQuaternion(o.quaternion), sh = a === g.gran ? -.008 : 0; /* clear of the fringe on her shawl */
+  const lip = V(), rim = V();
+  const c = () => {
+    const u = smooth(0, .84, Q.t) * smooth(2.8, 1.9, Q.t);
+    const p = P.J.chest.localToWorld(V(0, a === g.gran ? -.032 : -.05, -.269 + sh));
+    o.rotation.set(.21 * smooth(.35, 1, u), P.root.rotation.y, 0, 'YXZ');
+    if (u > 0) {
+      // Bring the near lip of the bowl to the lower lip of the moving face.
+      P.headM.localToWorld(lip.set(0, -.59, -.955));
+      p.lerp(lip.sub(w(rim.set(0, .092, .112))), u);
+    }
+    if (Q.lk > .001) p.lerp(P.J.hips.localToWorld(V(-.050, .112, -.185 + sh)), Q.lk);
+    if (Q.set) p.lerp(Q.set.p, Q.set.k).add(up.set(0, Math.sin(Q.set.k * Math.PI) * .07, 0));
+    return p;
+  };
+  const hold = (k, s) => P.reach(k, () => o.localToWorld(V(s * .083, .040, .031)), { rate: 8, up: -.9, n: () => w(V(s * .72, -.64, .27)), f: () => w(V(s * .32, .02, -1)) }); hold('L', -1); hold('R', 1);
+  o.position.copy(c()); const f = g.each(dt => { Q.t += dt; Q.lk = damp(Q.lk, Q.lap, 4, dt); if (Q.set) { const b = Q.set; b.t = Math.min(1, b.t + dt / .75); b.k = b.t * b.t * (3 - 2 * b.t); if (b.t >= 1 && !b.done) { b.done = 1; o.position.copy(b.p); g.off(f); g.audio.s('pat', { v: .3 }); P.letGo(b.h); return; } } o.position.lerp(up.copy(c()), 1 - Math.exp(-dt * (Q.set ? 30 : 14))); });
   return { o, sip: () => { Q.t = 0; }, // up to her mouth and down again
     lap: k => { Q.lap = 1; P.letGo(k === 'L' ? 'R' : 'L'); }, // down on her knee, in one hand
     set: (p, k) => { if (Q.set) return; P.letGo(k === 'L' ? 'R' : 'L'); Q.set = { p: p.clone(), h: k, t: 0, k: 0 }; }, // down beside her, and let go
-    off: () => { g.off(f); P.letGo(); g.drop(o); } }; }
+    off: () => { g.off(f); P.clearReach(); g.drop(o); } }; }
 // "Can we just sit for a bit?" And there is a button for everything but that
 export async function cheer(g, Y) {
   const { pl, juni } = g, seat = V(1.15, Y + .02, 6.74), front = V(1.15, 12, 8.55), J = juni.p, P = pl.p; juni.auto = null; juni.goal = null; const smile = (k = 1) => J.setFace(k ? 'mask' : 'low');
