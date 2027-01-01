@@ -91,4 +91,5 @@ export const REVIEW_SCENES = [
   { chapter: 6, id: 'autumn', title: 'The autumn race begins' },
   { chapter: 6, id: 'turnip', title: 'The big tree and the swing' },
   { chapter: 6, id: 'breakfast', title: 'Back by breakfast' },
+  { chapter: 6, id: 'rays', title: 'Over the clouds with the sky rays' },
 ];
