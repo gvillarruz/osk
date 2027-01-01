@@ -29,7 +29,7 @@ export async function wetTuesday(g) {
     sit(juni, J0); Q.gaze = out; Q.setFace('empty'); pl.put(-.75, fy, .45, -2.4); pl.pos.y = g.phys.floor(-.75, 13.4, .45).y; pl.yaw = pl.yawT = -2.4; P.setFace('calm'); g.fade(0, 2.2); g.shot(V(.30, fy + 1.52, .35), F(.12, .62, 1.6), V(.52, fy + 1.36, .75), F(.12, .60, 1.6), 11, ease.io, 54, 50); await g.wait(4.8);
     // Tansy, who has been looking for her
     pl.to(V(.34, 0, 1.72), 1.3); P.gaze = jh(); await g.wait(2.0); g.shot(V(.98, fy + 1.06, 3.02), V(.34, fy + .74, 1.7), V(.90, fy + 1.04, 2.90), V(.34, fy + .76, 1.7), 7, ease.io, 42, 38); P.setFace('worry'); await g.wait(2.4); P.setFace('tender'); await g.wait(1.4);
-  });
+  }, 'tuesday');
   const seated = () => { pl.held = true; pl.pose = 'sit'; };
   pl.held = true; sit(juni, J0); Q.setFace('empty'); Q.gaze = out; P.setFace('tender'); g.goal('', '', null, ''); await g.only('Sit with her', [V(.10, fy + 1.34, .62), F(.10, .58, .9), V(.30, fy + 1.28, .85), F(.10, .58, .9), 50, 18]);
   let L;
@@ -42,7 +42,7 @@ export async function wetTuesday(g) {
     P.gaze = jh(); P.setFace('tender'); g.shot(F(-.44, .68, 1.60), F(-.08, .49, 0), F(-.36, .67, 1.50), F(-.06, .50, 0), 8, ease.io, 50, 47); await g.wait(1.0); { const sl = Q.J.foreL.getWorldPosition(V()), sr = Q.J.foreR.getWorldPosition(V()), h = P.J.chest.getWorldPosition(V()), near = h.clone().lerp(sl.distanceTo(h) < sr.distanceTo(h) ? sl : sr, .74); let w = 0; const b0 = h.clone().add(V(.10, -.16, .10)), q = b0.clone(), f = g.each(dt => { w += dt; q.lerpVectors(b0, near, w < 1.5 ? ease.io(Math.min(1, w / .9)) : 1 - ease.io(Math.min(1, (w - 1.5) / .8))); }); P.reach('R', () => q, { rate: 5 }); await g.wait(1.5); P.setFace('worry'); await g.wait(.9); P.letGo(); g.off(f); } await g.wait(.6); P.setFace('low'); P.gaze = out; await g.wait(.4);
     // So she gets down instead, and looks where Juniper is looking
     g.shot(F(-.46, .74, 1.60), F(-.10, .47, 0), F(-.34, .73, 1.54), F(-.06, .48, 0), 7, ease.io, 51, 48); await sink(g, pl, L, F(-.46, 0, .06), Math.PI, { hard: .45 }); P.setFace('calm'); await g.wait(1.0); S.s('breath', { v: .4 }); await g.wait(1.2);
-  });
+  }, 'quilt');
   seated(); g.goal('', '', null, ''); await g.only('Shuffle closer', [F(-.30, .74, 1.58), F(-.05, .48, 0), F(-.24, .72, 1.52), F(-.04, .48, 0), 51, 12]);
   await g.scene_(async () => {
     seated(); P.gaze = null; await scoot(g, pl, L, T0.clone().sub(pl.pos), 2); Q.gaze = th().add(V(-.1, -.12, .15)); await g.wait(.5); await curl(g, pl, L); P.gaze = out; P.setFace('calm'); await g.wait(.9); Q.gaze = out; Q.setFace('low');
@@ -56,7 +56,7 @@ export async function wetTuesday(g) {
     // It is only a breath. But it is a laugh
     f0.face = null;
     g.shot(F(-.12, .72, 1.20), F(.06, .58, 0), F(-.08, .70, 1.10), F(.06, .58, 0), 12, ease.io, 43, 39); await g.wait(.5); Q.setFace('soft'); S.s('breath', { v: .7 }); await g.wait(.35); Q.setFace('happy'); await g.wait(1.0); P.gaze = jh(); P.setFace('tender'); await g.wait(1.4); P.gaze = out; Q.gaze = out; await g.wait(3.4); await g.fade(1, 2.4);
-  });
+  }, 'stay');
   for (const a of [pl, juni]) { a.held = false; a.pose = 'idle'; a.st = {}; a.p.gaze = null; a.p.barefoot(false); g.soak.w.find(q => q.p === a.p).to = null; } g.b.grey(false); g.cut = true; g.ui.hud(false);
 }
 void U; void TAU;

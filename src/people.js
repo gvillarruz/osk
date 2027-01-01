@@ -69,20 +69,24 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
   c=mix(c0,c,far); // seen from the side, the eye round the corner is not drawn
   // nose: the form does most of the work
   { vec2 n=p-vec2(.0,-.310); c=mix(c,uSk*vec3(.80,.42,.35),exp(-dot(n/vec2(.066,.020),n/vec2(.066,.020)))*.75); vec2 b=p-vec2(.045,-.215); c=mix(c,sha,exp(-dot(b/vec2(.030,.075),b/vec2(.030,.075)))*.40); vec2 h=p-vec2(-.016,-.217); c+=vec3(.15,.12,.10)*exp(-dot(h/vec2(.022,.040),h/vec2(.022,.040))); c=mix(c,vec3(.95,.36,.28),exp(-dot((p-vec2(0.,-.245))/vec2(.09,.05),(p-vec2(0.,-.245))/vec2(.09,.05)))*.16); }
-  // A painted smile follows the cheek around the turn. The far corner
-  // foreshortens first, leaving the near half legible in profile.
+  // As the cheek turns away, draw the lips in a plane across the
+  // face. Keep the centre independent of speech width and roundness.
   {
-    float side=sign(va), turn=profile*(1.-.16*uOld);
-    float mw=max(.026,uMo.y*mix(1.,.68,uMo.w));
-    float x=p.x-side*turn*(.19+mw*1.06);
-    float mt=x/(mw*(1.+turn*(.41+.21*side*sign(x))));
+    vec3 under=c;
+    float yaw=clamp(va,-1.62,1.62), side=sign(va);
+    float turn=smoothstep(.40,1.54,abs(va));
     float openness=clamp(uMo.z,0.,1.), sm=uMo.x;
+    float mw=max(.026,uMo.y*mix(1.,.68,uMo.w));
+    float proj=q.x*cos(yaw)+(q.z+.905)*sin(yaw)-side*turn*(.199+.012*uOld);
+    float x=mix(p.x,proj,smoothstep(.32,.97,abs(va)));
+    float width=mw*mix(1.,.59-.17*openness+.17*uMo.w,turn);
+    float mt=x/width, cheek=mt*side;
     float arc=sqrt(max(0.,1.-mt*mt)), edge=1.-arc*arc;
-    float y=p.y+.542+.011*uOld+.020*turn*mt*side;
+    float y=p.y+.542+.011*uOld-turn*(.025+.038*cheek*sm);
     float tremble=.006*uFx.w*step(sm,0.)*sin(x*48.+sin(uTime*7.)*2.2)*sin(uTime*11.);
-    float lip=sm*mix(.083,.017,openness)*edge-sm*.026+tremble;
+    float lip=sm*mix(.083,.017,openness)*edge*(1.-.48*turn)-sm*.026+tremble;
     float tp=lip+uMo.z*mix(.027,.084,uMo.w)*arc;
-    float bt=lip-uMo.z*mix(.196,.120,uMo.w)*pow(arc,1.14);
+    float bt=lip-uMo.z*mix(.196,.120,uMo.w)*pow(arc,1.14-.24*turn)*(1.-.15*turn);
     float inkAA=clamp(fwidth(y)*.62,.003,.017);
     float fade=1.-smoothstep(.98,1.06+inkAA,abs(mt));
     float inside=smoothstep(-inkAA,inkAA,min(tp-y,y-bt))*fade*smoothstep(.01,.09,uMo.z);
@@ -90,8 +94,8 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     vec3 mouth=mix(vec3(.155,.020,.018),vec3(.47,.065,.048),v);
     float tongue=length(vec2(mt*.82,(v-1.08)*1.65));
     mouth=mix(mouth,vec3(.97,.305,.208),smoothstep(.81,.68,tongue)*smoothstep(.23,.76,uMo.z));
-    float teeth=tp-uMo.z*.042*(1.-.52*edge);
-    mouth=mix(mouth,vec3(1.,.95,.80),smoothstep(-inkAA,inkAA,y-teeth)*(1.-uMo.w)*smoothstep(.28,.6,uMo.z)*smoothstep(.97,.78,abs(mt)));
+    float teeth=tp-uMo.z*.042*(1.-.52*edge)*(1.-.25*turn);
+    mouth=mix(mouth,vec3(1.,.95,.80),smoothstep(-inkAA,inkAA,y-teeth)*(1.-uMo.w)*smoothstep(.28,.6,uMo.z)*smoothstep(.97,.78,abs(mt))*(1.-turn*smoothstep(.23,.82,cheek)));
     c=mix(c,mouth,inside);
     float ed=min(abs(y-tp),uMo.z>.02?abs(y-bt)*1.28:9.);
     c=mix(c,vec3(.21,.044,.028),ln(ed,.011*(1.-.32*edge),inkAA)*fade);
@@ -99,6 +103,7 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     c=mix(c,vec3(.40,.095,.05),exp(-dot(co,co)*48.)*.58*step(0.,sm));
     vec2 lp=vec2(x,y-bt+.045);
     c=mix(c,uSk*vec3(.92,.62,.56),exp(-dot(lp/vec2(.10,.022),lp/vec2(.10,.022)))*.42);
+    c=mix(under,c,smoothstep(.02,.18,gND)*(1.-smoothstep(.77,.91,ax))*(1.-smoothstep(1.65,1.91,abs(va))));
   }
   if(uOld>.5){ vec3 wr=uSk*vec3(.76,.50,.42); for(int i=0;i<3;i++){ float fi=float(i); vec2 o=vec2(ax-.56,p.y+.055+fi*.042-.02); c=mix(c,wr,ln(abs(o.y-o.x*(.30-fi*.34)),.0055,aa*1.5)*smoothstep(0.,.02,o.x)*smoothstep(.15,.05,o.x)*.6); } vec2 o=vec2(ax-.225-(p.y+.42)*-.28,p.y+.44); c=mix(c,wr,ln(abs(o.x),.0065,aa*1.6)*smoothstep(.13,.06,abs(o.y))*.55); for(int i=0;i<2;i++){ float fi=float(i); c=mix(c,wr,ln(abs(p.y-.355-.075*fi-.02*cos(p.x*(5.+fi*2.)+fi)),.006,aa*1.5)*smoothstep(.40-.12*fi,.2,ax)*.6); } c=mix(c,wr,ln(abs(e.y+.215-e.x*.06+.02*(1.-t*t)),.006,aa*1.6)*step(abs(t),.96)*.42); }
   // a tear running down

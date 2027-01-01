@@ -100,7 +100,7 @@ export class Game {
     h.p = () => P.J.chest.localToWorld(V(.05, .06, -.215)); h.n = () => V(0, .35, 0).add(fwd(pl.yaw).multiplyScalar(-1)); h.rate = 5; await this.wait(.7);
     return () => { this.off(f); o.parent?.remove(o); P.letGo(); };
   }
-  store() { try { localStorage.setItem(KEY, JSON.stringify(this.save)); } catch {} }
+  store() { if (this.review) return; try { localStorage.setItem(KEY, JSON.stringify(this.save)); } catch {} }
   // What a big soft landing throws up
   landFx(k = 1) { const o = this.oskA.pos; this.audio.s('land'); this.audio.s('whoosh'); this.cam.shake = Math.max(this.cam.shake, .16 * k); for (let i = 0; i < 26 * k; i++) { const a = i * 2.4, r = 1.2 + (i % 5) * .5, p = V(o.x + Math.cos(a) * r, o.y + .15, o.z + Math.sin(a) * r); this.fx.add(p, V(Math.cos(a) * 3.4, 1 + Math.random() * 1.8, Math.sin(a) * 3.4), 1.3 + Math.random() * .8, .11 + Math.random() * .07, i % 3 ? [.34, .62, .22] : [.92, .78, .34], 2.6, 1.8); if (i % 3 === 0) this.fx.dust(p, 1); } }
   // Osk, Juniper and Gran are solid to whoever is walking about. In scenes the staging decides who may touch whom
@@ -129,7 +129,8 @@ export class Game {
   goal(t, sub, at, why) { this.ui.goal(t, sub, why); this.target = at || null; if (t) this.audio.s('ui'); }
   shot(p0, l0, p1, l1, dur = 4, e = ease.io, f0 = 46, f1 = f0) { if (p0.distanceTo(this.gfx.cam.position) > .8) CUTS.n++; return new Promise(res => { let d = false; this.cam.shot = { p0, l0, p1: p1 || p0, l1: l1 || l0, dur, t: 0, ease: e, f0, f1, done: () => { if (!d) { d = true; this.waits.push({ fn: () => true, res }); } } }; }); }
   camFn(fn, dur, f0 = 48, f1 = f0) { CUTS.n++; return new Promise(res => { let d = false; this.cam.shot = { fn, dur, t: 0, ease: ease.lin, f0, f1, done: () => { if (!d) { d = true; this.waits.push({ fn: () => true, res }); } } }; }); }
-  async scene_(fn) { if (this.blinking) await this.until(() => !this.blinking); this.pl.unball(); this.hush(); this.skipT = 0; this.cut = true; this.ui.bars(true); this.ui.hud(false); this.ui.prompt(); this.brolly.visible = false; if (this.cam.hid) { this.pl.p.root.visible = true; this.cam.hid = false; } this.pl.pose = 'idle'; this.pl.vel.set(0, 0, 0); await fn(); if (this.skipping) { await this.until(() => true); } this.skipping = false; this.cam.shot = null; this.cut = false; this.ui.bars(false); this.ui.hud(true); this.ui.talkOff(); this.pl.pose = 'idle'; this.pl.p.setFace('calm'); this.input.hit = {}; }
+  scene_(fn, id) { return this.review ? this.review.scene(fn, id) : this.playScene(fn); }
+  async playScene(fn) { if (this.blinking) await this.until(() => !this.blinking); this.pl.unball(); this.hush(); this.skipT = 0; this.cut = true; this.ui.bars(true); this.ui.hud(false); this.ui.prompt(); this.brolly.visible = false; if (this.cam.hid) { this.pl.p.root.visible = true; this.cam.hid = false; } this.pl.pose = 'idle'; this.pl.vel.set(0, 0, 0); await fn(); if (this.skipping) { await this.until(() => true); } this.skipping = false; this.cam.shot = null; this.cut = false; this.ui.bars(false); this.ui.hud(!this.review); this.ui.talkOff(); this.pl.pose = 'idle'; this.pl.p.setFace('calm'); this.input.hit = {}; }
   fade(v, s = 1) { this.dark = v > .9; return new Promise(res => { if (this.fadeT) { const r = this.fadeT.res; this.fadeT = null; r(); } this.fadeT = { a: this.ui.fadeV, b: v, t: 0, s: this.skipping ? .01 : s, res: () => this.waits.push({ fn: () => true, res }) }; }); }
   async blink(fn) { if (this.blinking) return; this.blinking = true; await this.fade(1, .3); fn(); this.cam.snap = true; await this.fade(0, .45); this.blinking = false; }
   each(fn) { this.scope.u.push(fn); return fn; } off(fn) { const i = this.scope.u.indexOf(fn); if (i >= 0) this.scope.u.splice(i, 1); }
@@ -139,7 +140,7 @@ export class Game {
   // One thing to do, and nothing else on offer. The picture holds still and waits for it
   async only(label, shot) { const p = this.pl; p.held = true; this.ask = true; if (shot) this.cam.shot = { p0: shot[0], l0: shot[1], p1: shot[2] || shot[0], l1: shot[3] || shot[1], dur: shot[5] || 14, t: 0, ease: ease.io, f0: shot[4] || 42, f1: (shot[4] || 42) - 4 }; await this.press_(label, () => p.pos, 9, { ry: 9 }); this.ask = false; }
   near(p, r, y = 4) { return this.until(() => { const t = this.pl.target; return hyp(t.x - p.x, t.z - p.z) < r && Math.abs(t.y - p.y) < y; }); }
-  once(id, txt) { if (this.said.has(id)) return; this.said.add(id); this.ui.hint(txt); }
+  once(id, txt) { if (this.review || this.said.has(id)) return; this.said.add(id); this.ui.hint(txt); }
   nearSea() { this.water.mesh.scale.set(1, 1, 1); this.gfx.cam.far = 1600; this.gfx.cam.updateProjectionMatrix(); }
   at(x, z, dy = 0) { return V(x, this.phys.stand(x, z).y + dy, z); }
   // The First Moth, and the same moth as small as it really is. Built the first time each is wanted, behind a dark screen
@@ -165,12 +166,21 @@ export class Game {
   }
   // ---- Chapters --------------------------------------------------------------------
   reset() {
+    this.quiet = false;
     this.tok++; this.soak?.start(); this.bellR?.hush(); this.osk.bell.visible = true; this.cam.also = null; this.roomCam = null; for (const a of [this.pl, this.juni]) for (const m of [a.p.hairM.material, a.p.mCloth]) m.color?.set('#ffffff'); this.osk.vox = null; this.breeze = null; this.spark.reset(1); U.uTall.value.w = U.uFlat.value.w = 0; this.glee = this.romp = this.ask = false; this.juni.p.glad = this.gran.p.glad = 1; this.mask = null; this.b.noBeam = false; this.scn.wM.visible = true; this.nearSea(); U.uClear.value = 1; U.uMoth.value.w = U.uGlow.value.w = 0; CAMO.uCamo.value = 0; this.pl.unball(); this.pl.p.root.scale.setScalar(1); this.canCurl = this.armed = false; this.seeds = null; this.ui.aim(null); this.ui.roll(null); this.rollCue = false; this.rollUntil = 0; this.pl.whirl = null; this.osk.root.rotation.z = 0; this.see = this.heed = null; this.onCurl = null; this.dread = 0; if (this.moth) { this.moth.root.visible = false; this.moth.calm(); } if (this.mothlet) { this.mothlet.root.visible = false; this.mothlet.calm(); } this.waits.length = 0; this.scn.koi.cover.length = 0; this.b.moor(); this.unstick = this.onWish = this.springy = this.onSpring = this.onWind = this.pl.windy = this.pl.lastW = this.onPad = this.landing = this.pond = this.aid = null; this.pl.drift = null; this.hush(); this.trail = []; for (const o of this.scope.o) { o.removeFromParent(); o.traverse?.(m => m.geometry?.dispose()); } for (const c of this.scope.c) this.phys.remove(c); this.scope = { o: [], c: [], u: [] }; this.ints.length = 0; this.wind = new Wind(this); for (const p of this.pushables) { this.scene.remove(p.o); this.phys.remove(p.col); } this.pushables = []; this.cam.shot = null; this.cut = this.skipping = false; this.fadeT = null; this.blinking = false; this.ui.bars(false); this.ui.prompt(); this.ui.hint(); this.ui.meter(null); this.ui.talkOff(); this.ui.goal(''); this.ui.tally(''); document.getElementById('card').classList.remove('on'); this.target = null; const P = this.pl; P.setMode('foot'); P.held = false; P.goal = null; P.crouch = P.glide = false; P.st = {}; P.pose = 'idle'; P.brolly = false; P.p.setFace('calm'); P.p.root.visible = true; P.h = 1.15;
-    for (const a of [this.juni, this.gran]) { a.p.root.visible = false; a.held = false; a.goal = null; a.pose = 'idle'; a.st = {}; a.p.setFace('calm'); a.yawT = null; a.auto = null; } this.jBrolly.visible = false; this.jRide = false; this.osk.root.visible = false; this.osk.setUmbrella(false); this.osk.lookAt = false; this.osk.mood = null; this.osk.happy = 0; this.talkW = null;
+    for (const a of [this.juni, this.gran]) { a.p.root.visible = false; a.held = false; a.goal = null; a.pose = 'idle'; a.st = {}; a.p.setFace('calm'); a.auto = null; } this.jBrolly.visible = false; this.jRide = false; this.osk.root.visible = false; this.osk.setUmbrella(false); this.osk.lookAt = false; this.osk.mood = null; this.osk.happy = 0; this.talkW = null;
     // Chapter select can interrupt a hug, a prop handoff or an umbrella
     // opening before the scene has released its hand targets.
     this.brolly.scale.setScalar(1);
-    for (const { p } of [this.pl, this.juni, this.gran]) {
+    this.rumble = 0;
+    this.pl.hopJ = this.juni.hop = null;
+    for (const actor of [this.pl, this.juni, this.gran]) {
+      const p = actor.p;
+      actor.yawT = null;
+      actor.yv = 0;
+      p.root.rotation.set(0, actor.yaw, 0, 'XYZ');
+      p.clip = null;
+      p.clipW = 0;
       p.gaze = p.look = p.lampYaw = null;
       p.clearReach();
     }
@@ -180,7 +190,7 @@ export class Game {
     const L = this.logB ||= this.b.footbridge([132.4, -286.0], [139.0, -302.4], 2, .5); L.m.visible = on; for (const c of L.cols) c.on = on;
   }
   async run(i) { this.reset(); this.stg.set(i); const tok = this.tok; this.ch = i; document.getElementById('title').hidden = true; document.getElementById('credits').hidden = true; if (i <= LAST) { this.save.ch = Math.max(this.save.ch, i); this.last_ = i; this.save.last = i; this.store(); } this.ui.fade(1); warm(this); try { await this.chapters[i](this); } catch (e) { console.error(e); } if (tok === this.tok && i < LAST) this.run(i + 1); }
-  async intro(n, title, time, objs = []) { this.ui.hud(false); this.cut = true; let rd = false; ready(this, objs, { all: true }).then(() => { rd = true; }); await this.ui.card('Chapter ' + ['one', 'two', 'three', 'four', 'five', 'six', 'seven'][n], title, time, 2.6, s => this.wait(s)); await this.until(() => rd); /* a wait of this chapter's own, so that walking out during the card really is walking out */ }
+  async intro(n, title, time, objs = []) { if (this.review) return; this.ui.hud(false); this.cut = true; let rd = false; ready(this, objs, { all: true }).then(() => { rd = true; }); await this.ui.card('Chapter ' + ['one', 'two', 'three', 'four', 'five', 'six', 'seven'][n], title, time, 2.6, s => this.wait(s)); await this.until(() => rd); /* a wait of this chapter's own, so that walking out during the card really is walking out */ }
   async outro() { if (this.blinking) await this.until(() => !this.blinking); this.hush(); this.cut = true; this.ui.hud(false); await this.fade(1, 1.2); await this.wait(.5); }
   oops(e) { this.bad ||= new Set(); if (!this.bad.has(e.message)) { this.bad.add(e.message); console.error(e); } }
   // "Unstick me": step back along the way you came, one spot further each time

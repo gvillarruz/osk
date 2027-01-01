@@ -100,4 +100,4 @@ async function sky(g, P, L, out) {
   return () => { g.off(f); g.off(dr); g.off(tw); g.off(mt); M.forEach(m => { m.s.visible = false; }); pearls.forEach(p => { p.o.visible = false; }); pl.p.gaze = null; S.T.value = 20; g.sky.cur.star = s0 + .22; u.star.value = s0 + .22; g.each(dt => { S.m.position.copy(g.gfx.cam.position); S.K.value = damp(S.K.value, .55, .8, dt); }); };
 }
 // kind, the board, the landing it hangs over, which way it faces, and what the board will let us touch
-export async function elementBack(g, kind, P, L, out, K) { let done; await g.scene_(async () => { done = await { wind, rain, sky }[kind](g, P, L, out, K); }); done?.(); void heightAt; }
+export async function elementBack(g, kind, P, L, out, K) { let done; await g.scene_(async () => { done = await { wind, rain, sky }[kind](g, P, L, out, K); }, kind); done?.(); void heightAt; }

@@ -77,7 +77,7 @@ export async function firstMoth(g) {
     g.camFn((p, l, k, tt) => { const m = FM.root.position; p.copy(m).addScaledVector(F(), 34 - tt * 1.6).addScaledVector(R(), -26 + tt * 1.4).add(V(0, 12 - tt * .4, 0)); l.copy(m).add(V(0, 3, 0)); }, 60, 52, 48); await g.wait(1.6); g.audio.s('moth', { v: .9 }); await g.wait(5.2);
     g.camFn((p, l, k, tt) => { p.copy(o.pos).addScaledVector(F(), 6.4).addScaledVector(R(), 2.8 - tt * .1).add(V(0, 4.0, 0)); l.copy(o.pos).add(V(0, 2.7, 0)); }, 60, 40, 38); await g.lines([['Juniper', 'It’s the wings. Every time they beat, the wind drags us round again.', 'worry'], ['Tansy', 'Osk can’t get out of it! He’s trying and trying!', 'worry']]);
     FM.veil = .22; FM.edge = 2; g.camFn((p, l, k, tt) => { const q = Math.min(tt, 9), m = FM.root.position; p.copy(m).addScaledVector(F(), -19 + q * .7).addScaledVector(R(), 11 - q * .9).add(V(0, 12.5 - q * .45, 0)); l.copy(m).addScaledVector(R(), 2 + q * .15).add(V(0, 1, 0)); }, 60, 50, 44); await g.lines([['Juniper', 'Look at its wings. They’re all tied up in knots.', 'wow'], ['Tansy', 'There’s light in them! That’s where everything went. It’s holding on so tight, it can’t let go.', 'worry']]); g.off(f); await g.fade(1, .35); g.oskScript = false; g.fade(0, .5);
-  });
+  }, 'knots');
   seeds.on = g.armed = g.canCurl = true; FM.veil = .34; FM.edge = 1.8; g.see = () => V(FM.root.position.x, FM.root.position.y + 1.5, FM.root.position.z);
   g.aid = () => at(lead.p + 34).add(V(0, 12.5, 0)); g.audio.play('mothrun'); g.audio.level(.95, 1); g.ui.hint('Fly along beside its wings. Throw a light whenever you see the gold star on a knot. Two and it comes undone.', 10); g.goal('Undo the knots', 'Knots undone 0 of 8', () => { const l = knots.filter(k => !k.gone); return l.length ? (l.find(k => k === seeds.ret) || l[0]).p : null; }, 'Every light it ever swallowed is tied up in its wings'); g.input.labels({ crouch: 'Curl', act: 'Light', jump: 'Up' });
   await g.until(() => done >= 8); g.see = null; FM.veil = 1; seeds.on = g.armed = false; sn.o.length = 0; gu.o.forEach(q => { q.t = 99; }); await g.wait(1.4);
@@ -89,7 +89,7 @@ export async function firstMoth(g) {
     g.camFn((p, l, k, tt) => { p.copy(C).addScaledVector(d, -47 + tt * .5).addScaledVector(rt, 21).add(V(0, 11, 0)); l.copy(FM.root.position).addScaledVector(d, -6); }, 60, 54, 50); await g.wait(1.2); g.audio.s('moth', { to: 3, v: 1 }); await g.wait(1.4); w = .001; g.audio.s('gale', { v: .6 }); await g.wait(4.2);
     const h1 = V(), h2 = V(), c = () => { pl.p.J.head.getWorldPosition(h1); juni.p.J.head.getWorldPosition(h2); return h1.lerp(h2, .5); }, tall = g.gfx.cam.aspect < .8; g.camFn((p, l, k, tt) => { const m = c(); p.copy(m).addScaledVector(d, (tall ? 4.9 : 4.1) - tt * .04).addScaledVector(rt, tall ? -1.5 : -2.3).add(V(0, .55, 0)); l.copy(m).add(V(0, tall ? -.35 : -.18, 0)); }, 60, 42, 38); await g.lines([['Juniper', 'We did it. We got every one. Why isn’t it flying?', 'worry'], ['Tansy', 'It’s hiding.', 'sad'], ['Tansy', 'I do that. Under the covers, with my knees up.', 'sad'], ['Tansy', 'Does it want to be left alone?', 'worry'], ['Juniper', 'It’d say so, if you asked it.', 'soft']]); juni.p.gaze = juni.p.J.head.getWorldPosition(V()).addScaledVector(d, 6).add(V(0, -1.6, 0)); await g.wait(1.5); await g.say('Juniper', '…I did.', 'low'); pl.p.setFace('worry'); pl.p.gaze = juni.p.J.head.getWorldPosition(V()); await g.wait(2.0); pl.p.gaze = juni.p.gaze = null; await g.wait(.7);
     osk.lookAt = false; await dragged(g, C, d, rt, () => g.off(f)); g.oskScript = false;
-  });
+  }, 'folded-wings');
   g.off(kn); g.off(drive); knots.forEach(k => k.q.visible = false); free.u.amt.value = 0;
   pl.unball(); await inside(g); await opened(g, FM, C); await finale(g, FM); await homeAgain(g); g.ui.goal(); await wetTuesday(g); await nextAutumn(g, async () => { await g.fade(1, 1.6); }); await theEnd(g);
 }
@@ -139,7 +139,7 @@ async function inside(g) {
     const c = V((P.x + J.x) / 2, O.y + .8, P.z); g.shot(c.clone().add(V(-9, 3.4, -10)), c.clone().add(V(0, 1.2, 0)), c.clone().add(V(-6.5, 1.8, -8)), c.clone().add(V(0, .7, 0)), 7, ease.io, 54, 46); await g.wait(4.4); g.shot(c.clone().add(V(-1.9, .45, -2.4)), c.clone().add(V(.1, .05, 0)), c.clone().add(V(-1.6, .35, -2.1)), c.clone().add(V(.1, .05, 0)), 12, ease.io, 44, 40);
     juni.p.gaze = H.at(-6, 12).setY(O.y + 3); juni.p.setFace('low'); await g.say('Juniper', 'It’s so quiet.', 'low'); await g.wait(1.5); juni.p.setFace('empty'); await g.wait(.5); await g.say('Juniper', 'This is it, Tansy.', 'soft'); pl.p.gaze = juni.p.J.head.getWorldPosition(V()); pl.p.setFace('worry'); await g.wait(.6); await g.say('Juniper', 'This is what it’s like.', 'soft'); await g.wait(1.9);
     g.shot(c.clone().add(V(-1.2, .20, -1.75)), c.clone().add(V(.15, .10, .1)), c.clone().add(V(-1.05, .18, -1.55)), c.clone().add(V(.18, .10, .1)), 16, ease.io, 38, 34); await g.wait(.6); await g.say('Tansy', '…All the time?', 'worry'); juni.p.gaze = pl.p.J.head.getWorldPosition(V()); await g.wait(1.2); await g.say('Juniper', 'Nearly.', 'soft'); await g.wait(2.2); g.audio.s('tune', { v: .8, pan: -.4, n: 3 }); await g.wait(1.6); pl.p.gaze = juni.p.gaze = null; pl.yawT = .5; pl.p.setFace('wow'); juni.p.setFace('wow'); await g.wait(1.2); await g.say('Tansy', 'That’s our TUNE.', 'wow'); await g.wait(.4); await g.say('Juniper', 'Go on. Somebody’s lost. I’ll put a light on, and I’ll be right here.', 'tender');
-  });
+  }, 'hollow');
   hold(); g.cam.behind(0, .16); g.ui.hint('{move} to walk. Follow the tune.', 7);
   // Three things it remembers
   const X = [[H.at(-9, 11), '#9fb6ff', 2], [H.at(9.5, 1), '#c8a4ff', 3], [H.at(-7.5, -9), '#ffb27a', 4]]; for (const [i, [p, c, n]] of X.entries()) {
@@ -151,7 +151,7 @@ async function inside(g) {
       if (i === 1) { // And there it is again, by itself, waiting for somebody to come back round
         g.moteA && (g.moteA.visible = false); const me = glowSprite('#ffd48a', .9, 1); me.position.copy(sp); g.add(me); let u = 0; const w = g.each(dt => { u += dt; const k = smooth(1.2, 7.5, u); me.material.opacity = 1 - k * .97; me.material.color.setRGB(lerp(1, .42, k), lerp(.83, .46, k), lerp(.54, .95, k)); me.scale.setScalar(.9 - k * .5); me.position.y = sp.y + Math.sin(u * 1.3) * .05 - k * .35; }); g.audio.s('tune', { v: .5, n: 5 }); await g.wait(3.4); pl.p.setFace('sad'); g.audio.s('tune', { v: .28, n: 4, up: -1 }); await g.wait(2.0); await g.say('Tansy', 'And nobody lit it back.', 'sad'); await g.wait(1.6); g.off(w); me.visible = false; }
       if (i === 2) { M.k = 1; const a = glowSprite('#ffc46a', .7, .9), e = glowSprite('#9fc4ff', .8, .9); g.add(a); g.add(e); let u = 0; const w = g.each(dt => { u += dt; const k = smooth(1.4, 5.5, u); a.position.copy(sp).addScaledVector(f, -.22).add(V(0, Math.sin(u * 2) * .05, 0)); e.position.copy(sp).addScaledVector(f, .22 + k * 2.0).add(V(0, .1 - k * .2, 0)); e.material.opacity = .9 * (1 - k); }); await g.wait(1); await g.say('Tansy’s own voice', 'Then do it AGAIN! You’re not even TRYING!'); pl.p.setFace('hurt'); pl.p.play('flinch', { any: true }); g.audio.s('hiss', { v: .3 }); await g.wait(2.2); pl.p.setFace('low'); await g.say('Tansy', '…That’s me.', 'low'); await g.wait(2.0); g.off(w); a.visible = e.visible = false; }
-    });
+    }, ['memory-light', 'memory-alone', 'memory-words'][i]);
     hold(); const fd = g.each(dt => { M.k = Math.max(0, M.k - dt); if (!M.k) { M.o.visible = false; g.off(fd); } });
   }
   // And there it is -----------------------------------------------------------------------------------------------------------------------
@@ -164,7 +164,7 @@ async function inside(g) {
       // It gives a jump, and another, and it goes out
       let v = 0; const die = g.each(dt => { v += dt; const fl = v < 1.5 ? .45 + .55 * Math.abs(Math.sin(v * 13) * Math.sin(v * 5.1)) : Math.max(0, 1 - (v - 1.5) / .9); s1.material.opacity = .8 * fl; s2.material.opacity = fl; lampK = Math.max(.13, fl); seed.scale.setScalar(.4 + .6 * fl); if (v > 2.5) { seed.visible = false; } }); pl.p.setFace('wow'); await g.wait(1.5); g.audio.s('douse', { v: .6 }); g.audio.level(0, 1.2); pl.p.setFace('worry'); await g.wait(1.1); g.off(die); g.off(f); lampK = .13; g.spark.to(0, 1.5); for (let q = 0; q < 8; q++) g.fx.add(give.clone(), V((Math.random() - .5) * .08, .22 + Math.random() * .14, (Math.random() - .5) * .08), 2.8, .035, [.32, .32, .40, .6], -.02, .6); }
     await g.wait(1.4); pl.p.letGo(); pl.p.play('pocket', { any: true }); pl.p.setFace('empty'); await g.wait(2.9); await g.say('Tansy', 'I haven’t got any left.', 'low'); await g.wait(1.7); g.shot(c.clone().add(V(-.95, .34, -.85)), c.clone().add(V(0, .20, .28)), c.clone().add(V(-.85, .32, -.75)), c.clone().add(V(0, .20, .28)), 10, ease.io, 36, 32); pl.p.setFace('low'); await g.wait(.8); await g.say('Tansy', 'I can’t fix it.', 'cry'); await g.wait(.9); await g.say('Tansy', 'I’m sorry.', 'cry'); ms.eyes = .35; await g.wait(2.0);
-  });
+  }, 'singer');
   // There is one thing left --------------------------------------------------------------------------------------------------------------
   pl.held = true; pl.pose = 'kneel'; pl.pos.copy(face); pl.yaw = pl.yawT = 0; const mid = V(mp.x + .26, O.y, mp.z + .02), seat = V(mp.x + .52, O.y, mp.z + .02), W = (x, h, z) => mid.clone().add(V(x, h, z)); g.goal(''); await g.only('Sit down', [W(-2.5, .95, .9), W(0, .42, .25), W(-2.2, .82, .8), W(0, .42, .25), 40, 16]);
   await g.scene_(async () => {
@@ -177,7 +177,7 @@ async function inside(g) {
     pl.p.setFace('tender'); await g.wait(.6); await g.say('Tansy', 'It was a good day.', 'tender'); await g.wait(1.8); await g.say('Tansy', 'Even the bad bits.', 'soft'); await g.wait(1.6);
     // She hums the beginning of it. After a while, somebody hums the end
     g.shot(W(-.15, .74, 1.75), W(0, .46, 0), W(-.1, .70, 1.55), W(0, .47, 0), 14, ease.io, 36, 32); pl.p.setFace('soft'); pl.p.gaze = W(-.26, .3, .1); g.audio.level(.25, 1); await g.wait(.9); g.audio.s('hum', { n: 3, v: .8 }); await g.wait(3.0); ms.eyes = 1; ms.pose = 'glide'; m.look = pl.p.J.head.getWorldPosition(V()); await g.wait(.7); g.audio.s('moth', { from: 3, to: 5, up: 12, v: .7, slow: .8 }); pl.p.setFace('wow'); await g.wait(2.8); pl.p.setFace('tender'); await g.wait(.5); inside.all = all;
-  });
+  }, 'day');
   // Whistle
   pl.held = true; pl.pose = 'sit'; pl.st = { flat: true }; { const p0 = W(-.6, .8, 1.9), l0 = W(0, .46, 0); g.cam.shot = { p0, l0, p1: W(-.5, .76, 1.7), l1: l0, dur: 14, t: 0, ease: ease.io, f0: 38, f1: 35 }; } g.goal('Whistle', `Press ${g.input.key('call')}`, null, 'When somebody’s lost, you put a light on, and you whistle'); await g.until(() => g.input.h?.call || g.input.h?.act); g.goal('');
   await g.scene_(async () => {
@@ -193,7 +193,7 @@ async function inside(g) {
     g.camFn((p, l, e, tt) => { const a = -.55 + tt * .16, r = lerp(2.0, 13, ease.io(clamp(tt / 6))); p.set(mp.x + .3 + Math.sin(a) * r, O.y + lerp(.8, 4.2, ease.io(clamp(tt / 6))), mp.z + .2 + Math.cos(a) * r); l.set(mp.x + .3, O.y + lerp(.6, 3.6, smooth(1, 6, tt)), mp.z + .1); }, 60, 40, 64); pl.p.setFace('joy'); await g.wait(6.6);
     // White gold, all the way across
     const veil = g.veil = new THREE.Mesh(new THREE.SphereGeometry(.6, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffe9bd', side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); veil.renderOrder = 60; veil.frustumCulled = false; g.add(veil); let v = 0; g.veilT = 1; const vf = g.each(dt => { v = damp(v, g.veilT, g.veilT ? 1.9 : 1.1, dt); veil.material.opacity = v > .985 ? 1 : v; veil.position.copy(g.gfx.cam.position); if (!g.veilT && v < .01) { veil.visible = false; g.off(vf); } }); void vf; g.audio.s('big'); await g.wait(2.6); g.off(go); all.forEach(q => q.drop()); pl.st = {}; pl.p.gaze = null;
-  });
+  }, 'letting-go');
   for (const f of [mothU, lampU, jU]) g.off(f); wl.visible = true; pl.p.letGo(); pl.held = false; pl.pose = 'idle'; jl.removeFromParent(); jg.visible = false; seed.visible = false; m.root.visible = false; U.uLamp.value.set(0, -999, 0, 0); H.o.visible = false; g.phys.remove(H.col); g.scope.c = g.scope.c.filter(c => c !== H.col); FM.root.visible = true;
 }
 
@@ -208,5 +208,5 @@ async function opened(g, FM, C) {
     FM.look = V(o.pos.x, o.pos.y + 3, o.pos.z); const hd = () => FM.head.getWorldPosition(V()), fd = () => V(o.pos.x, o.pos.y + 2.8, o.pos.z); g.camFn((p, l, k, tt) => { p.copy(hd()).addScaledVector(d, -13.5 + tt * .5).addScaledVector(rt, 3.4).add(V(0, .3, 0)); l.copy(hd()).add(V(0, .9, 0)); }, 60, 50, 44); await g.wait(4.2);
     g.camFn((p, l, k, tt) => { p.copy(fd()).addScaledVector(d, 4.3).addScaledVector(rt, -1.5 + tt * .06).add(V(0, .7, 0)); l.copy(fd()); }, 60, 42, 37); await g.lines([['Juniper', 'Oh, Tansy.', 'wow'], ['Tansy', 'That’s what it looked like. Before.', 'joy']]); await g.wait(.5);
     g.camFn((p, l, k, tt) => { p.copy(o.pos).addScaledVector(d, -12).addScaledVector(rt, 6).add(V(0, 5.6, 0)); l.copy(FM.root.position).add(V(0, 1.5, 0)); }, 60, 56, 52); await g.lines([['Juniper', 'It’s got all of them with it. Every light it ever took.', 'tender'], ['Tansy', 'It’s going to give them back.', 'happy']]); W.flap = .7; g.audio.s('beat', { v: .8 }); await g.wait(1.4); await g.fade(1, .9); g.off(f); g.hush(); riv.m.visible = false;
-  });
+  }, 'wings');
 }
