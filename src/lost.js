@@ -255,7 +255,10 @@ async function inside(g) {
     // And a long way off, by the light, somebody else
     g.audio.s('whistle', { v: .09, pan: .6 }); pl.p.setFace('tender'); g.spark.to(1, 3); g.audio.play('lull'); g.audio.full(1); g.audio.level(.9, 2); await g.wait(2.6);
     // It climbs into her hands
-    g.shot(W(-.73, 1.39, 1.38), W(.10, .39, .21), W(-.85, 1.10, .94), W(.27, .43, .23), 22, ease.io, 38, 31);
+    // Follow the approach from above, settling level with her hands by touchdown.
+    // In profile the antennae clear her eyes and the folded wings reveal her palms.
+    const perchEye = W(-1.22, .79, .42), perchLook = W(.35, .46, .27);
+    g.shot(W(-.73, 1.39, 1.38), W(.10, .39, .21), perchEye, perchLook, 3.4, ease.io, 38, 36);
     const origin = m.root.position.clone();
     let clock = 0;
     m.look = null; pl.p.gaze = m.root.position;
@@ -275,6 +278,7 @@ async function inside(g) {
       ms.flap = .64;
     };
     await g.wait(3.4); m.look = pl.p.J.head.getWorldPosition(V());
+    g.shot(perchEye, perchLook, W(-1.15, .66, .52), W(.35, .5, .275), 18.6, ease.io, 36, 31);
     await g.say('Tansy', 'You weren’t bad.', 'tender'); await g.wait(.7); await g.say('Tansy', 'You were only by yourself.', 'tender'); await g.wait(1.0);
     // It lights, all on its own ----------------------------------------------------------------------------------------------------------------
     { let q = 0; const f = g.each(dt => { q = Math.min(1, q + dt / 3.4); m.lit(lerp(.3, 1, ease.io(q))); m.w.uGlow.value = .55; seed.position.copy(h1); lampK = lerp(.3, 1.5, ease.io(q)); }); void f; } g.audio.s('good'); g.audio.s('moth', { lit: true, v: .5, slow: .7 }); pl.p.setFace('wow'); g.fx.burst(h1.clone(), 40, [2, 1.5, .6], 1.6, .05); await g.wait(2.8); pl.p.setFace('tender'); await g.say('Tansy', 'You can let go of them, you know.', 'tender'); await g.wait(.6); await g.say('Tansy', 'They’ll come back.', 'joy'); await g.wait(.5);
