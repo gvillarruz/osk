@@ -17,6 +17,7 @@ const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
 import { nextAutumn } from './field.js';
 import { soar } from './soar.js';
 import { dragged } from './drag.js';
+import { greyHill } from './barren.js';
 
 // Round and round over the sea, because it does not know where to go
 const RING = Array.from({ length: 10 }, (_, i) => { const a = i / 10 * TAU + 1.9; return V(40 + Math.cos(a) * 128, 52 + Math.sin(a * 2) * 7, -505 - Math.sin(a) * 104); });
@@ -62,12 +63,13 @@ class Hollow {
 function memory(g, p, c) { const o = new THREE.Group(); o.position.copy(p); const a = glowSprite(c, 2.6, .6), b = glowSprite('#ffffff', .62, .9), r = new THREE.Mesh(new THREE.RingGeometry(.42, .45, 48), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .5, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); o.add(a, b, r); g.add(o); const q = { o, k: 1, a }; g.each(dt => { const t = g.t; o.position.y = p.y + 1.15 + Math.sin(t * 1.4 + p.x) * .10; r.quaternion.copy(g.gfx.cam.quaternion); const s = 1 + (t * .5 % 1) * 1.6; r.scale.setScalar(s); r.material.opacity = .5 * (1 - (s - 1) / 1.6) * q.k; a.material.opacity = (.50 + .12 * Math.sin(t * 2.1 + p.z)) * q.k; b.material.opacity = .9 * q.k; if (Math.random() < dt * 9 * q.k) g.fx.add(o.position.clone().add(V((Math.random() - .5) * .8, (Math.random() - .5) * .8, (Math.random() - .5) * .8)), V(0, .3, 0), 1.4, .035, [1.2, 1.2, 1.6, 1], 0, .2); }); return q; }
 
 export async function firstMoth(g) {
+  g.spark.set(.5); g.juni.p.glad = .55; await greyHill(g);
   const { pl, juni, osk, b } = g, o = g.oskA, FM = g.theMoth(); g.spark.set(.5); juni.p.glad = .55; g.sky.set('dread'); g.audio.play('hush'); g.killY = 5; g.canFly = true; g.sky.shadowSize(26); juni.p.root.visible = true; juni.held = true; pl.brolly = true; b.setBeacon(0); b.beacon = 0; b.beamAuto = false; b.beam2.visible = false; osk.setUmbrella(false); osk.mood = 'worry'; b.lamps.forEach(l => l.userData.light(false));
   const board = () => { g.jRide = true; juni.held = true; juni.pose = 'ride'; g.mount(true); pl.fly.speed = 15; pl.fly.pitch = 0; }, lead = new Leader(g, FM, RING, { gap: 40, loop: true }), at = s => lead.c.getPointAt(((s / lead.L) % 1 + 1) % 1), tan = s => lead.c.getTangentAt(((s / lead.L) % 1 + 1) % 1); const place = () => { const q = at(lead.p), t = tan(lead.p); o.pos.copy(q).add(V(0, 15, 0)); o.yaw = osk.root.rotation.y = Math.atan2(-t.x, -t.z); }; lead.s = 40; lead.p = 0; g.putOsk(0, 90, -400, 0, 'stand'); place(); board(); place(); const S = { pose: 'fly', flap: .3, rate: .8 }; FM.core = .55; FM.root.position.copy(at(lead.s)); FM.root.rotation.y = o.yaw; pl.p.setFace('worry'); juni.p.setFace('worry');
   let phase = 0, wind = 0, gt = 9, sp = 12; g.unstick = () => pl.mode === 'foot' ? false : g.blink(() => { place(); if (pl.mode !== 'fly') board(); });
   const move = dt => { lead.update(dt, wind > 0 ? .7 : 1); if (wind > 0) { wind -= dt; S.pose = wind > .3 ? 'rear' : 'throw'; } else S.pose = 'fly'; FM.update(dt, { ...S, bank: lead.bk }); g.dread = FM.fear(g.gfx.cam.position) * .55 * (1 - done / 11); g.rumble = .2 * (1 - done / 9); FM.shadow(null); };
   let turn = 'light', rest = 0, puffs = 0, done = 0; const drive = g.each(dt => { if (phase === 0) move(dt); });
-  await g.intro(6, 'The First Moth', 'The darkest hour'); g.fade(0, 1.8);
+  g.fade(0, 1.8);
 
   // The knots: throw a light at each until it lets go --------------------------------------------------------------------------------------
   const mt = toon({ key: 'bramble', vc: true, rim: 1.2, post: 'outgoingLight+=diffuseColor.rgb*vec3(.55,.62,1.)*.35+vec3(.16,.19,.46)*pow(rv,2.)*.7;' }), knots = []; for (const side of [-1, 1]) for (const [hind, x, z] of KNOT) { const q = new THREE.Group(), m = mesh(brambleGeo(), mt), h = glowSprite('#ffb050', 7, .75), h2 = glowSprite('#fff0c8', 2.2, .9); m.scale.setScalar(.40); q.add(m, h, h2); g.add(q); const K = { p: q.position, q, m, h, h2, side, hind, x, z, r: 2.6, hp: 2, get verb() { return this.hp > 1 ? 'to loosen the knot' : 'once more to undo it'; }, i: knots.length, k: 0, shake: 0, range: 110 }; K.hit = () => { if (K.gone) return; K.hp--; K.shake = 1; if (K.hp > 0) { g.audio.s('ting', { n: done }); g.fx.burst(K.p, 16, [1.8, 1.2, .5], 7, .16); } else undo(K); }; knots.push(K); }

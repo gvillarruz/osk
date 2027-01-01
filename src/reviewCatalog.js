@@ -66,7 +66,10 @@ export const REVIEW_SCENES = [
   { chapter: 5, id: 'sky', title: 'Restoring the sky' },
   { chapter: 5, id: 'beacon', title: 'Relighting the beacon' },
   { chapter: 5, id: 'one-more', title: 'One more moth' },
+  { chapter: 5, id: 'withering', title: 'The First Moth drinks the valley' },
   // The First Moth
+  { chapter: 6, id: 'grey-valley', title: 'Over the grey valley' },
+  { chapter: 6, id: 'last-daisy', title: 'The last daisy' },
   { chapter: 6, id: 'knots', title: 'The knots in its wings' },
   { chapter: 6, id: 'folded-wings', title: 'Inside the folded wings' },
   { chapter: 6, id: 'hollow', title: 'Juniper lights the way' },

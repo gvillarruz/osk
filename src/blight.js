@@ -40,7 +40,10 @@ export class Blight {
     this.ps = (g.gfx.phone ? .6 : 1); this.clear();
   }
   get on() { return U.uBlK.value.x > 0; }
-  clear() { U.uBlK.value.set(0, 16, 16, 0); U.uBlA.value.set(0, 0, 0, 4); U.uBlB.value.set(0, 0, -1e4, 4); this.a = this.b = null; this.k = 1; this.dark = this.darkT = 0; this.ash?.forEach(q => { q.want = q.u.uAmt.value = 0; q.m.visible = false; }); if (this.motes) this.motes.visible = false; this.pull.value.w = 0; this.relight(); BARENESS.v = 0; this.hush(1); this.g.water && (this.g.water.fall = null); this.goldOn = 0; }
+  // Seconds since it began to die, and since it began to live again
+  get age() { return U.uBlA.value.z; } set age(v) { U.uBlA.value.z = v; }
+  get life() { return U.uBlB.value.z; } set life(v) { U.uBlB.value.z = v; }
+  clear() { U.uBlK.value.set(0, 16, 16, 0); U.uBlA.value.set(0, 0, 0, 4); U.uBlB.value.set(0, 0, -1e4, 4); this.a = this.b = null; this.k = 1; this.dark = this.darkT = 0; this.ash?.forEach(q => { q.want = q.u.uAmt.value = 0; q.m.visible = false; }); if (this.motes) this.motes.visible = false; this.pull.value.w = 0; this.relight(); BARENESS.v = 0; this.g.b.flow = 1; this.hush(1); this.g.water && (this.g.water.fall = null); this.goldOn = 0; }
   // Everything gone already
   waste(dark = 1) { this.begin(0, -330, 4, 16); U.uBlA.value.z = 1e3; this.a = null; this.dark = this.darkT = dark; this.ash[0].u.uAmt.value = this.ash[0].want = 1; return this; }
   // It begins to die at a point. T: seconds for each doubling or so; r0: how wide it starts. Steered by hand through .a.t, or left to run
@@ -64,6 +67,7 @@ export class Blight {
     const d = g.gfx.cam.getWorldDirection(this.fw ||= V()), l = 1 - this.at(c.x, c.z), L = this.uL.value; this.uC.value.set(c.x + d.x * L * .36, c.z + d.z * L * .36); this.dark = damp(this.dark, this.darkT, 1.2, dt);
     this.motes.visible = A.z < 400 || B.z > 0; this.motes.geometry.setDrawRange(0, 9000 * this.ps | 0);
     const wind = U.uWind.value; for (const [i, q] of this.ash.entries()) { const want = i ? q.want : q.want * (1 - l); q.u.uAmt.value = damp(q.u.uAmt.value, want, i ? .9 : 1.6, dt); q.m.visible = q.u.uAmt.value > .01; if (i) q.u.uGo.value.add(this.tv ||= V()).addScaledVector(this.dn ||= V(.25, -.85, .1), dt); else { q.u.uGo.value.x += dt * (.7 + wind * 1.5); q.u.uGo.value.z += dt * (.3 + wind * .6); q.u.uGo.value.y -= dt * .16; } }
+    g.b.flow = 1 - this.at(14, 1);
     // Nothing that lives, no blossom on the wind, no lamp
     s.petU.amt.value *= l; s.flyU.amt.value *= l; g.fx.mu.amt.value *= l * (1 - this.dark); const P = this.at(20, -150); if (P > .3) s.raft.visible = s.koi.visible = false; for (const q of s.peek) if (this.at(q.s.pos.x, q.s.pos.z) > .2) q.s.root.visible = false; this.hush(this.at(g.pl.pos.x, g.pl.pos.z) > .3 || l < .7 ? 0 : 1); BARENESS.v = 1 - l;
     if (!this.out && this.dark > .5) { this.out = allLamps.filter(q => q.userData.lit); for (const q of this.out) q.userData.light(false); } else if (this.out && this.dark < .5) this.relight(); const lk = 1 - this.dark; if (lk < 1) { s.glowU.value *= lk; s.haloU.op.value *= lk; g.b.lampMat.emissiveIntensity *= lk; g.b.winMat.emissiveIntensity = Math.min(g.b.winMat.emissiveIntensity, lerp(.0, 1.2, lk)); }
