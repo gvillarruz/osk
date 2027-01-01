@@ -36,7 +36,8 @@ function contactLines(r) {
 }
 
 export function reviewUI(g, scenes, actions) {
-  const local = location.protocol === 'file:';
+  // Inside somebody else's frame the address is the frame's own: nobody could open it
+  const local = location.protocol === 'file:' || window.self !== window.top;
   const copyLabel = local ? 'Copy scene ID' : 'Copy scene link';
   document.body.insertAdjacentHTML('beforeend', `
     <section id="reviewList" role="dialog" aria-modal="true" aria-labelledby="reviewHeading" hidden>
