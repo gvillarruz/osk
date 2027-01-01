@@ -8,7 +8,12 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { V, clamp, lerp, ease } from './util.js';
 const col = c => new THREE.Color(c);
 const KEY = 'tansy-moments-1', SC = 4000, AREA = new WeakMap(), A = V(), B = V(), C = V(), P = V();
-const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 4096) s += String.fromCharCode(...u8.subarray(i, i + 4096)); return btoa(s); }, un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 4096) s += String.fromCharCode(...u8.subarray(i, i + 4096)); return btoa(s); }, un64 = s => {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s);
+  const bytes = atob(s), data = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
+  return data;
+};
 export const TINT = { tansy: '#ffb648', juniper: '#7fa2ff', osk: '#b6e07a', spider: '#c79bff', frog: '#8ff08a', hare: '#ffe2bd', flower: '#ff9cc4', newt: '#ff9a72', gran: '#ffd9e6' };
 export function recall(g) { const o = {}; try { const r = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k in r) if (r[k]?.p) o[k] = r[k]; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(KEY + ':')) { const m = JSON.parse(localStorage.getItem(k)); if (m?.d) o[k.slice(KEY.length + 1)] = m; } } } catch {} g.memo = o; }
 const store = (g, name) => { if (g.review) return; const m = g.memo[name]; if (!m || m.tmp) return; try { localStorage.setItem(KEY + ':' + name, JSON.stringify(m)); } catch { try { localStorage.setItem(KEY + ':' + name, JSON.stringify({ ...m, mv: undefined, f: 0 })); } catch {} } };
@@ -18,7 +23,8 @@ function weights(geo) { let w = AREA.get(geo); if (w) return w; const p = geo.at
 // The first one is slow, so it's done once behind the black at the start of a chapter, where nobody can feel it
 let warmed = false; export function warm(g) { if (warmed) return; warmed = true; const J = g.juni.p.root, O = g.osk.root, v = [J.visible, O.visible], p = J.position.clone(); J.visible = O.visible = true; J.position.copy(g.pl.p.root.position); J.position.x += .8; O.traverse(m => { if (m.isMesh && !m.isInstancedMesh && m.geometry.attributes.position) weights(m.geometry); }); keep(g, 'warm', [[g.pl.p.root, 'tansy'], [J, 'juniper']], { tmp: true }); delete g.memo.warm; J.position.copy(p); [J.visible, O.visible] = v; }
 export function keep(g, name, parts, { s = 1, at, yaw, tmp, sec = 2.2 } = {}) {
-  if (g.review && !tmp) return;
+  // Unused encounters need no GPU readback, motion tracking or save space.
+  if (!tmp && (g.review || !['flower', 'osk', 'sit'].includes(name))) return;
   try {
     const o = (at || g.pl.pos).clone(), cam = g.gfx.cam, d = cam.getWorldDirection(V()), a = yaw ?? Math.atan2(d.x, d.z), pts = []; const list = []; let all = 0;
     for (const [q, , op = {}] of parts) { if (!q) continue; if (q.isInstancedMesh) { const m = new THREE.Matrix4(); q.getMatrixAt(op.inst || 0, m); m.premultiply(q.matrixWorld); const w = weights(q.geometry), z = m.getMaxScaleOnAxis(); list.push({ m: q, w, mx: m, inst: op.inst || 0, a: w.s * z * z * (op.k || 1), op }); all += list.at(-1).a; continue; } q.updateMatrixWorld(true); q.traverseVisible(m => { if (!m.isMesh || m.isInstancedMesh || m.material.side === THREE.BackSide || m.material.transparent || m.material.blending === THREE.AdditiveBlending || !m.geometry.attributes.position) return; const w = weights(m.geometry), z = m.matrixWorld.getMaxScaleOnAxis(), k = w.s * z * z * (op.k || 1); if (!(k > 0)) return; list.push({ m, w, a: k, op }); all += k; }); }
@@ -28,13 +34,8 @@ export function keep(g, name, parts, { s = 1, at, yaw, tmp, sec = 2.2 } = {}) {
       let r = Math.random() * all, L = list[0]; for (const q of list) { L = q; if ((r -= q.a) <= 0) break; } const { m, w } = L, ix = m.geometry.index, u = Math.random() * w.s; let lo = 0, hi = w.n - 1; while (lo < hi) { const k = lo + hi >> 1; if (w.c[k] < u) lo = k + 1; else hi = k; }
       const n = ix ? ix.getX(lo * 3) : lo * 3; (L.mx ? P.fromBufferAttribute(m.geometry.attributes.position, n) : m.getVertexPosition(n, P)).applyMatrix4(L.mx || m.matrixWorld).sub(o); if (P.length() > R) continue; pts.push(P.x, P.y, P.z); if (ctl.length < NC) ctl.push({ L, n }); }
     if (pts.length < 60) return; { let q = 0; for (let i = 0; i < pts.length; i += 3) q = Math.max(q, Math.hypot(pts[i], pts[i + 1], pts[i + 2])); R = Math.min(R, q * 1.06); }
-    const an = yaw ?? angle(g, parts, a), faces = [g.pl, g.juni, g.gran].filter(w => w && parts.some(p => p[0] === w.p.root)).slice(0, 2).map(w => ({ c: w.p.J.head.getWorldPosition(V()).add(V(0, w.p.o.HR * w.p.s * .95, 0)), r: w.p.o.HR * w.p.s * 1.5 })), q = shoot(g, list, o, an, pts, R, s, !!far, faces); if (!q) return; g.memo[name] = { ...q, tmp }; store(g, name); watch(g, name, ctl, o, an, s, sec);
+    const an = yaw ?? (name === 'osk' ? a - .44 : a), faces = [g.pl, g.juni, g.gran].filter(w => w && parts.some(p => p[0] === w.p.root)).slice(0, 2).map(w => ({ c: w.p.J.head.getWorldPosition(V()).add(V(0, w.p.o.HR * w.p.s * .95, 0)), r: w.p.o.HR * w.p.s * 1.5 })), q = shoot(g, list, o, an, pts, R, s, !!far, faces); if (!q) return; g.memo[name] = { ...q, tmp }; store(g, name); watch(g, name, ctl, o, an, s, sec);
   } catch (e) { console.warn('moment', name, e); }
-}
-// From where do you see both their faces, and nobody is behind anybody? Not far from where the player was looking from, if it can be helped
-function angle(g, parts, a0) {
-  const who = [g.pl, g.juni, g.gran].filter(q => q && parts.some(p => p[0] === q.p.root)).map(q => ({ p: q.p.root.position, f: V(-Math.sin(q.p.root.rotation.y), 0, -Math.cos(q.p.root.rotation.y)) })), at = [...who.map(q => q.p)], M = new THREE.Matrix4(); for (const [q, , op = {}] of parts) if (q?.isInstancedMesh) { q.getMatrixAt(op.inst || 0, M); at.push(V().setFromMatrixPosition(M.premultiply(q.matrixWorld))); }
-  let best = a0, top = -9; for (let i = 0; i < 32; i++) { const a = a0 + i / 32 * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a); let v = .3 * Math.cos(a - a0); for (const q of who) v += Math.min(.8, -(q.f.x * dx + q.f.z * dz)); for (let j = 1; j < at.length; j++) v += .9 * Math.min(1, Math.abs((at[j].x - at[0].x) * dz - (at[j].z - at[0].z) * dx) / .55); if (v > top) { top = v; best = a; } } return best;
 }
 // Watching them for a moment longer: a few hundred places on their skin, ten times a second. Wherever they were going, they stay here
 const NC = 340, STEP = .11;
@@ -68,23 +69,66 @@ function shoot(g, list, o, a, pts, R, s, soft, faces = []) {
   return { d: b64(new Uint8Array(D.buffer)), n, b: [...lo, ...sp].map(q => +q.toFixed(4)), c: +(c0 * s).toFixed(5) };
 }
 // Either kind of picture, unpacked: the small early ones from before they learned to move, and these
-function open(m) {
-  if (m.illustration) return m.illustration;
+function* open(m) {
   const n = m.n, pos = new Float32Array(n * 3), cl = new Float32Array(n * 3), sz = new Float32Array(n).fill(1), put = (i, v) => { const g0 = (v[0] + v[1] + v[2]) / 3; for (let k = 0; k < 3; k++) cl[i * 3 + k] = Math.max(0, g0 + (v[k] - g0) * 1.25) + [.060, .052, .085][k]; };
-  if (m.d) { const D = new DataView(un64(m.d).buffer), b = m.b; for (let i = 0; i < n; i++) { const w = D.getUint32(i * 7), c = D.getUint16(i * 7 + 4); pos[i * 3] = b[0] + (w >>> 21) / 2047 * b[3]; pos[i * 3 + 1] = b[1] + (w >>> 10 & 2047) / 2047 * b[4]; pos[i * 3 + 2] = b[2] + (w & 1023) / 1023 * b[5]; put(i, [(c >> 11) / 31, (c >> 5 & 63) / 63, (c & 31) / 31].map(q => q ** 2.2)); sz[i] = D.getUint8(i * 7 + 6) / 100; } }
+  if (m.d) { const D = new DataView(un64(m.d).buffer), b = m.b; for (let i = 0; i < n; i++) { if (i % 512 === 0) yield; const w = D.getUint32(i * 7), c = D.getUint16(i * 7 + 4); pos[i * 3] = b[0] + (w >>> 21) / 2047 * b[3]; pos[i * 3 + 1] = b[1] + (w >>> 10 & 2047) / 2047 * b[4]; pos[i * 3 + 2] = b[2] + (w & 1023) / 1023 * b[5]; put(i, [(c >> 11) / 31, (c >> 5 & 63) / 63, (c & 31) / 31].map(q => q ** 2.2)); sz[i] = D.getUint8(i * 7 + 6) / 100; } }
   else { const q = new Int16Array(un64(m.p).buffer), c = un64(m.k); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = q[i * 3 + k] / SC; put(i, [0, 1, 2].map(k => (c[i * 3 + k] / 255) ** 2.2)); } }
   return { n, pos, cl, sz };
 }
+// Bind each grain to the nearest three motion samples. Work in small batches
+// during the quiet opening, so the reveal doesn't start with a frame hitch.
+export function* prepareMoment(m) {
+  const data = yield* open(m);
+  if (!(m.f > 5)) return data;
+  const { n, pos } = data;
+  data.random = new Float32Array(n * 4);
+  const cp = new Int16Array(un64(m.cp).buffer);
+  const cx = Float32Array.from(cp, x => x / SC);
+  const bi = data.bi = new Float32Array(n * 3), bw = data.bw = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    if (i % 192 === 0) yield;
+    for (let k = 0; k < 4; k++) data.random[i * 4 + k] = Math.random();
+    let a = Infinity, b = Infinity, c = Infinity, ia = 0, ib = 0, ic = 0;
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+    for (let j = 0; j < m.m; j++) {
+      const d = (cx[j * 3] - x) ** 2 + (cx[j * 3 + 1] - y) ** 2 + (cx[j * 3 + 2] - z) ** 2;
+      if (d < a) { c = b; ic = ib; b = a; ib = ia; a = d; ia = j; }
+      else if (d < b) { c = b; ic = ib; b = d; ib = j; }
+      else if (d < c) { c = d; ic = j; }
+    }
+    const wa = 1 / (a + 2e-4), wb = 1 / (b + 2e-4), wc = 1 / (c + 2e-4), w = wa + wb + wc;
+    bi.set([ia, ib, ic], i * 3);
+    bw.set([wa / w, wb / w, wc / w], i * 3);
+  }
+  return data;
+}
+
+// A direct jump to the next scene has no opening frames to work with.
+function complete(job) {
+  let result;
+  do { result = job.next(); } while (!result.done);
+  return result.value;
+}
+
 // One of them, hanging in the air. yaw: the way whoever is looking at it faces
 export class Moment {
-  constructor(g, m, at, yaw = 0, size = 1, sec = 5) {
-    this.g = g; this.k = 0; this.sec = sec; this.want = 0; this.t = 0; const { n, pos, cl, sz } = open(m), r = new Float32Array(n * 4); for (let i = 0; i < r.length; i++) r[i] = Math.random();
-    // Every grain follows the three places on their skin that it was nearest to
-    let bi = null, bw = null; if (m.f > 5) { const M = this.M = m.m, cp = new Int16Array(un64(m.cp).buffer); this.mv = new Int8Array(un64(m.mv).buffer); this.F = m.f; this.ms = m.ms; bi = new Float32Array(n * 3); bw = new Float32Array(n * 3); const cx = new Float32Array(M * 3); for (let i = 0; i < cx.length; i++) cx[i] = cp[i] / SC; for (let i = 0; i < n; i++) { let a = 9e9, b = 9e9, c = 9e9, ia = 0, ib = 0, ic = 0; const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]; for (let j = 0; j < M; j++) { const d = (cx[j * 3] - x) ** 2 + (cx[j * 3 + 1] - y) ** 2 + (cx[j * 3 + 2] - z) ** 2; if (d < a) { c = b; ic = ib; b = a; ib = ia; a = d; ia = j; } else if (d < b) { c = b; ic = ib; b = d; ib = j; } else if (d < c) { c = d; ic = j; } } const wa = 1 / (a + 2e-4), wb = 1 / (b + 2e-4), wc = 1 / (c + 2e-4), w = wa + wb + wc; bi.set([ia, ib, ic], i * 3); bw.set([wa / w, wb / w, wc / w], i * 3); } this.mt = new THREE.DataTexture(new Float32Array(M * 4), M, 1, THREE.RGBAFormat, THREE.FloatType); this.mt.minFilter = this.mt.magFilter = THREE.NearestFilter; this.mt.needsUpdate = true; }
+  constructor(g, m, at, yaw = 0, size = 1, sec = 5, prepared = null) {
+    this.g = g; this.k = 0; this.sec = sec; this.want = 0; this.t = 0;
+    const { n, pos, cl, sz, bi, bw, random } = prepared?.data || complete(prepared?.job || prepareMoment(m));
+    const r = random || Float32Array.from({ length: n * 4 }, () => Math.random());
+    if (bi) {
+      this.M = m.m;
+      this.mv = new Int8Array(un64(m.mv).buffer);
+      this.F = m.f;
+      this.ms = m.ms;
+      this.mt = new THREE.DataTexture(new Float32Array(m.m * 4), m.m, 1, THREE.RGBAFormat, THREE.FloatType);
+      this.mt.minFilter = this.mt.magFilter = THREE.NearestFilter;
+      this.mt.needsUpdate = true;
+    }
     // Big things and small things all have to fit in the same bit of dark: stood on the ground, in the middle, and never larger than this
     { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < pos.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k], pos[i]); hi[k] = Math.max(hi[k], pos[i]); } const c = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]; for (let i = 0; i < pos.length; i++) pos[i] -= c[i % 3]; this.lim = Math.min(2.55 / (hi[1] - lo[1]), 3.9 / (hi[0] - lo[0]), 4.2 / (hi[2] - lo[2])); size = Math.min(size, this.lim); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aC', new THREE.BufferAttribute(cl, 3)); geo.setAttribute('aR', new THREE.BufferAttribute(r, 4)); geo.setAttribute('aS', new THREE.BufferAttribute(sz, 1)); if (bi) { geo.setAttribute('aN', new THREE.BufferAttribute(bi, 3)); geo.setAttribute('aW', new THREE.BufferAttribute(bw, 3)); } this.p0 = at.clone(); this.p1 = null; this.s0 = this.s1 = size; this.m = 0; this.u = { ...U, uK: { value: 0 }, uGo: { value: 0 }, uOp: { value: 1 }, uDot: { value: m.c * size }, uH: { value: 1 }, uSp: { value: 1 / size }, tM: { value: this.mt || null } }; geo.computeBoundingBox(); this.u.uH.value = Math.max(.2, geo.boundingBox.max.y); this.dot = m.c;
-    const o = this.o = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: this.u, defines: bi ? { MOVES: 1 } : {}, transparent: true, depthWrite: true, blending: THREE.AdditiveBlending, vertexShader: GLSL + `uniform float uK,uGo,uPH,uDot,uH,uSp;attribute vec3 aC;attribute vec4 aR;attribute float aS;varying vec3 vC;varying float a;
+    const o = this.o = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: this.u, defines: bi ? { MOVES: 1 } : {}, transparent: true, depthWrite: true, blending: THREE.NormalBlending, vertexShader: GLSL + `uniform float uK,uGo,uPH,uDot,uH,uSp;attribute vec3 aC;attribute vec4 aR;attribute float aS;varying vec3 vC;varying float a;
       #ifdef MOVES
       uniform highp sampler2D tM; attribute vec3 aN,aW;
       #endif
@@ -102,15 +146,23 @@ export class Moment {
       p.y+=go*go*(1.6+aR.w*2.4); p.xz+=vec2(sin(w+go*3.),cos(w+go*2.))*go*(.5+aR.x); vec4 v=viewMatrix*modelMatrix*vec4(p,1.);
       // A slow breath of brightness goes up through them, and here and there one catches and flashes
       float br=bump((fract(uTime*.16)*1.7-.35-hy)*4.6),fi=step(.986,aR.y)*pow(max(0.,sin(uTime*(1.6+aR.x*2.)+aR.z*40.)),18.),tw=.84+.16*sin(uTime*(2.+aR.x*3.)+aR.y*40.); vC=aC/(1.+.62*max(aC.r,max(aC.g,aC.b)))*1.12; vC=vC*(1.+.30*br+3.*fi)+vec3(1.,.82,.55)*(.018*br+.4*fi)*smoothstep(0.,.3,k); vC=mix(vec3(1.,.80,.50)*(.30+.55*aR.y*aR.y),vC,smoothstep(.45,1.,e)); a=smoothstep(0.,.16,uK-aR.y*.12)*mix(.30+.45*aR.z,1.,smoothstep(.25,.95,e))*(1.-smoothstep(.35,1.,go))*tw*(1.-loose*smoothstep(.55,1.,cy));
-      gl_PointSize=clamp(uDot*aS*(1.28+.30*aR.w+.35*(1.-e)+1.2*fi)*(1.-.45*loose)*projectionMatrix[1][1]*uPH*.5/max(-v.z,.2),1.2,26.); gl_Position=projectionMatrix*v; }`,
-      fragmentShader: GLSL + `uniform float uOp;varying vec3 vC;varying float a;void main(){ vec2 q=gl_PointCoord-.5; float r=length(q)*2.; if(r>.90||a<.02) discard; float c=smoothstep(1.10,.20,r)*.86+.20*smoothstep(.42,.0,length(q-vec2(-.12,-.14))*2.); gl_FragColor=vec4(safe3(vC*c*a*uOp),1.); }` })); o.position.copy(at); o.rotation.y = yaw; o.scale.setScalar(size); o.frustumCulled = false; o.renderOrder = 6; g.add(o); this.f = g.each(dt => this.update(dt));
+      gl_PointSize=clamp(1.45*uDot*aS*(1.28+.30*aR.w+.35*(1.-e)+1.2*fi)*(1.-.45*loose)*projectionMatrix[1][1]*uPH*.5/max(-v.z,.2),1.2,26.); gl_Position=projectionMatrix*v; }`,
+      fragmentShader: GLSL + `uniform float uOp;varying vec3 vC;varying float a;void main(){ vec2 q=gl_PointCoord-.5; float r=length(q)*2.; if(r>.90||a<.02) discard; float c=smoothstep(1.10,.20,r)*.86+.20*smoothstep(.42,.0,length(q-vec2(-.12,-.14))*2.); vec3 lit=sqrt(max(vC,vec3(0.)))*.32+vC*.54+vec3(.025,.016,.008);
+        gl_FragColor=vec4(safe3(lit*(c*.64+.51)),a*uOp*(1.-smoothstep(.48,.94,r))); }` })); o.position.copy(at); o.rotation.y = yaw; o.scale.setScalar(size); o.frustumCulled = false; o.renderOrder = 6; g.add(o); this.f = g.each(dt => this.update(dt));
+    // Jumping straight to another scene can bypass the scripted release.
+    const release = () => {
+      geo.removeEventListener('dispose', release);
+      o.material.dispose();
+      this.mt?.dispose();
+    };
+    geo.addEventListener('dispose', release);
   }
   // Two seconds, there and back again, slowing at either end as if it were being held on to
   play(dt) { const { M, F, mv, ms, mt } = this, L = F - 1.001; this.t += dt / STEP / L * .80; const w = this.t % 2, u = w < 1 ? w : 2 - w, q = lerp(u, u * u * (3 - 2 * u), .8) * L, i = Math.min(F - 2, q | 0), f = q - i, a = i * M * 3, b = a + M * 3, D = mt.image.data; for (let j = 0; j < M; j++) for (let k = 0; k < 3; k++) D[j * 4 + k] = (mv[a + j * 3 + k] * (1 - f) + mv[b + j * 3 + k] * f) * ms; mt.needsUpdate = true; }
-  update(dt) { this.o.visible = this.want > 0; if (!this.want) return; if (this.mv) this.play(dt); this.u.uK.value = this.k = Math.min(1, this.k + dt / this.sec); if (this.p1 && this.m < 1) { this.m = Math.min(1, this.m + dt / 2.1); const e = ease.io(this.m); this.o.position.lerpVectors(this.p0, this.p1, e); this.o.position.y += Math.sin(e * Math.PI) * .5; const z = lerp(this.s0, this.s1, e); this.o.scale.setScalar(z); this.u.uDot.value = this.dot * z; this.u.uOp.value = lerp(1, .62, e); } if (this.gone) { this.u.uGo.value += dt / this.gone; if (this.u.uGo.value > 1.05) this.drop(); } }
+  update(dt) { this.o.visible = this.want > 0; if (!this.want) return; if (this.mv) this.play(dt); this.u.uK.value = this.k = Math.min(1, this.k + dt / this.sec); if (this.p1 && this.m < 1) { this.m = Math.min(1, this.m + dt / 2.1); const e = ease.io(this.m); this.o.rotation.y = this.yaw * e; this.o.position.lerpVectors(this.p0, this.p1, e); this.o.position.y += Math.sin(e * Math.PI) * .5; const z = lerp(this.s0, this.s1, e); this.o.scale.setScalar(z); this.u.uDot.value = this.dot * z; this.u.uOp.value = lerp(1, .56, e); } if (this.gone) { this.u.uGo.value += dt / this.gone; if (this.u.uGo.value > 1.05) this.drop(); } }
   show() { this.want = 1; return this; }
   // Make room for the next one
-  aside(p, s) { this.p1 = p; this.s1 = Math.min(s, this.lim * .92); }
+  aside(p, s, yaw = 0) { this.yaw = yaw; this.p1 = p; this.s1 = Math.min(s, this.lim * .92); }
   go(sec = 2.6) { this.gone ||= sec; }
-  drop() { this.g.off(this.f); this.o.removeFromParent(); this.o.geometry.dispose(); this.o.material.dispose(); this.mt?.dispose(); }
+  drop() { this.g.off(this.f); this.o.removeFromParent(); this.o.geometry.dispose(); }
 }

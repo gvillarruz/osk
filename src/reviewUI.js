@@ -11,6 +11,8 @@ const icons = {
   step: '<path d="m5 5 10 7-10 7zM19 5v14"/>',
   search: '<circle cx="10" cy="10" r="6.7"/><path d="m15 15 6 6"/>',
   link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/>',
+  issues: '<circle cx="8" cy="12" r="6.5"/><circle cx="16" cy="12" r="6.5"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/>',
   more: '<path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="4"/>',
   exit: '<path d="M6 6l12 12M6 18 18 6"/>'
 };
@@ -18,6 +20,20 @@ const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true" width="20" hei
 const button = (action, label, symbol = action) => `<button type="button" data-action="${action}" aria-label="${label}" title="${label}">${icon(symbol)}</button>`;
 const num = i => String(i + 1).padStart(2, '0');
 const words = text => text.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const timestamp = t => {
+  const cs = Math.round(t * 100);
+  return Math.floor(cs / 6000) + ':' + ((cs % 6000) / 100).toFixed(2).padStart(5, '0');
+};
+
+function contactLines(r) {
+  const range = timestamp(r.start) + (r.end > r.start ? '–' + timestamp(r.end) : '');
+  return [
+    num(r.number - 1) + ' · ' + r.title,
+    r.a + ' ↔ ' + r.b,
+    range,
+    'Peak ' + (r.depth * 1000).toFixed(1) + ' mm at ' + timestamp(r.worst)
+  ];
+}
 
 export function reviewUI(g, scenes, actions) {
   const local = location.protocol === 'file:';
@@ -54,16 +70,30 @@ export function reviewUI(g, scenes, actions) {
       <div id="reviewOptions">
         <label><span>Speed</span><select id="reviewSpeed" aria-label="Playback speed"></select></label>
         <label title="Automatically play the next scene"><input id="reviewAuto" type="checkbox">Autoplay</label>
+        <button type="button" id="reviewIssues" aria-controls="reviewReport" aria-expanded="false" title="Collision report"><b>${icon('issues')}<output>0</output></b><span>Collisions</span></button>
         <button type="button" data-action="copy" aria-label="${copyLabel}" title="${copyLabel}">${icon('link')}<span>${copyLabel}</span></button>
         <button type="button" data-action="exit" aria-label="Exit to title" title="Exit to title">${icon('exit')}<span>Exit to title</span></button>
       </div>
       <div id="reviewMessage" role="status" hidden></div>
+      <section id="reviewReport" aria-labelledby="reviewReportTitle" hidden>
+        <header><h2 id="reviewReportTitle">Collision report</h2><button type="button" id="reviewCloseReport" aria-label="Close report">${icon('exit')}</button></header>
+        <p id="reviewReportEmpty">No collisions recorded in the scenes reviewed so far.</p>
+        <ol id="reviewContacts" aria-label="Contacts across reviewed scenes, newest first" tabindex="0" hidden></ol>
+        <footer>
+          <button type="button" id="reviewCopyReport" disabled>${icon('copy')} Copy report</button>
+          <button type="button" id="reviewClearReport" disabled>Clear</button>
+        </footer>
+      </section>
     </section>
-    <div id="reviewCopy" role="status" hidden><span></span><input aria-label="${local ? 'Scene ID' : 'Scene link'}" readonly hidden>${button('dismiss', 'Dismiss', 'exit')}</div>
+    <div id="reviewCopy" role="status" hidden><span></span><input aria-label="${local ? 'Scene ID' : 'Scene link'}" readonly hidden><textarea aria-label="Collision report" readonly hidden></textarea>${button('dismiss', 'Dismiss', 'exit')}</div>
   `);
   const $ = id => document.getElementById('review' + id);
   const list = $('List'), bar = $('Bar'), search = $('Search'), chapter = $('Chapter'), speed = $('Speed');
   const pause = $('Pause'), more = $('More'), toast = $('Copy'), link = toast.querySelector('input');
+  const toggle = $('Issues'), report = $('Report'), contacts = $('Contacts'), copyReport = $('CopyReport');
+  const text = toast.querySelector('textarea');
+  const rendered = new WeakMap();
+  let records = [];
   const groups = new Map(), entries = [];
   let active = -1, ended = false, timer, origin, copyControl;
   const rates = [.25, .5, 1, 1.5, 2];
@@ -126,39 +156,87 @@ export function reviewUI(g, scenes, actions) {
     toast.hidden = true;
     clearTimeout(timer);
   }
-  async function copyLink(i, control) {
-    dismiss();
-    copyControl = control;
+  function copyLink(i, control) {
     const url = new URL(location.href);
     url.hash = '';
     url.search = new URLSearchParams({ scene: scenes[i].id });
     const value = local ? scenes[i].id : url.href;
+    copyText(control, value, link, local ? 'Scene ID' : 'Scene link');
+  }
+  async function copyText(control, value, field, label) {
+    dismiss();
+    copyControl = control;
+    link.hidden = text.hidden = true;
     try {
       await navigator.clipboard.writeText(value);
       if (copyControl !== control) return;
-      toast.firstElementChild.textContent = local ? 'Scene ID copied' : 'Scene link copied';
-      link.hidden = true;
+      toast.firstElementChild.textContent = label + ' copied';
       timer = setTimeout(dismiss, 2200);
     } catch {
       // Clipboard access may be unavailable on HTTP or inside an embed.
       if (copyControl !== control) return;
-      toast.firstElementChild.textContent = local ? 'Copy this scene ID' : 'Copy this link';
-      link.value = value;
-      link.hidden = false;
+      toast.firstElementChild.textContent = 'Copy this ' + label[0].toLowerCase() + label.slice(1);
+      field.value = value;
+      field.hidden = false;
     }
     if (list.hidden && bar.hidden) return;
     toast.hidden = false;
-    if (!link.hidden) { link.focus(); link.select(); }
+    if (!field.hidden) { field.focus(); field.select(); }
   }
   toast.querySelector('button').onclick = dismiss;
   toast.addEventListener('keydown', e => {
-    if (e.key === 'Tab' && (e.shiftKey ? e.target === link || link.hidden : e.target === toast.lastElementChild)) {
+    if (e.key === 'Tab' && (e.shiftKey ? e.target !== toast.lastElementChild || (link.hidden && text.hidden) : e.target === toast.lastElementChild)) {
       e.preventDefault();
       dismiss();
     }
   });
   link.onclick = () => link.select();
+  text.onclick = () => text.select();
   function options(open) { more.setAttribute('aria-expanded', String(open)); }
+  function issues(next) {
+    records = next;
+    const n = records.length;
+    toggle.querySelector('output').textContent = n;
+    toggle.setAttribute('aria-label', 'Collision report, ' + n + (n === 1 ? ' contact' : ' contacts'));
+    if (report.hidden && n) return;
+    $('ReportEmpty').hidden = !!n;
+    contacts.hidden = copyReport.disabled = $('ClearReport').disabled = !n;
+    // The recorder appends incidents, then updates their timing and peak
+    // in place. Keep completed rows intact while the player scrolls.
+    for (const record of records) {
+      const previous = rendered.get(record);
+      if (previous && previous.end === record.end && previous.depth === record.depth) continue;
+      const row = document.createElement('li');
+      const [title, parts, range, peak] = contactLines(record);
+      row.innerHTML = '<div><b></b><span></span></div><p></p><div></div>';
+      row.querySelector('b').textContent = title;
+      row.querySelector('span').textContent = range;
+      row.querySelector('p').textContent = parts;
+      row.lastElementChild.textContent = peak;
+      if (previous) previous.row.replaceWith(row);
+      else contacts.prepend(row);
+      rendered.set(record, { row, end: record.end, depth: record.depth });
+    }
+    while (contacts.childElementCount > n) contacts.lastElementChild.remove();
+  }
+  function showReport(open) {
+    options(false);
+    report.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) issues(records);
+    (open ? $('CloseReport') : toggle.offsetParent ? toggle : more).focus({ preventScroll: true });
+  }
+  toggle.onclick = () => showReport(report.hidden);
+  $('CloseReport').onclick = () => showReport(false);
+  $('ClearReport').onclick = () => {
+    actions.clearIssues();
+    $('CloseReport').focus({ preventScroll: true });
+  };
+  copyReport.onclick = () => {
+    issues(records);
+    const lines = records.map(r => contactLines(r).join(' · '));
+    copyText(copyReport, lines.join('\n'), text, 'Collision report');
+  };
   more.onclick = () => options(more.getAttribute('aria-expanded') !== 'true');
   document.addEventListener('pointerdown', e => {
     if (!bar.hidden && !bar.contains(e.target)) options(false);
@@ -203,6 +281,8 @@ export function reviewUI(g, scenes, actions) {
 
   function hide() {
     dismiss();
+    report.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
     delete document.body.dataset.review;
     list.hidden = bar.hidden = true;
     origin?.focus({ preventScroll: true });
@@ -241,5 +321,6 @@ export function reviewUI(g, scenes, actions) {
     $('Message').hidden = !error && !loading && !done;
     $('Message').textContent = error || (loading ? 'Loading ' + scene.title + '…' : 'Scene finished');
   }
-  return { open, hide, update };
+  issues(records);
+  return { open, hide, update, issues };
 }

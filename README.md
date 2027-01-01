@@ -26,6 +26,20 @@ To start partway through, choose a scene and turn on **Autoplay**. Lines
 advance on their own. Tap a line to reveal or advance it sooner. On small
 screens, open the **…** menu for playback speed, autoplay and the scene link.
 
+Open **Collision report** in the playback controls or the **…** menu.
+Play through a shot, then use **Copy report** to share the scene, time range,
+actors, and peak overlap in millimetres. **Clear** starts a fresh review.
+The log keeps the latest 250 incidents across scenes in this tab. Reloading
+clears it. Nothing is uploaded automatically.
+
+The monitor observes the finished poses without changing the animation, riders,
+or camera. It checks Osk against Morrow each step and samples hands, forearms,
+nearby characters and the cape at up to 20 Hz. Overlaps greater than 2 mm on
+these simplified shapes are leads for visual review. Consecutive samples are
+grouped, and times are seconds of scene playback at 1×, including dialogue.
+Seeking, skipping and black frames are excluded. The same log is available
+during story playback at `window.__game.collisions.records`.
+
 | Shortcut | Action |
 |---|---|
 | ← / → | Previous / next scene |
@@ -125,8 +139,10 @@ The First Moth is what happens to somebody who goes on feeling like that all alo
 swallowing lights and never feels any of them. Its cold shadow passes just after one of the girls has felt by herself. It isn't
 beaten, and it isn't fixed either. Tansy sits down beside it.
 
-While you play, the game keeps a few small moments of your own: a race, a stamped spider, a frog, a dance. They come back to
-her there, in the dark, drawn in dust of light. They are kept only in your browser.
+Scene 67 brings back three moments in moving points of light — giving Juniper the daisy,
+touching Osk’s nose and sitting together by the sea. The game stores depth, colour and
+motion only in your browser. Direct review and missing recordings use 3D captures of
+those same scenes included with the game.
 
 It doesn't end with everything mended. Some mornings are still wet Tuesdays, and somebody sits down on the bed.
 

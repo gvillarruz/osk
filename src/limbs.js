@@ -240,8 +240,10 @@ class Cape {
     // Cloth does not turn corners in the space of one stitch
     for (let it = 0; it < 2; it++) { for (let r = 0; r < NT; r++) for (let c = 0; c < NA; c++) { const k = (r * NA + c) * 3, a = (r * NA + this.at(c + 1)) * 3, b = (r * NA + this.at(c - 1)) * 3, u = (Math.max(0, r - 1) * NA + c) * 3, d = (Math.min(NT - 1, r + 1) * NA + c) * 3; for (let j = 0; j < 3; j++) O2[k + j] = O[k + j] * .40 + (O[a + j] + O[b + j] + O[u + j] + O[d + j]) * .15; } O.set(O2); }
     for (let i = 0; i < N * 3; i++) P[i] = S[i] + O[i]; if (down > .5) { const p = this.cp ||= V(); for (let i = NA * 2; i < N; i++) { p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); if (this.keep(p, cx, cz, .007)) { P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; } } } else if (!this.open) this.push(cx, cz, 1);
-    // React faster when the knees rise under the hem as she lands on Osk.
-    const rate = L.P.pose === 'ride' ? 52 : 24;
+    // As the knees fold up, carry the hem with them for the first beat.
+    // Let it return to its slower follow-through as she settles.
+    const landing = L.P.pose === 'sit' ? 1 - smooth(.72, 1, L.P.settle) : 0;
+    const rate = L.P.pose === 'ride' ? 52 : 24 + landing * 60;
     const f = this.first ? 1 : 1 - Math.exp(-dt * rate); let big = 0; for (let i = 0; i < N * 3; i++) { Of[i] += (P[i] - S[i] - Of[i]) * f; P[i] = S[i] + Of[i]; big = Math.max(big, Math.abs(Of[i])); }
     if (this.open) clearCoat(this);
     const cloth = L.P.hands?.L?.cloth || L.P.hands?.R?.cloth;

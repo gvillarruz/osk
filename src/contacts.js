@@ -5,6 +5,7 @@ import { V } from './util.js';
 
 const point = V(), normal = V(), sample = V(), delta = V(), axis = V();
 const sides = ['L', 'R'];
+const names = { tansy: 'Tansy', juniper: 'Juniper', gran: 'Gran' };
 const heldLamp = o => o.visible && o.userData.grip === 'lantern';
 
 // An arm can enter a neighbour’s sleeve without ever reaching their torso.
@@ -109,6 +110,44 @@ export class Contacts {
       for (const p of limbs.fp[k]) d = Math.max(d, this.depth(sample.copy(p).applyQuaternion(a.fq).add(a.E), delta));
     }
     return d;
+  }
+
+  // Inspect the final wrists and elbows, including the second actor's IK
+  // pass. Only use scratch vectors. A report must never feed back into IK.
+  inspect(report) {
+    for (const { person, pairs } of this.cast) {
+      if (!person.root.visible || person.cur.aL == null) continue;
+      const limbs = person.limbs, name = names[person.who];
+      this.near.length = 0;
+      for (const pair of pairs) if (pair.prepare()) this.near.push(pair);
+      for (const k of sides) {
+        const arm = limbs.arm[k];
+        for (let i = 0; i < 2; ++i) {
+          const points = i ? limbs.fp[k] : limbs.hp[k];
+          let own = 0;
+          for (const pair of this.near) pair.peak = 0;
+          for (const p of points) {
+            sample.copy(p).applyQuaternion(i ? arm.fq : arm.hq).add(i ? arm.E : arm.W);
+            delta.set(0, 0, 0);
+            own = Math.max(own, limbs.out(sample, 0, delta));
+            for (const pair of this.near) pair.peak = Math.max(pair.peak, pair.depth(sample, delta));
+          }
+          const label = () => name + (k === 'L' ? ' · left ' : ' · right ') + (i ? 'forearm' : 'hand');
+          if (own * person.s > .002) report.hit(label(), name + ' · body', own * person.s);
+          for (const pair of this.near) if (pair.peak * person.s > .002)
+            report.hit(label(), names[pair.b.who], pair.peak * person.s);
+        }
+      }
+      const c = limbs.cape;
+      if (!c || limbs.stand >= .5) continue;
+      let depth = 0;
+      for (let i = c.NA * 3; i < c.N; i++) {
+        sample.fromArray(c.P, i * 3);
+        for (const k of sides) for (let j = 0; j < 2; j++)
+          depth = Math.max(depth, limbs.leg(sample, k, j, delta));
+      }
+      if (depth * person.s > .002) report.hit(name + ' · knee', name + ' · cape', depth * person.s);
+    }
   }
 
   update() {

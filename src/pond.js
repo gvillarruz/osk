@@ -5,7 +5,8 @@ import { Flutter } from './flutter.js';
 import * as THREE from 'three';
 import { fwd } from './player.js';
 import { tailK } from './newt.js';
-import { toon, mesh, place, ball, merge, tube } from './gfx.js';
+import { toon, mesh, place, ball, merge, tube, paint } from './gfx.js';
+import { Skin, ink } from './people.js';
 import { V, clamp, lerp, damp, smooth, hyp, TAU, dampAng } from './util.js';
 import { heightAt } from './terrain.js';
 import { lotus, lilyPad, lilyMat, plainMat } from './flora.js';
@@ -40,6 +41,172 @@ let FROG, FMAT;
 function frogGeo() { if (FROG) return FROG; const a = frogParts(0, 0, 0), s = [frogParts(1, 0, 0), frogParts(0, 1, 0), frogParts(0, 0, 1)], p = a.attributes.position.array; s.forEach((q, i) => { const d = q.attributes.position.array.slice(); for (let j = 0; j < d.length; j++) d[j] -= p[j]; a.setAttribute('aD' + i, new THREE.BufferAttribute(d, 3)); }); return FROG = a; }
 const frogMat = () => FMAT ||= toon({ key: 'frog', vc: true, rim: .7, back: .25, vhead: 'attribute vec3 aD0,aD1,aD2,iK;', vert: 'transformed+=aD0*iK.x+aD1*iK.y+aD2*iK.z;', post: 'outgoingLight+=diffuseColor.rgb*vec3(.05,.07,.05);' });
 const TINT = ['#ffffff', '#ffe9a8', '#c8f0ff', '#ffffff', '#ffd2b8', '#e2ffc0'];
+
+// One frog gets a close-up on the step. Unlike the pond flock he needs to
+// brace on a small curved toe box, with each leg folding around a planted foot.
+let doorstepMat;
+export class DoorstepFrog {
+  constructor(g) {
+    const root = this.root = new THREE.Group(), bones = [], skin = new Skin();
+    root.name = 'doorstep-frog';
+    const joint = (parent = root) => {
+      const b = new THREE.Bone();
+      b.index = bones.length;
+      bones.push(b);
+      parent.add(b);
+      return b;
+    };
+    const add = (b, geo) => {
+      const weight = [[b.index, 1]];
+      skin.geo(geo, () => weight);
+    };
+    const oval = (b, color, x, y, z, w, h, d, pitch = 0, detail = 12) =>
+      add(b, place(ball(1, color, detail, Math.round(detail * .7)), x, y, z, pitch, 0, 0, w, h, d));
+    const leaf = '#67bd50', shade = '#349051', lime = '#b9e86b', cream = '#fff2bc';
+    const dark = '#32322d', toes = '#ffb449';
+    const spine = this.spine = joint(), head = this.head = joint(), sac = this.sac = joint(head);
+    const dorsal = new THREE.Color(lime), flank = new THREE.Color(shade), belly = new THREE.Color(cream);
+    const back = paint(new THREE.SphereGeometry(1, 32, 20), leaf, (c, x, y, z) => {
+      const band = y + .055 * Math.sin(9 * z);
+      c.lerp(flank, smooth(.53, .10, band)).lerp(belly, smooth(.05, -.24, band));
+      c.lerp(dorsal, smooth(.24, .06, Math.abs(x)) * smooth(.3, .8, y));
+    });
+    add(spine, place(back, 0, 0, 0, -.31, 0, 0, .124, .103, .148));
+    // A broad, flattened muzzle with a continuous upturned lip.
+    const headWeight = [[head.index, 1]];
+    skin.loft([[-.073, .026, .035, 0, .014], [-.056, .104, .094],
+      [-.021, .139, .116], [.008, .143, .117], [.046, .124, .097],
+      [.069, .083, .061, 0, -.013], [.074, .026, .028, 0, -.015]], {
+      n: 40, b: () => headWeight, cap0: true, cap1: true,
+      col: (a, t, p, c) => c.set(leaf).lerp(belly, smooth(-.006, -.021, p.y))
+    });
+    const lip = [];
+    for (let i = -9; i <= 9; i++) {
+      const a = i * .145;
+      lip.push(V(.144 * Math.sin(a), -.014 + .018 * (1 - Math.cos(a)), .118 * Math.cos(a)));
+    }
+    add(head, tube(lip, .003, dark, 28, 6, t => .5 + .5 * Math.sin(t * Math.PI)));
+    oval(sac, '#fff2bf', 0, 0, 0, .070, .034, .049, 0, 20);
+    this.sides = [-1, 1].map(s => {
+      oval(head, dark, s * .022, .026, .110, .004, .003, .003);
+      oval(head, '#fda68a', s * .102, .013, .079, .018, .009, .010);
+      oval(head, lime, s * .112, .028, .065, .006, .005, .006);
+      oval(head, leaf, s * .082, .065, .008, .057, .057, .065, 0, 20);
+      const eye = joint(head), lid = joint(eye);
+      oval(eye, '#643e22', 0, 0, 0, .044, .044, .044, 0, 20);
+      oval(eye, '#ffbd3d', 0, 0, .004, .041, .041, .042, 0, 20);
+      oval(eye, '#221b24', 0, .001, .024, .034, .028, .025, 0, 18);
+      oval(eye, '#fffefa', -.010, .012, .045, .008, .009, .004);
+      oval(eye, '#ffeba9', .014, -.009, .044, .003, .003, .002);
+      add(lid, paint(new THREE.SphereGeometry(.054, 24, 9, 0, TAU, 0, Math.PI / 2), leaf,
+        (c, x, y) => c.lerp(flank, smooth(.019, .001, y))));
+      const rim = [], fold = [];
+      for (let i = -8; i <= 8; i++) {
+        rim.push(V(.054 * Math.sin(i * .18), 0, .054 * Math.cos(i * .18)));
+        const x = i * .0044, z = .017 - .005 * (i / 8) ** 2;
+        fold.push(V(x, Math.sqrt(.054 ** 2 - z * z - x * x), z));
+      }
+      add(lid, tube(rim, .0018, '#32613e', 16, 5));
+      add(lid, tube(fold, .0020, '#32613e', 16, 5, t => .36 + .64 * Math.sin(t * Math.PI)));
+      const leg = (rear, upper, lower, w, r) => {
+        const thigh = joint(), shin = joint(), foot = joint(), ankle = rear ? joint() : foot;
+        foot.name = (rear ? 'hind' : 'fore') + (s < 0 ? 'L' : 'R');
+        oval(thigh, leaf, 0, upper / 2, 0, w, upper * .63, w * 1.1);
+        oval(shin, rear ? shade : leaf, 0, lower / 2, 0, r, lower * .60, r);
+        oval(foot, leaf, 0, 0, 0, .020, .010, .019);
+        if (rear) {
+          oval(ankle, leaf, 0, .06, 0, .014, .073, .014);
+          oval(thigh, lime, 0, .47 * upper, .96 * w, .017, .024, .009);
+          oval(thigh, lime, 0, .71 * upper, .86 * w, .010, .014, .008);
+        }
+        // Spread the toes into separate amber discs, flush to the supporting surface.
+        for (const i of [-1, 0, 1]) {
+          const tip = V(i * .025, -.008, .041 - .010 * i * i);
+          add(foot, tube([V(.009 * i, 0, 0), V(i * .018, .001, .022), tip], .0055, leaf, 5, 6));
+          oval(foot, toes, tip.x, tip.y, tip.z, .010, .006, .012);
+        }
+        return { thigh, shin, foot, ankle, upper, lower, pivot: V(), pole: V(), knee: V() };
+      };
+      return { s, eye, lid, arm: leg(false, .086, .102, .023, .018), leg: leg(true, .125, .135, .043, .024) };
+    });
+    // All shapes use joint-local coordinates, so bind with the joints at the origin.
+    doorstepMat ||= toon({ key: 'doorstep-frog', vc: true, rim: .62, back: .22,
+      post: 'outgoingLight+=diffuseColor.rgb*vec3(.08,.09,.06);' });
+    const body = new THREE.SkinnedMesh(skin.build(), doorstepMat);
+    body.frustumCulled = false;
+    body.castShadow = body.receiveShadow = true;
+    root.add(body);
+    body.bind(new THREE.Skeleton(bones));
+    ink(body, .0028);
+    body.geometry.addEventListener('dispose', () => body.skeleton.dispose());
+    this.axis = V(); this.up = V(0, 1, 0);
+    this.pose();
+    g.add(root);
+  }
+
+  // A two-link chain bends toward its pole without changing bone lengths.
+  bend({ thigh, shin, ankle, upper, lower, pivot, pole, knee }) {
+    const axis = this.axis.subVectors(ankle.position, pivot);
+    const d = axis.length();
+    axis.multiplyScalar(1 / d);
+    const along = (d * d + upper * upper - lower * lower) / (2 * d);
+    pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+    knee.copy(pivot).addScaledVector(axis, along).addScaledVector(pole, Math.sqrt(Math.max(0, upper * upper - along * along)));
+    thigh.position.copy(pivot);
+    thigh.quaternion.setFromUnitVectors(this.up, axis.subVectors(knee, pivot).normalize());
+    shin.position.copy(knee);
+    shin.quaternion.setFromUnitVectors(this.up, axis.subVectors(ankle.position, knee).normalize());
+  }
+
+  // The shot owns root travel. Both ends of flight return the pads to the
+  // same anchors, so the anticipation and settling poses never slide.
+  pose({ time = 0, flight = 0, squash = 0, croak = 0, look = 0, tilt = 0, perch = 0 } = {}) {
+    const air = Math.sin(Math.PI * flight), load = clamp(squash, -.22, 1);
+    const kick = smooth(0, .34, flight) * smooth(.93, .45, flight);
+    const reach = smooth(.34, .7, flight) * smooth(1, .73, flight);
+    const breath = Math.sin(4.6 * time + .24 * Math.sin(1.7 * time)) * (1 - air);
+    const puff = clamp(croak), rise = .003 * breath + .010 * puff;
+    const turn = Math.sin(TAU * flight);
+    const { spine, head, sac } = this;
+    spine.position.set(0, .128 + rise - .015 * load + .013 * air, -.033 - .012 * load);
+    spine.rotation.x = -.22 * turn;
+    spine.scale.set(1 + .055 * load - .07 * air, 1 - .12 * load + breath * .02, 1 + .13 * air);
+    head.position.set(0, .215 + rise - .043 * load + .030 * turn, .086 + .036 * air - .014 * load);
+    head.rotation.set(-tilt - .082 * puff - .135 * turn, look, -.12 * look, 'YXZ');
+    sac.position.set(0, -.062 - .032 * puff, .050 + .028 * puff);
+    sac.scale.set(1 + .46 * puff, 1 + 1.45 * puff + .10 * breath, 1 + .63 * puff);
+    const phase = (time + .24 * Math.sin(time * .82)) % 3.63;
+    const blink = smooth(1.53, 1.60, phase) * smooth(1.73, 1.62, phase);
+    for (const { s, eye, lid, arm, leg } of this.sides) {
+      eye.position.set(s * .082, .074, .042);
+      eye.rotation.y = s * .21;
+      lid.rotation.x = lerp(-1.05, 1.37, Math.max(blink, .32 * puff, .45 * load));
+      arm.pivot.set(s * .080, .143 + rise - .027 * load + .014 * turn, .050 + .016 * air);
+      arm.foot.position.set(s * (.122 - .018 * kick), .014 + .074 * kick + .032 * reach, .120 - .103 * kick + .071 * reach);
+      // Cup the shoe on the last descent. Roll the pads down its sides
+      // and lower the shoulders to keep the elbows soft over the toe box.
+      arm.pivot.y -= .028 * perch;
+      arm.foot.position.x -= s * .014 * perch;
+      arm.foot.position.y -= .051 * perch;
+      arm.foot.rotation.set(.60 * kick + .2 * reach + .29 * perch, 0, -s * .42 * perch);
+      arm.pole.set(s, -.32, -.68);
+      this.bend(arm);
+      // As the hind feet sweep back, unfold the long ankle through the
+      // outside of the kick. Interpolating the toes directly would fold
+      // them through the shin halfway through each stroke.
+      const sweep = 2.98 * kick, arc = Math.sin(sweep), heel = leg.ankle.position;
+      leg.pivot.set(s * .072, .103 + rise - .019 * load, -.09 - .014 * load);
+      heel.set(s * (.147 - .043 * kick), .026 + .034 * kick, -.120 - .207 * kick);
+      leg.foot.position.set(heel.x + s * (.015 + .105 * arc), .014 + .029 * kick + .023 * arc, heel.z + .119 * Math.cos(sweep));
+      leg.foot.position.x -= s * .016 * perch;
+      leg.foot.position.y -= .028 * perch;
+      leg.foot.rotation.set(.40 * arc + .29 * kick - .03 * perch, s * sweep, -s * .64 * perch, 'YXZ');
+      leg.ankle.quaternion.setFromUnitVectors(this.up, this.axis.subVectors(leg.foot.position, heel).normalize());
+      leg.pole.set(s * .74, .24, 1);
+      this.bend(leg);
+    }
+  }
+}
 
 export class Frogs {
   constructor(g, spots) {

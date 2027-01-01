@@ -10,6 +10,18 @@ export const PLACES = {
   house: [0, 0, 12], gate: [-92, -62, 15], hollow: [-165, -132, 7], pond: [20, -150, 0], ember: [-78, -252, 38],
   bridge: [92, -262, 6.4], head: [178, -352, 15], landing: [-44, -190, 5.4], terrace: [122, -84, 8]
 };
+// The mill's gable overhang, sloping veranda and small west lean-to in
+// Buildings.house(). Measure cover in the world, even on a reverse shot
+// through the open door with the camera standing outside the room.
+export const MILL_COVER = `
+  bool underMillRoof(vec3 world) {
+    vec3 p = world - vec3(${PLACES.house[0]}, ${PLACES.house[2]}, ${PLACES.house[1]});
+    if (p.y > 4.2) return false;
+    if (abs(p.x) < 7.35 && abs(p.z) < 5.85) return true;
+    if (abs(p.x) < 7.6 && p.z > 4.42 && p.z < 6.62)
+      return p.y < 3.65 - (p.z - 5.52) * .30934;
+    return abs(p.x + 7.9) < 1.85 && abs(p.z + 1.45) < 1.2 && p.y < 1.95;
+  }`;
 export const PATHS = {
   meadow: [[-9, -10], [-26, -20], [-44, -38], [-64, -44], [-90, -61]],
   chute: [[-99, -67], [-112, -80], [-122, -94], [-138, -106]],

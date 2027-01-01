@@ -7,7 +7,13 @@ export class Soak {
   constructor(g) { this.g = g; this.dp = new Drops(g, 300, g.scene); this.w = [g.pl, g.juni, g.gran].map(a => ({ a, p: a.p, u: a.p.u.uSoak, k: 0, dr: 0, pt: 0 })); this.o = { u: g.osk.u.uSoak, k: 0, dr: 0 }; this.snap = 0; }
   // A new chapter: whoever starts it in the rain has been out in it for some time already
   start() { this.snap = 3; for (const q of this.w) { q.to = null; q.cover = null; } this.o.to = null; }
-  force(p, k) { const q = this.w.find(q => q.p === p); if (q) q.to = k; }
+  force(p, k) {
+    const q = this.w.find(q => q.p === p);
+    if (!q) return;
+    q.to = k;
+    // A dry start on the quilt must not inherit drips from the last scene.
+    if (k === 0) q.k = q.u.value = 0;
+  }
   cover(p, k) { const q = this.w.find(q => q.p === p); if (q) q.cover = k; }
   get(p) { return this.w.find(q => q.p === p)?.k || 0; }
   rate(cur, to, dt, snap) { return snap ? (to > .05 ? to : /sunny|golden|sunrise|predawn|late/.test(this.g.sky.name) ? 0 : cur * .5) : cur + clamp(to - cur, -dt / 45, dt / 5); }

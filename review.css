@@ -50,14 +50,31 @@ body[data-review=list] #talk { visibility:hidden }
 #reviewSpeed { height:38px; font-size:15px; padding-left:6px }
 #reviewOptions label { cursor:pointer; gap:7px; font-weight:600; min-height:42px; padding:0 8px }
 #reviewAuto { margin:0; width:18px; height:18px; accent-color:var(--gold); cursor:pointer }
+#reviewIssues b { display:inline-flex; align-items:center; gap:5px; font-variant-numeric:tabular-nums }
+#reviewIssues[aria-expanded=true] { color:var(--gold); background:#f2c76b19 }
+#reviewReport { position:absolute; right:0; top:calc(100% + 7px); display:flex; flex-direction:column; width:min(375px,100%); max-height:min(54vh,440px); background:#0c1936f7; border-radius:16px; padding:5px 12px; box-shadow:0 8px 20px #050c2840,inset 0 0 0 1px #e5ebff25; overflow-wrap:anywhere }
+#reviewReport header,#reviewReport footer,#reviewContacts li>div:first-child { display:flex; align-items:center; justify-content:space-between; gap:8px }
+#reviewReport h2 { margin:0; font:600 21px/1.1 var(--serif) }
+#reviewReportEmpty { margin:6px 0 12px; color:#c9d8ef }
+#reviewContacts { list-style:none; overflow:auto; overscroll-behavior:contain; touch-action:pan-y; margin:0; padding:0; font-variant-numeric:tabular-nums; color:#c9d8ef; font-size:12px }
+#reviewContacts:focus-visible { outline:2px solid var(--gold); outline-offset:1px }
+#reviewContacts li { padding:9px 3px; border-top:1px solid #e5ebff25 }
+#reviewContacts b { color:var(--gold); font-size:13px }
+#reviewContacts span { white-space:nowrap }
+#reviewContacts p { margin:3px 0; color:var(--cream); font-size:14px; font-weight:600 }
+#reviewReport footer { padding-top:4px; border-top:1px solid #e5ebff25 }
+#reviewReport footer button { padding:0 10px }
+#reviewCopyReport { color:var(--gold) }
 #reviewMessage { position:absolute; top:calc(100% + 8px); left:50%; transform:translateX(-50%); width:max-content; max-width:100%; padding:7px 16px; background:#0d1833ed; color:var(--gold); border-radius:16px; font-weight:650; text-align:center; overflow-wrap:anywhere }
 #reviewCopy { z-index:8; background:var(--cream); color:var(--ink); padding-left:16px; font-size:15px; font-weight:650 }
-#reviewCopy input { min-width:0; font-size:16px; border-radius:8px; border:0; padding:7px; user-select:text; -webkit-user-select:text }
+#reviewCopy :is(input,textarea) { min-width:0; font-size:16px; border-radius:8px; border:0; padding:7px; user-select:text; -webkit-user-select:text }
+#reviewCopy textarea { width:min(60vw,520px); height:min(120px,40vh); resize:none }
 @media(max-width:960px) {
   #reviewBar #reviewMore { display:flex }
   .rv-now { flex:1; min-width:0; width:auto; max-width:280px }
   #reviewMore[aria-expanded=false] + #reviewOptions { display:none }
-  #reviewOptions { position:absolute; right:0; top:calc(100% + 4px); z-index:1; flex-direction:column; align-items:stretch; background:#132548; padding:7px; border-radius:16px; box-shadow:0 8px 20px #050c2840; width:205px }
+  #reviewOptions { position:absolute; right:0; top:calc(100% + 4px); z-index:1; flex-direction:column; align-items:stretch; background:#132548; padding:7px; border-radius:16px; box-shadow:0 8px 20px #050c2840; width:205px; max-height:calc(100vh - 110px); overflow:auto }
+  #reviewMore[aria-expanded=true] ~ #reviewReport { display:none }
   #reviewOptions span { display:block }
   #reviewOptions label,#reviewOptions button { justify-content:space-between; padding:0 12px }
   #reviewOptions button,#reviewOptions label:nth-child(2) { flex-direction:row-reverse }
@@ -95,4 +112,5 @@ body[data-review=list] #talk { visibility:hidden }
   #reviewSearch { height:40px }
   #reviewBar { top:max(2px,env(safe-area-inset-top)); padding-block:2px }
   #reviewBar button { min-height:36px; min-width:38px }
+  #reviewReport { max-height:calc(100vh - 110px) }
 }
