@@ -13,6 +13,47 @@ With Python 3 installed, run this in this folder:
 
 Then open http://localhost:8000
 
+## Review cutscenes
+
+Choose **Cutscenes** on the title screen or in the pause menu, or open
+[the scene list](http://localhost:8000/?scene=all). All seven chapters are
+available immediately. Selecting a scene leaves the current game session.
+Review uses a temporary copy of your story progress and returns to the title
+screen when you exit. Your saved chapter and collected items stay unchanged.
+
+Search by title or filter by chapter. **Play all** starts at the beginning.
+To start partway through, choose a scene and turn on **Autoplay**. Lines
+advance on their own. Tap a line to reveal or advance it sooner. On small
+screens, open the **…** menu for playback speed, autoplay and the scene link.
+
+| Shortcut | Action |
+|---|---|
+| ← / → | Previous / next scene |
+| Space | Pause or resume |
+| . | Pause and advance 1/30 second |
+| R | Replay the scene |
+| Esc | Open or close the scene list |
+
+Use the link icon when reporting an issue, for example
+[the rescue hug](http://localhost:8000/?scene=rescue). A direct jump
+rebuilds the scene from the chapter script. Travel, puzzles and interactive
+prompts are bypassed. Details that depend on the path you took through
+the game can differ from a live playthrough.
+
+## Character motion checks
+
+With the game server running, open http://localhost:8000/tests/ in a browser.
+The page runs the character rigs independently of story progress. Expand each
+result for the frame count and contact measurements. Test distances are in
+millimetres. The checks compare animated vertices with the rigs' collision
+surfaces, so also watch the silhouettes, hair and fabric in the game.
+
+To check every scene entry, open a fresh [scene list](http://localhost:8000/?scene=all)
+and run the following in the browser console. It checks the first half-second
+of each scene, then verifies that the original save is restored on exit.
+
+    await (await import('./tests/review.js')).testReview()
+
 ## Controls
 
 | | Keyboard and mouse | Gamepad | Touch |

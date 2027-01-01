@@ -116,6 +116,7 @@ body[data-input=touch]:not([data-cut]) #talk{bottom:calc(196px + env(safe-area-i
 @keyframes fadeout{0%,65%{opacity:1}100%{opacity:0}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+<link rel="stylesheet" href="./review.css">
 </head>
 <body data-input="kb">
 <div id="load"><svg class="moth" viewBox="0 0 64 44"><path d="M32 12C26-2 4 0 4 12c0 9 12 13 20 12-9 2-12 9-8 14 5 5 13-2 16-12 3 10 11 17 16 12 4-5 1-12-8-14 8 1 20-3 20-12C60 0 38-2 32 12Z"/></svg><h1>Tansy &amp; the Night Ferry</h1><p id="loadt">Finding the valley…</p><div><i id="loadb"></i></div></div>
@@ -132,8 +133,8 @@ body[data-input=touch]:not([data-cut]) #talk{bottom:calc(196px + env(safe-area-i
 <div class="layer" style="z-index:5"><button id="skip" hidden>Skip scene</button><div id="talk" role="button" tabindex="0" aria-live="polite" hidden><b></b><p></p><i></i></div></div>
 <div id="verse" aria-live="polite"></div>
 <div id="card" class="layer"><small></small><h2></h2><em></em></div>
-<section id="title" class="layer" hidden><h1>Tansy <i>&amp;</i> the<br>Night Ferry</h1><p>On her first afternoon at the mill house, Tansy follows a curious little sprout into the woods. By midnight she is searching for her sister in a storm.</p><div class="btns"><button class="b p" id="tPlay">Begin the story</button><button class="b" id="tCont" hidden>Continue</button><button class="b" id="tRoam">Free roam</button><button class="b" id="tMenu">Chapters &amp; settings</button></div></section>
-<section id="menu" class="layer" hidden><div class="in"><h2>One summer night</h2><div class="btns"><button class="b p" id="mResume">Resume</button><button class="b" id="mRestart">Restart chapter</button><button class="b" id="mUnstick">I’m stuck, move me back</button><button class="b" id="mTitle">Title screen</button></div>
+<section id="title" class="layer" hidden><h1>Tansy <i>&amp;</i> the<br>Night Ferry</h1><p>On her first afternoon at the mill house, Tansy follows a curious little sprout into the woods. By midnight she is searching for her sister in a storm.</p><div class="btns"><button class="b p" id="tPlay">Begin the story</button><button class="b" id="tCont" hidden>Continue</button><button class="b" id="tRoam">Free roam</button><button class="b" id="tScenes">Cutscenes</button><button class="b" id="tMenu">Chapters &amp; settings</button></div></section>
+<section id="menu" class="layer" hidden><div class="in"><h2>One summer night</h2><div class="btns"><button class="b p" id="mResume">Resume</button><button class="b" id="mScenes">Cutscenes</button><button class="b" id="mRestart">Restart chapter</button><button class="b" id="mUnstick">I’m stuck, move me back</button><button class="b" id="mTitle">Title screen</button></div>
 <h3>Chapters</h3><div class="chs" id="chs"></div>
 <div id="roamSet" hidden><h3>Sky for free roam</h3><div class="btns" id="skies"></div></div>
 <h3>Controls</h3><div class="keys" id="keys"></div>

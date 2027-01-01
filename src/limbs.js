@@ -1,12 +1,38 @@
-// Good manners for arms and capes. Whatever an animation asks for, nobody's hand goes into her own face, hair, clothes or other arm,
-// and a cape rides up and lies over an arm instead of having the arm come through it.
+// Contact between hands, clothing and the posed body, plus a low-resolution
+// cloth mesh that follows the shoulders and gathers over the sleeves.
 import * as THREE from 'three';
+import { swingCoat, clearCoat } from './coat.js';
 import { V, TAU, clamp, damp, lerp, smooth } from './util.js';
 const PI = Math.PI, AZ = 48, EL = 24, RY = 34, UP = V(0, 1, 0), M4 = () => new THREE.Matrix4(), Q4 = () => new THREE.Quaternion();
 const ORDER = [['hips'], ['spine', 'hips'], ['chest', 'spine'], ['neck', 'chest'], ['head', 'neck'], ...['L', 'R'].flatMap(k => [['sh' + k, 'chest'], ['arm' + k, 'sh' + k], ['fore' + k, 'arm' + k], ['hand' + k, 'fore' + k], ['leg' + k, 'hips'], ['shin' + k, 'leg' + k], ['foot' + k, 'shin' + k]])];
 const seg = (p, a, b, out) => { const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, h = clamp(((p.x - a.x) * x + (p.y - a.y) * y + (p.z - a.z) * z) / Math.max(1e-9, x * x + y * y + z * z)); out.set(a.x + x * h, a.y + y * h, a.z + z * h); return h; };
 // The farthest-out points of a cloud, a few of them, evenly spread
-const spread = (P, n) => { if (!P.length) return []; const out = [], d = P.map(() => 1e9); let k = 0, m = -1; const c = P.reduce((a, p) => a.add(p), V()).divideScalar(P.length); P.forEach((p, i) => { const q = p.distanceToSquared(c); if (q > m) { m = q; k = i; } }); while (out.length < n) { out.push(P[k].clone()); let b = -1, j = 0; P.forEach((p, i) => { d[i] = Math.min(d[i], p.distanceToSquared(P[k])); if (d[i] > b) { b = d[i]; j = i; } }); if (b < 1e-7) break; k = j; } return out; };
+const spread = (P, n) => { if (!P.length) return []; const out = [], d = P.map(() => 1e9); let k = 0, m = -1; const c = P.reduce((a, p) => a.add(p), V()).divideScalar(P.length); P.forEach((p, i) => { const q = p.distanceToSquared(c); if (q > m) { m = q; k = i; } }); while (out.length < n) { out.push(P[k]); let b = -1, j = 0; P.forEach((p, i) => { d[i] = Math.min(d[i], p.distanceToSquared(P[k])); if (d[i] > b) { b = d[i]; j = i; } }); if (b < 1e-7) break; k = j; } return out; };
+// A curled fingertip or the edge of a thumb can be the closest part of the
+// hand. Keep the support points of the palm and fingers in the sample set.
+function handSamples(points) {
+  const samples = spread(points, 15);
+  if (!samples.length) return samples;
+  const dir = V();
+  for (let i = 0; i < 8; i++) {
+    const a = i * TAU / 8;
+    for (const tilt of [-.45, 0, .45]) {
+      dir.set(Math.sin(a), tilt, Math.cos(a));
+      let best = points[0];
+      for (const p of points) if (p.dot(dir) > best.dot(dir)) best = p;
+      if (!samples.some(p => p.distanceToSquared(best) < .006 ** 2)) samples.push(best);
+    }
+  }
+  // The narrow lip of the shorts can touch the outside of the palm
+  // between its knuckles and wrist, particularly when settling into a seat.
+  const length = points.reduce((m, p) => Math.max(m, -p.y), 0);
+  for (const f of [.24, .40]) {
+    let best = null;
+    for (const p of points) if (Math.abs(-p.y / length - f) < .055 && (!best || p.z > best.z)) best = p;
+    if (best && !samples.includes(best)) samples.push(best);
+  }
+  return samples;
+}
 // How far out something reaches in every direction: rows by columns, the columns running right round
 class Shell {
   constructor(rows, cols = AZ) { this.n = rows; this.m = cols; this.d = new Float32Array(rows * cols); }
@@ -24,49 +50,135 @@ export class Limbs {
     const y0 = this.y0 = o.hip - .02, y1 = this.y1 = o.neck + .035, B = this.body = new Shell(RY), s0 = this.s0 = .26, s1 = this.s1 = o.hip + .06, K = this.skirt = new Shell(20), hand = { L: [], R: [] }, fore = { L: [], R: [] };
     // Legs, with whatever she has on them: how thick each one is, all the way down and all the way round. Baggy trousers are not a stick
     const G2 = this.legs = { L: [new Shell(12, 24), new Shell(12, 24)], R: [new Shell(12, 24), new Shell(12, 24)] };
-    for (const g of [skinG, clothG]) { const p = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, cg = g.attributes.cg; for (let i = 0; i < p.count; i++) { let b = 0, w = -1; for (let j = 0; j < 4; j++) { const q = sw.array[i * 4 + j]; if (q > w) { w = q; b = si.array[i * 4 + j]; } } const n = BN[b], x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z), a = Math.atan2(x, -z); const net = cg && cg.getX(i) >= 0; if (net && !cape.open) continue; if (!net) { const q = /^(?:leg|shin|foot|kne)([LR])$/.exec(n); if (q) { const k = q[1], A = this.bind['leg' + k], B = this.bind['shin' + k], X = x - A.x, Z = z - A.z, R = Math.hypot(X, Z), az = Math.atan2(X, -Z); if (R < .112 && y > this.bind['foot' + k].y - .01) { const u = (A.y - y) / o.th, w2 = (B.y - y) / o.sh; if (u > .12 && u < 1.12) G2[k][0].put(u, az, R); if (w2 > -.12) G2[k][1].put(w2, az, R); } } } if (n === 'hips' || n === 'spine' || n === 'chest' || n === 'neck') { if (y > y0 && y < y1) B.put((y - y0) / (y1 - y0), a, r); } if ((n === 'hips' || n.startsWith('leg') || n.startsWith('shin') && r > .1) && y > s0 && y < s1) K.put((y - s0) / (s1 - s0), a, r); const m = /^(hand|fore)([LR])$/.exec(n); if (m && w > .75) (m[1] === 'hand' ? hand : fore)[m[2]].push(V(x, y, z).sub(this.bind[n])); } }
-    B.fill(.05); K.fill(.05); for (const k of ['L', 'R']) for (const s of G2[k]) s.fill(.045); this.LI = { L: [M4(), M4()], R: [M4(), M4()] }; { let r = 0, n = 0; for (const k of ['L', 'R']) for (let a = -.6; a <= .61; a += .3) { r += Math.max(G2[k][0].at(.97, a), G2[k][1].at(.04, a)); n++; } this.rK = r / n; r = n = 0; for (const k of ['L', 'R']) for (let a = -.6; a <= .61; a += .3) { r += G2[k][1].at(.24, a); n++; } this.rS = r / n; } this.hp = { L: spread(hand.L, 15), R: spread(hand.R, 15) }; this.fp = { L: spread(fore.L, 12), R: spread(fore.R, 12) }; { const f = fore.L.filter(p => p.y < -.03 && p.y > -o.fa + .02).map(p => Math.hypot(p.x, p.z)).sort((a, b) => a - b); this.rF = f[f.length * .9 | 0] || .03; } this.L1 = o.ua - .012; this.L2 = o.fa; this.kn = .078 * HR / .13; this.rH = .021 * HR / .13;
+    for (const g of [skinG, clothG]) { const p = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, cg = g.attributes.cg; for (let i = 0; i < p.count; i++) { let b = 0, w = -1; for (let j = 0; j < 4; j++) { const q = sw.array[i * 4 + j]; if (q > w) { w = q; b = si.array[i * 4 + j]; } } const n = BN[b], x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z), a = Math.atan2(x, -z); const net = cg && cg.getX(i) >= 0; if (net && !cape.open) continue; if (!net) { const q = /^(?:leg|shin|foot|kne)([LR])$/.exec(n); if (q) { const k = q[1], A = this.bind['leg' + k], B = this.bind['shin' + k], X = x - A.x, Z = z - A.z, R = Math.hypot(X, Z), az = Math.atan2(X, -Z); if (R < .112 && y > this.bind['foot' + k].y - .01) { const u = (A.y - y) / o.th, w2 = (B.y - y) / o.sh; if (u > .12 && u < 1.12) G2[k][0].put(u, az, R); if (w2 > -.12) G2[k][1].put(w2, az, R); } } } if (n === 'hips' || n === 'spine' || n === 'chest' || n === 'neck') { if (y > y0 && y < y1) B.put((y - y0) / (y1 - y0), a, r); } if ((n === 'hips' || n.startsWith('leg') || n.startsWith('shin') && r > .1) && y > s0 && y < s1) K.put((y - s0) / (s1 - s0), a, r); const m = /^(hand|fore)([LR])$/.exec(n); if (m && w > .75) {
+        const point = V(x, y, z).sub(this.bind[n]);
+        if (g === skinG) point.vertex = i;
+        (m[1] === 'hand' ? hand : fore)[m[2]].push(point);
+      } } }
+    B.fill(.05); K.fill(.05); for (const k of ['L', 'R']) for (const s of G2[k]) s.fill(.045); this.LI = { L: [M4(), M4()], R: [M4(), M4()] }; { let r = 0, n = 0; for (const k of ['L', 'R']) for (let a = -.6; a <= .61; a += .3) { r += Math.max(G2[k][0].at(.97, a), G2[k][1].at(.04, a)); n++; } this.rK = r / n; r = n = 0; for (const k of ['L', 'R']) for (let a = -.6; a <= .61; a += .3) { r += G2[k][1].at(.24, a); n++; } this.rS = r / n; } this.hp = { L: handSamples(hand.L), R: handSamples(hand.R) }; this.fp = { L: spread(fore.L, 12), R: spread(fore.R, 12) }; { const f = fore.L.filter(p => p.y < -.03 && p.y > -o.fa + .02).map(p => Math.hypot(p.x, p.z)).sort((a, b) => a - b); this.rF = f[f.length * .9 | 0] || .03; } this.L1 = o.ua - .012; this.L2 = o.fa; this.kn = .078 * HR / .13; this.rH = .021 * HR / .13;
     this.arm = { L: this.mk(), R: this.mk() }; this.net = cape ? new Cape(this, clothG, cape) : null; this.cape = this.net?.open ? null : this.net;
   }
-  mk() { return { a: V(), E: V(), W: V(), E0: V(), W0: V(), K: V(), pole: V(), hq: Q4(), aq: Q4(), fq: Q4(), fq0: Q4(), sq: Q4(), D: V(), De: V() }; }
+  mk() { return { a: V(), E: V(), W: V(), E0: V(), W0: V(), K: V(), pole: V(), hq: Q4(), aq: Q4(), fq: Q4(), fq0: Q4(), sq: Q4(), D: V(), De: V(), fix: V(), bend: V() }; }
   // Every bone in her own space, straight from the pose: nothing here waits for the world to be worked out
-  fk() { for (const [n, p] of ORDER) { const b = this.J[n]; b.updateMatrix(); p ? this.M[n].multiplyMatrices(this.M[p], b.matrix) : this.M[n].copy(b.matrix); } for (const n in this.I) this.I[n].copy(this.M[n]).invert(); for (const k of ['L', 'R']) { this.LI[k][0].copy(this.M['leg' + k]).invert(); this.LI[k][1].copy(this.M['shin' + k]).invert(); } }
+  fk() { for (const [n, p] of ORDER) { const b = this.J[n]; b.updateMatrix(); p ? this.M[n].multiplyMatrices(this.M[p], b.matrix) : this.M[n].copy(b.matrix); } for (const n in this.I) this.I[n].copy(this.M[n]).invert(); for (const k of ['L', 'R']) { this.LI[k][0].copy(this.M['leg' + k]).invert(); this.LI[k][1].copy(this.M['shin' + k]).invert(); }
+    // Walking and running change the knee positions after the authored pose.
+    // Use the final joints for clearance even when the character is standing.
+    const M = this.M;
+    this.legTop = .12 + Math.max(M.legL.elements[13], M.legR.elements[13],
+      M.shinL.elements[13], M.shinR.elements[13], M.footL.elements[13], M.footR.elements[13]);
+  }
   // How far a point is inside a leg (thigh 0, shin 1), and which way is out, in that bone's own space
-  leg(p, k, j, q) { const L = j ? this.o.sh : this.o.th; q.copy(p).applyMatrix4(this.LI[k][j]); const u = -q.y / L, e = u < 0 ? -u * L : u > 1 ? (u - 1) * L : 0; if (e > .11 || j && u > 1) return -1; /* nowhere near it */ const r = Math.hypot(q.x, q.z), R = this.legs[k][j].at(clamp(u), Math.atan2(q.x, -q.z)), d = R - Math.hypot(r, e); q.y = e ? (u < 0 ? e : -e) : 0; const l = q.length(); if (l < 1e-4) q.set(0, 0, -1); else q.multiplyScalar(1 / l); return d; }
+  leg(p, k, j, q) {
+    const L = j ? this.o.sh : this.o.th;
+    q.copy(p).applyMatrix4(this.LI[k][j]);
+    const u = -q.y / L, end = u < 0 ? q.y : u > 1 ? q.y + L : 0;
+    if (j && u > 1) return -1;
+    q.y = end;
+    // No leg sample exceeds .112, with up to .023 extra room for the cape.
+    if (q.lengthSq() > .14 ** 2) return -1;
+    const r = q.length(), d = this.legs[k][j].at(clamp(u), Math.atan2(q.x, -q.z)) - r;
+    if (r < 1e-4) q.set(0, 0, -1);
+    else q.multiplyScalar(1 / r);
+    return d;
+  }
   // For the glitch hunter: how deep hands and arms are in the legs, the body and the head, and how deep the legs are in the cape
-  clipDepth() { const D = V(), q = V(), p = V(), R = { 'hand in leg': 0, 'arm in leg': 0, 'hand in body': 0, 'arm in body': 0, 'knee in cape': 0 }; this.fk(); for (const k of ['L', 'R']) for (const [P, b, n] of [[this.hp[k], 'hand', 'hand'], [this.fp[k], 'fore', 'arm']]) for (const v of P) { p.copy(v).applyMatrix4(this.M[b + k]); if (this.stand < .5) for (const kk of ['L', 'R']) for (const j of [0, 1]) R[n + ' in leg'] = Math.max(R[n + ' in leg'], this.leg(p, kk, j, q)); const was = this.nolegs; this.nolegs = true; D.set(0, 0, 0); R[n + ' in body'] = Math.max(R[n + ' in body'], this.out(p, 0, D)); this.nolegs = was; } const C = this.cape; if (C && this.stand < .5) for (let i = C.NA * 3; i < C.N; i++) { p.set(C.P[i * 3], C.P[i * 3 + 1], C.P[i * 3 + 2]); for (const k of ['L', 'R']) for (const j of [0, 1]) R['knee in cape'] = Math.max(R['knee in cape'], this.leg(p, k, j, q)); } return R; }
+  clipDepth() { const D = V(), q = V(), p = V(), R = { 'hand in leg': 0, 'arm in leg': 0, 'hand in body': 0, 'arm in body': 0, 'knee in cape': 0 }; this.fk(); for (const k of ['L', 'R']) for (const [P, b, n] of [[this.hp[k], 'hand', 'hand'], [this.fp[k], 'fore', 'arm']]) for (const v of P) { p.copy(v).applyMatrix4(this.M[b + k]); if (p.y < this.legTop) for (const kk of ['L', 'R']) for (const j of [0, 1]) R[n + ' in leg'] = Math.max(R[n + ' in leg'], this.leg(p, kk, j, q)); const was = this.nolegs; this.nolegs = true; D.set(0, 0, 0); R[n + ' in body'] = Math.max(R[n + ' in body'], this.out(p, 0, D)); this.nolegs = was; } const C = this.cape; if (C && this.stand < .5) for (let i = C.NA * 3; i < C.N; i++) { p.set(C.P[i * 3], C.P[i * 3 + 1], C.P[i * 3 + 2]); for (const k of ['L', 'R']) for (const j of [0, 1]) R['knee in cape'] = Math.max(R['knee in cape'], this.leg(p, k, j, q)); } return R; }
   // How deep a point is in her, and the way out. Adds to D, weighted by depth, and returns the depth
   out(p, m, D, w = 1) {
     let deep = 0; const o = this.o;
     { const q = T1.copy(p).applyMatrix4(this.I.head).sub(this.HC), r = q.length(); if (r < o.HR * 1.6 && r > 1e-4) { const d = this.head.at(Math.asin(clamp(q.y / r, -1, 1)) / PI + .5, Math.atan2(q.x, -q.z)) + m - r; if (d > 0) { q.multiplyScalar(d * d * w / r).transformDirectionKeep(this.M.head); D.add(q); deep = Math.max(deep, d); } } }
     { const c = T1.copy(p).applyMatrix4(this.I.chest).add(this.bind.chest), wc = smooth(o.chest - .06, o.chest + .05, c.y); if (wc > 0) deep = Math.max(deep, this.ring(this.body, this.y0, this.y1, c, 'chest', wc * w, m, D)); if (wc < 1) { const s = T2.copy(p).applyMatrix4(this.I.spine).add(this.bind.spine), ws = smooth(o.spine - .04, o.spine + .06, s.y); if (ws > 0) deep = Math.max(deep, this.ring(this.body, this.y0, this.y1, s, 'spine', ws * (1 - wc) * w, m, D)); if (ws < 1) { const h = T3.copy(p).applyMatrix4(this.I.hips).add(this.bind.hips); deep = Math.max(deep, this.ring(this.body, this.y0, this.y1, h, 'hips', (1 - ws) * (1 - wc) * w, m, D)); if (this.stand > .01) deep = Math.max(deep, this.ring(this.skirt, this.s0, this.s1, h, 'hips', this.stand * w, m, D)); } } }
-    if (this.stand < .99 && !this.nolegs) for (const k of ['L', 'R']) for (const j of [0, 1]) { const d = this.leg(p, k, j, T3) + m; if (d > 0) { T3.transformDirectionKeep(this.M[(j ? 'shin' : 'leg') + k]); D.addScaledVector(T3, d * d * (1 - this.stand) * w); deep = Math.max(deep, d * (1 - this.stand)); } }
+    if (p.y < this.legTop && !this.nolegs) for (const k of ['L', 'R']) for (const j of [0, 1]) { const d = this.leg(p, k, j, T3) + m; if (d > 0) { T3.transformDirectionKeep(this.M[(j ? 'shin' : 'leg') + k]); D.addScaledVector(T3, d * d * w); deep = Math.max(deep, d * w); } }
     return deep;
   }
   ring(S, a, b, q, bone, w, m, D) { if (q.y < a - .01 || q.y > b + .02 || w <= 0) return 0; const r = Math.hypot(q.x, q.z), e = smooth(b + .02, b - .01, q.y) * smooth(a - .01, a + .01, q.y), d = (S.at((q.y - a) / (b - a), Math.atan2(q.x, -q.z)) + m) * e - r; if (d <= 0) return 0; if (r < 1e-4) q.set(0, 0, -1); else q.set(q.x / r, 0, q.z / r); q.multiplyScalar(d * d * w).transformDirectionKeep(this.M[bone]); D.add(q); return d * w; }
-  elbow(A) { const d = T1.subVectors(A.W, A.a), D = clamp(d.length(), Math.abs(this.L1 - this.L2) + .012, (this.L1 + this.L2) * .9985); d.normalize(); A.W.copy(A.a).addScaledVector(d, D); const u = (this.L1 ** 2 - this.L2 ** 2 + D * D) / (2 * D), e = Math.sqrt(Math.max(0, this.L1 ** 2 - u * u)); T2.copy(A.pole).addScaledVector(d, -A.pole.dot(d)); if (T2.lengthSq() < 1e-8) T2.set(0, -1, .2).addScaledVector(d, d.y - d.z * .2); T2.normalize(); A.E.copy(A.a).addScaledVector(d, u).addScaledVector(T2, e); }
+  elbow(A) {
+    const d = T1.subVectors(A.W, A.a);
+    const D = clamp(d.length(), Math.abs(this.L1 - this.L2) + .012, (this.L1 + this.L2) * .99999);
+    if (d.lengthSq() < 1e-10) d.set(0, -1, 0).applyQuaternion(A.aq);
+    d.normalize();
+    A.W.copy(A.a).addScaledVector(d, D);
+    const u = (this.L1 ** 2 - this.L2 ** 2 + D * D) / (2 * D);
+    const e = Math.sqrt(Math.max(0, this.L1 ** 2 - u * u));
+    const bend = T2.copy(A.pole).addScaledVector(d, -A.pole.dot(d));
+    // Use the local elbow plane through full extension to keep the same bend direction.
+    if (bend.lengthSq() < 1e-7) {
+      bend.set(0, 0, 1).applyQuaternion(A.aq);
+      bend.addScaledVector(d, -bend.dot(d));
+      if (bend.lengthSq() < 1e-7) bend.set(1, 0, 0).applyQuaternion(A.aq).cross(d);
+    }
+    A.E.copy(A.a).addScaledVector(d, u).addScaledVector(bend.normalize(), e);
+  }
+  // In a self-hug, one sleeve goes above the other. Route both elbows
+  // around the ribs before solving contact so they cannot swap over.
+  cross(A, side, w) {
+    const high = side < 0, M = this.M.chest;
+    const elbow = T4.set(side * .115, high ? -.536 : -.844, high ? -.837 : -.526)
+      .transformDirection(M).multiplyScalar(this.L1).add(A.a);
+    const level = high ? .055 : -.385;
+    const wrist = T3.set(-side * .85, level - side * this.P.cur.rub * .14, high ? -.423 : -.56)
+      .transformDirection(M).multiplyScalar(this.L2).add(elbow);
+    A.W.lerp(wrist, w);
+    A.pole.copy(A.E).lerp(elbow, w).sub(T5.addVectors(A.a, A.W).multiplyScalar(.5)).normalize();
+    this.set(A);
+    A.E0.copy(A.E);
+    A.W0.copy(A.W);
+  }
   // Look at the pose, and move only what is somewhere it should not be
   update(dt) {
     this.fk(); const C = this.P.cur, M = this.M; this.stand = smooth(.85, .40, Math.max(Math.abs(C.lL || 0), Math.abs(C.lR || 0), Math.abs(C.kL || 0) * .7 * (1 - (this.P.ik || 0)), Math.abs(C.kR || 0) * .7 * (1 - (this.P.ik || 0)))); let moved = false; this.deep = 0;
-    for (const k of ['L', 'R']) { const A = this.arm[k]; A.a.setFromMatrixPosition(M['arm' + k]); A.E.setFromMatrixPosition(M['fore' + k]); A.W.setFromMatrixPosition(M['hand' + k]); A.E0.copy(A.E); A.W0.copy(A.W); A.sq.setFromRotationMatrix(M['sh' + k]); A.aq.setFromRotationMatrix(M['arm' + k]); A.fq.setFromRotationMatrix(M['fore' + k]); A.fq0.copy(A.fq); A.hq.setFromRotationMatrix(M['hand' + k]); A.pole.subVectors(A.E, T1.addVectors(A.a, A.W).multiplyScalar(.5)); if (A.pole.lengthSq() < 1e-6) A.pole.set(0, -1, .3); A.pole.normalize(); }
+    for (const k of ['L', 'R']) { const A = this.arm[k]; A.a.setFromMatrixPosition(M['arm' + k]); A.E.setFromMatrixPosition(M['fore' + k]); A.W.setFromMatrixPosition(M['hand' + k]); A.E0.copy(A.E); A.W0.copy(A.W); A.sq.setFromRotationMatrix(M['sh' + k]); A.aq.setFromRotationMatrix(M['arm' + k]); A.fq.setFromRotationMatrix(M['fore' + k]); A.fq0.copy(A.fq); A.hq.setFromRotationMatrix(M['hand' + k]); A.pole.subVectors(A.E, T1.addVectors(A.a, A.W).multiplyScalar(.5)); if (A.pole.lengthSq() < 1e-6) A.pole.set(0, 0, 1).applyQuaternion(A.aq); A.pole.normalize(); }
     if (this.off) { this.net?.update(dt); return; }
+    const folded = this.folded = smooth(.08, .94, C.hug || 0) * (1 - smooth(.08, .32, Math.max(this.P.hw.L, this.P.hw.R)));
+    if (folded > 0) {
+      this.cross(this.arm.L, -1, folded);
+      this.cross(this.arm.R, 1, folded);
+      moved = true;
+    }
+    // Seed each solve with the previous contact. A smoothing pass at the end
+    // would pull the fingers back through a surface during fast gestures.
+    const keep = this.fresh ? 0 : Math.exp(-Math.min(dt, .06) * 18);
+    this.fresh = false;
+    for (const k of ['L', 'R']) {
+      const A = this.arm[k];
+      if (!keep || A.fix.lengthSq() + A.bend.lengthSq() < 1e-7) continue;
+      const span = A.W.distanceTo(A.a);
+      A.W.addScaledVector(A.fix, keep);
+      // Let a straight arm sweep back along the reach arc. Following its
+      // chord would briefly bend the elbow into the head on alternate frames.
+      const arc = smooth(.90, .99, span / (this.L1 + this.L2));
+      if (arc > 0) {
+        T6.subVectors(A.W, A.a);
+        if (T6.length() < span) A.W.lerp(T6.setLength(span).add(A.a), arc);
+      }
+      A.pole.copy(A.E).addScaledVector(A.bend, keep).sub(T5.addVectors(A.a, A.W).multiplyScalar(.5)).normalize();
+      this.set(A);
+      moved = true;
+    }
     for (let it = 0; it < 10; it++) {
       let any = 0; for (const k of ['L', 'R']) {
         const A = this.arm[k]; A.D.set(0, 0, 0); A.De.set(0, 0, 0); let dh = 0, df = 0; const str = smooth(.86, .97, A.W.distanceTo(A.a) / (this.L1 + this.L2));
-        for (const p of this.hp[k]) dh = Math.max(dh, this.out(T7.copy(p).applyQuaternion(A.hq).add(A.W), .002, A.D));
-        for (const p of this.fp[k]) { const h = clamp(-p.y / this.L2), far = smooth(.25, .70, h); T7.copy(p).applyQuaternion(A.fq).add(A.E); D2.set(0, 0, 0); const d = this.out(T7, 0, D2); if (d > 0) { A.D.addScaledVector(D2, Math.max(far, .15 + .85 * str)); A.De.addScaledVector(D2, 1 - far); df = Math.max(df, d * lerp(1, 1.7, str * (1 - far))); } }
+        for (const p of this.hp[k]) dh = Math.max(dh, this.out(T7.copy(p).applyQuaternion(A.hq).add(A.W), .006, A.D));
+        // At full extension a little elbow rotation sweeps the whole cuff
+        // across the hair. Allow room for the ink and the next frame of sway.
+        const cuffGap = .0015 + .0065 * str * smooth(.02, .10, A.E.y - A.a.y);
+        for (const p of this.fp[k]) { const h = clamp(-p.y / this.L2), far = smooth(.25, .70, h); T7.copy(p).applyQuaternion(A.fq).add(A.E); D2.set(0, 0, 0); const d = this.out(T7, cuffGap, D2); if (d > 0) { A.D.addScaledVector(D2, Math.max(far, .15 + .85 * str)); A.De.addScaledVector(D2, 1 - far); df = Math.max(df, d * lerp(1, 1.7, str * (1 - far))); } }
         const d = Math.max(dh, df); if (it === 0) this.deep = Math.max(this.deep, d); any = Math.max(any, d); if (A.D.lengthSq() > 1e-16) A.W.add(A.D.setLength(Math.max(dh, df * .9))); if (A.De.lengthSq() > 1e-16) { T6.copy(A.E).add(A.De.setLength(df)); A.pole.copy(T6).sub(T5.addVectors(A.a, A.W).multiplyScalar(.5)).normalize(); } if (d > 0) { moved = true; this.set(A); }
       }
       // One arm and the other
       { const L = this.arm.L, R = this.arm.R, rf = Math.min(.040, this.rF), KL = L.K.set(0, -this.kn, 0).applyQuaternion(L.hq).add(L.W), KR = R.K.set(0, -this.kn, 0).applyQuaternion(R.hq).add(R.W); let bd = 0; D3.set(0, 0, 0); for (const [a, b, r] of [[L.E, L.W, rf], [L.W, KL, this.rH]]) for (const [c, d, s] of [[R.E, R.W, rf], [R.W, KR, this.rH]]) { near(a, b, c, d, T1, T2); T3.subVectors(T1, T2); const l = T3.length(), q = r + s - l; if (q > 0) { if (l < .004) T3.set(-.3, .2, -1); D3.addScaledVector(T3.normalize(), q * q); bd = Math.max(bd, q); } } if (bd > 0) { any = Math.max(any, bd); D3.setLength(bd * .5); L.W.add(D3); R.W.sub(D3); this.set(L); this.set(R); moved = true; } }
       if (any < .0012) break;
     }
-    { const f = this.fresh ? 1 : 1 - Math.exp(-Math.min(dt || .016, .05) * 20); this.fresh = false; for (const k of ['L', 'R']) { const A = this.arm[k], c = this.fix ||= { L: V(), R: V() }, q = c[k], w = T5.subVectors(A.W, A.W0), more = w.length() > q.length() ? Math.max(f, .55) : f; q.lerp(w, more); if (q.length() > .0004 || w.length() > .0004) { if (T6.subVectors(q, w).length() > .0004) { A.W.copy(A.W0).add(q); this.set(A); moved = true; } } } }
+    for (const k of ['L', 'R']) {
+      const A = this.arm[k];
+      A.fix.subVectors(A.W, A.W0);
+      A.bend.subVectors(A.E, A.E0);
+    }
     if (moved) { for (const k of ['L', 'R']) { const A = this.arm[k], J = this.J; q1.copy(A.sq).invert(); J['arm' + k].quaternion.copy(q1.multiply(A.aq)); q1.copy(A.aq).invert(); J['fore' + k].quaternion.copy(q1.multiply(A.fq)); q1.copy(A.fq).invert(); J['hand' + k].quaternion.copy(q1.multiply(A.hq)); } this.fk(); }
     this.net?.update(dt);
   }
   // New elbow and wrist: turn the bones the shortest way to get there, and leave the hand facing as it was
-  set(A) { D1.subVectors(A.E, A.a).normalize(); T4.subVectors(A.W, A.E); this.elbow(A); T5.subVectors(A.E, A.a).normalize(); A.D1 ||= V(); D1.set(0, -1, 0).applyQuaternion(A.aq); A.aq.premultiply(q2.setFromUnitVectors(D1, T5)); T5.subVectors(A.W, A.E).normalize(); D1.set(0, -1, 0).applyQuaternion(A.fq); A.fq.premultiply(q3.setFromUnitVectors(D1, T5)); }
+  set(A) { this.elbow(A); T5.subVectors(A.E, A.a).normalize(); D1.set(0, -1, 0).applyQuaternion(A.aq); A.aq.premultiply(q2.setFromUnitVectors(D1, T5)); T5.subVectors(A.W, A.E).normalize(); D1.set(0, -1, 0).applyQuaternion(A.fq); A.fq.premultiply(q3.setFromUnitVectors(D1, T5)); }
 }
 THREE.Vector3.prototype.transformDirectionKeep = function (m) { const { x, y, z } = this, e = m.elements; return this.set(e[0] * x + e[4] * y + e[8] * z, e[1] * x + e[5] * y + e[9] * z, e[2] * x + e[6] * y + e[10] * z); };
 // The closest points of two straight pieces
@@ -94,22 +206,35 @@ class Cape {
     for (let i = 0; i < N; i++) { const w = this.wy[i], x = B[i * 3] + sB.x * w, y = B[i * 3 + 1] + sB.y * w * .6, z = B[i * 3 + 2] + sB.z * w; let X = 0, Y = 0, Z = 0; for (let j = 0; j < 4; j++) { const k = this.sw[i * 4 + j]; if (!k) continue; const q = bm[this.si[i * 4 + j]]; X += k * (q[0] * x + q[1] * y + q[2] * z + q[3]); Y += k * (q[4] * x + q[5] * y + q[6] * z + q[7]); Z += k * (q[8] * x + q[9] * y + q[10] * z + q[11]); } S[i * 3] = X; S[i * 3 + 1] = Y; S[i * 3 + 2] = Z; }
     this.normals(S, Nm); const cx = L.M.chest.elements[12], cz = L.M.chest.elements[14];
     // Where each arm comes out
-    if (this.open) P.set(S); else for (const k of ['L', 'R']) {
+    if (this.open) swingCoat(this, dt); else for (const k of ['L', 'R']) {
       const A = L.arm[k], x = this.ex[k], a = T1.setFromMatrixPosition(L.M['arm' + k]).clone(), E = T2.setFromMatrixPosition(L.M['fore' + k]).clone(), W = T3.setFromMatrixPosition(L.M['hand' + k]).clone(), K = T4.set(0, -L.kn, 0).applyMatrix4(L.M['hand' + k]).clone(), pt = this.pt; x.a = a; x.E = E; x.W = W; x.K = K; void A;
       pt[0].lerpVectors(a, E, .55); pt[1].lerpVectors(a, E, .75); pt[2].lerpVectors(a, E, .90); pt[3].copy(E); for (let i = 1; i < 5; i++) pt[3 + i].lerpVectors(E, W, i * .22); pt[8].copy(W); pt[9].lerpVectors(W, K, .5); pt[10].copy(K);
       let hit = -1, pv = null; x.lo = null; for (let i = 10; i >= 0; i--) { const q = this.where(pt[i]); const inside = q.sd < (i < 3 ? this.rU * .5 : this.rF * .4) && !(q.r > NT - 1.35 && pt[i].y < q.y); if (inside) { hit = i; if (i === 10) { x.h = 1.01; break; } const f = clamp((q.sd - this.rF * .4) / Math.min(-1e-4, q.sd - pv.sd)); x.nt = lerp(q.r, pv.r, f) / (NT - 1); x.nX = (x.nX || V()).lerpVectors(pt[i], pt[i + 1], f); x.h = (i + f) / 10; break; } pv = { ...q }; }
       const on = hit >= 0 && hit < 10; if (hit < 0) { x.nt = pv.r / (NT - 1); x.nX = (x.nX || V()).copy(pt[0]); x.h = 0; } const go = on || hit < 0 && pv.r < NT - 1.6; const kT = go ? smooth(.97, .86, x.nt) : 0; if (go) { if (x.k < .02) { x.X.copy(x.nX); x.t = x.nt; } else { const f = this.first ? 1 : 1 - Math.exp(-dt * 16); x.X.lerp(x.nX, f); x.t += (x.nt - x.t) * f; } } x.k = this.first ? kT : damp(x.k, kT, 15, dt); x.o.set(x.X.x - cx, 0, x.X.z - cz); x.r = x.o.length(); x.o.multiplyScalar(1 / Math.max(1e-4, x.r));
+      // The elbows have already emerged when the arms cross. A fingertip
+      // meeting the far side of the cape must not become a second exit.
+      if (L.folded) {
+        x.h = lerp(x.h, .30, L.folded);
+        x.k = Math.max(x.k, L.folded);
+      }
       moving += x.k;
     }
     // Gather each column of the net up to the arm it has to clear
     const hem = (NT - 1) * NA * 3; if (!this.open) for (let c = 0; c < NA; c++) { let s = 1; for (const k of ['L', 'R']) { const x = this.ex[k]; if (x.k < .004) continue; const hx = S[hem + c * 3] - cx, hz = S[hem + c * 3 + 2] - cz, along = hx * x.o.x + hz * x.o.z; if (along < 0) continue; const m = Math.abs((hx * x.o.z - hz * x.o.x)) * clamp(x.r / Math.max(along, .02), .5, 1.1); const w = x.k * smooth(this.rF * 3.6, this.rF * .8, m); s = Math.min(s, lerp(1, clamp(x.t - .05, .40, 1), w)); }
+      // Crossing the arms lifts the front of the cape onto the upper sleeve.
+      if (L.folded) {
+        const f = L.folded * smooth(.115, -.070, B[hem + c * 3 + 2]);
+        s = Math.min(s, lerp(1, .43, f));
+      }
       for (let r = 0; r < NT; r++) { const t = r / (NT - 1), q = t < .2 ? t : .2 + (t - .2) * (s - .2) / .8, y = q * (NT - 1), i = Math.min(NT - 2, y | 0), f = y - i, k = (r * NA + c) * 3, a = (i * NA + c) * 3, b = a + NA * 3, g = (1 - s) * smooth(.15, .7, t) * (.022 + .008 * Math.sin(t * 15 + c)); for (let j = 0; j < 3; j++) P[k + j] = lerp(S[a + j], S[b + j], f) + Nm[k + j] * g; } }
     // Down on the floor, and it has laps and knees and elbows to fall over, it is hung properly: see drape()
-    const down = this.dn = damp(this.dn || 0, /^(sit|kneel|kneelhug|crouch)$/.test(L.P.pose) ? 1 : 0, 7, dt); if (!this.open) this.push(cx, cz, 2); if (down > .01) { this.drape(dt, cx, cz); const k = smooth(0, 1, down), X = this.X; for (let i = NA; i < N; i++) for (let j = i * 3; j < i * 3 + 3; j++) P[j] = lerp(P[j], X[j], k); } else this.hung = false;
+    const down = this.dn = this.open ? 0 : damp(this.dn || 0, /^(sit|kneel|kneelhug|crouch)$/.test(L.P.pose) ? 1 : 0, 7, dt); if (!this.open) this.push(cx, cz, 2); if (down > .01) { this.drape(dt, cx, cz); const k = smooth(0, 1, down), X = this.X; for (let i = NA; i < N; i++) for (let j = i * 3; j < i * 3 + 3; j++) P[j] = lerp(P[j], X[j], k); } else this.hung = false;
     for (let i = 0; i < N * 3; i++) O[i] = P[i] - S[i];
     // Cloth does not turn corners in the space of one stitch
     for (let it = 0; it < 2; it++) { for (let r = 0; r < NT; r++) for (let c = 0; c < NA; c++) { const k = (r * NA + c) * 3, a = (r * NA + this.at(c + 1)) * 3, b = (r * NA + this.at(c - 1)) * 3, u = (Math.max(0, r - 1) * NA + c) * 3, d = (Math.min(NT - 1, r + 1) * NA + c) * 3; for (let j = 0; j < 3; j++) O2[k + j] = O[k + j] * .40 + (O[a + j] + O[b + j] + O[u + j] + O[d + j]) * .15; } O.set(O2); }
-    for (let i = 0; i < N * 3; i++) P[i] = S[i] + O[i]; if (down > .5) { const p = this.cp ||= V(); for (let i = NA * 2; i < N; i++) { p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); if (this.keep(p, cx, cz, .007)) { P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; } } } else if (!this.open) this.push(cx, cz, 1); const f = this.first ? 1 : 1 - Math.exp(-dt * 24); let big = 0; for (let i = 0; i < N * 3; i++) { Of[i] += (P[i] - S[i] - Of[i]) * f; P[i] = S[i] + Of[i]; big = Math.max(big, Math.abs(Of[i])); } this.first = false; if (big < 1e-5 && this.rest) return; this.rest = big < 1e-5; this.normals(P, O2); const h = THREE.DataUtils.toHalfFloat, a = this.tO.image.data, b = this.tN.image.data; for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { a[i * 4 + j] = h(Of[i * 3 + j]); b[i * 4 + j] = h(O2[i * 3 + j] - Nm[i * 3 + j]); } this.tO.needsUpdate = this.tN.needsUpdate = true; void moving;
+    for (let i = 0; i < N * 3; i++) P[i] = S[i] + O[i]; if (down > .5) { const p = this.cp ||= V(); for (let i = NA * 2; i < N; i++) { p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); if (this.keep(p, cx, cz, .007)) { P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; } } } else if (!this.open) this.push(cx, cz, 1); const f = this.first ? 1 : 1 - Math.exp(-dt * 24); let big = 0; for (let i = 0; i < N * 3; i++) { Of[i] += (P[i] - S[i] - Of[i]) * f; P[i] = S[i] + Of[i]; big = Math.max(big, Math.abs(Of[i])); }
+    if (this.open) clearCoat(this);
+    this.first = false; if (big < 1e-5 && this.rest) return; this.rest = big < 1e-5; this.normals(P, O2); const h = THREE.DataUtils.toHalfFloat, a = this.tO.image.data, b = this.tN.image.data; for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { a[i * 4 + j] = h(Of[i * 3 + j]); b[i * 4 + j] = h(O2[i * 3 + j] - Nm[i * 3 + j]); } this.tO.needsUpdate = this.tN.needsUpdate = true; void moving;
   }
   // Cloth, hanging: held at the collar, pulled down by its own weight, as long and as wide as it was cut, and kept out of whoever is wearing it
   drape(dt, cx, cz) {

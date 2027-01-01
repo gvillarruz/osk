@@ -1,0 +1,63 @@
+// Run from the game page with await (await import('./tests/coat.js')).testCoat()
+import { DataUtils } from 'three';
+import { Person } from '../src/people.js';
+import { V } from '../src/util.js';
+
+// Reconstruct the actual vertices, including interpolated half-float
+// displacements between the much coarser collision samples.
+function measureCoat(p) {
+  const L = p.limbs, net = L.net, { cg, position } = p.cloth.geometry.attributes;
+  const { NA, NT } = net, data = net.tO.image.data, points = [];
+  const sample = DataUtils.fromHalfFloat, row = NA * 4;
+  for (let i = 0; i < cg.count; i++) {
+    if (cg.getX(i) < 0) continue;
+    const x = Math.min(NA - 1, cg.getX(i) * NA), y = cg.getY(i) * (NT - 1);
+    const c = Math.min(NA - 2, Math.floor(x)), r = Math.min(NT - 2, Math.floor(y));
+    const a = x - c, b = y - r;
+    const bind = V().fromBufferAttribute(position, i).sub(L.bind.hips);
+    points.push({ bind, start: (r * NA + c) * 4, aa: (1 - a) * (1 - b), ab: a * (1 - b), ba: (1 - a) * b, bb: a * b });
+  }
+  if (!points.length) throw Error('No coat vertices');
+  const pt = V(), normal = V();
+  return () => {
+    let peak = 0;
+    for (const v of points) {
+      pt.copy(v.bind).applyMatrix4(L.M.hips);
+      for (let j = 0; j < 3; j++) {
+        const i = v.start + j;
+        const d = v.aa * sample(data[i]) + v.ab * sample(data[i + 4])
+          + v.ba * sample(data[i + row]) + v.bb * sample(data[i + row + 4]);
+        pt.setComponent(j, pt.getComponent(j) + d);
+      }
+      if (!Number.isFinite(pt.lengthSq())) throw Error('Non-finite coat position');
+      for (const k of ['L', 'R']) for (let j = 0; j < 2; j++) {
+        peak = Math.max(peak, L.leg(pt, k, j, normal));
+      }
+    }
+    return peak * p.s * 1000;
+  };
+}
+
+export async function testCoat() {
+  const p = new Person('juniper'), measure = measureCoat(p);
+  p.t = 2; p.ph = .24; p.sT = 99; p.blinkT = 99;
+  let frames = 0, peak = 0, worst = '';
+  for (const [pose, speed, n, fps] of [
+    ['idle', 1.8, 64, 60], ['idle', 4, 48, 60], ['idle', 8, 90, 60],
+    ['ride', 0, 30, 60], ['jump', 2, 30, 60], ['sit', 0, 36, 60],
+    ['idle', 6, 45, 30], ['glide', 6, 32, 30], ['crouch', 1, 42, 30],
+    ['ride', 6, 30, 30], ['sit', 0, 50, 30], ['lie', 0, 40, 30], ['kneel', 0, 50, 30]
+  ]) {
+    for (let i = 0; i < n; i++) {
+      p.root.position.z -= speed / fps;
+      if (fps === 30) { p.root.rotation.y += .06; p.u.uSoak.value = .5; }
+      p.update(1 / fps, { pose, speed, flat: fps === 30 });
+      const depth = measure();
+      if (depth > peak) { peak = depth; worst = pose + ' frame ' + i; }
+      frames++;
+    }
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  if (peak > 2) throw Error(`Juniper ${worst}: leg through coat by ${peak.toFixed(2)} mm`);
+  return { who: p.who, frames, maxDepthMm: peak };
+}
