@@ -69,7 +69,9 @@ const vec3 rX=vec3(1.,0.,0.),rY=vec3(0.,1.,0.),rZ=vec3(0.,0.,1.);
 // Three-way carving for rocks, bark and cliffs. Weights match the way the paint is blended
 vec3 rlTri(sampler2D s,vec3 N,float sc,float dep,float k){ float cd=distance(vWP,cameraPosition)/uRel.z,wx=smoothstep(.35,.65,abs(N.x)/(abs(N.x)+abs(N.z)+.001)),wy=smoothstep(.62,.9,abs(N.y)); vec3 P=vWP; rlN0=N; if(cd>95.){ vec4 t=textureLod(s,vec2(.5),20.); rlA=t.b; rlH=t.a; rlW=N; return P; }
   if(cd>20.||uRel.x<.5) ; else if(wy>.5) P+=rlPlane(s,P,rX,rZ,N,sc,dep,smoothstep(.5,.8,wy)); else if(wx>.5) P+=rlPlane(s,P,rZ,rY,N,sc,dep,smoothstep(.5,.8,wx)*(1.-wy*2.)); else P+=rlPlane(s,P,rX,rY,N,sc,dep,smoothstep(.5,.2,wx)*(1.-wy*2.));
-  vec3 a=vec3(0.); float A=0.,H=0.,w=(1.-wx)*(1.-wy); if(w>.002){ a+=rlBump(s,P,rX,rY,sc)*w; A+=rlA*w; H+=rlH*w; } w=wx*(1.-wy); if(w>.002){ a+=rlBump(s,P,rZ,rY,sc)*w; A+=rlA*w; H+=rlH*w; } if(wy>.002){ a+=rlBump(s,P,rX,rZ,sc)*wy; A+=rlA*wy; H+=rlH*wy; } rlA=A; rlH=H; rlW=normalize(N+a*k*smoothstep(95.,70.,cd)); return P; }
+  vec3 a=vec3(0.); float A=0.,H=0.,w=(1.-wx)*(1.-wy); if(w>.002){ a+=rlBump(s,P,rX,rY,sc)*w; A+=rlA*w; H+=rlH*w; } w=wx*(1.-wy); if(w>.002){ a+=rlBump(s,P,rZ,rY,sc)*w; A+=rlA*w; H+=rlH*w; } if(wy>.002){ a+=rlBump(s,P,rX,rZ,sc)*wy; A+=rlA*wy; H+=rlH*wy; } float fade=smoothstep(70.,95.,cd);
+  if(fade>0.){vec4 avg=textureLod(s,vec2(.5),20.); A=mix(A,avg.b,fade); H=mix(H,avg.a,fade);}
+  rlA=A; rlH=H; rlW=normalize(N+a*k*(1.-fade)); return P; }
 vec3 rlTan(sampler2D s,vec2 uv,vec2 dx,vec2 dy){ vec4 t=textureGrad(s,uv,dx,dy); rlA=t.b; vec2 n=t.rg*2.-1.; return vec3(n,sqrt(max(1.-dot(n,n),.02))); }
 `;
 // Soft three-tone ramp: broad painted shadow, short transition, flat light.
@@ -91,9 +93,9 @@ const NOFADE = /^(osk|brolly|terrain|impostor|grass|flower|field|water|skin|clot
 // Three sizes of the same plant trade places through a dither: x and y are where this one fades in and out
 const LODV = `
   #ifdef USE_INSTANCING
-  vLd=distance(instanceMatrix[3].xyz,cameraPosition);
+  vLd=distance(instanceMatrix[3].xyz,uFloraLock.w == 0. ? cameraPosition : uFloraLock.xyz);
   #endif
-`, LODF = `if (uFloraLock.w == 0.) { float n=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); if(smoothstep(uLod.x-3.,uLod.x+3.,vLd)<=n||smoothstep(uLod.y-3.,uLod.y+3.,vLd)>n) discard; }
+`, LODF = `if (uFloraLock.w >= 0.) { float band=uFloraLock.w == 0. ? 3. : max(.001,uFloraLock.w); float n=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); if(smoothstep(uLod.x-band,uLod.x+band,vLd)<=n||smoothstep(uLod.y-band,uLod.y+band,vLd)>n) discard; }
 `;
 // Wet through. Cloth and hair go dark first in blotches and then all over; then there is a skin of water on top that throws back the sky in
 // hard little lights, with threads of it running down whatever is upright. vSk is where on the thing we are, so the threads stay put on it
@@ -271,12 +273,33 @@ export class Gfx {
         float cz(float z){ float f=uLens.y; return clamp((z>f?.9:1.15)*(abs(z-f)-f*.10)/max(z,.3),0.,1.)*uLens.x; } float coc(vec2 uv){ return cz(uLens.z*uLens.w/(uLens.w-texture2D(tDepth,uv).r*(uLens.w-uLens.z))); }
         vec3 lens(vec2 uv,vec3 c0){ float R=coc(uv); vec3 s=mix(c0,min(texture2D(tSoft,uv).rgb,vec3(3.)),smoothstep(.12,.4,R)); float w=1.; float px=uRes.y*.0125; float a0=6.2832*fract(52.98*fract(dot(floor(uv*uRes),vec2(.0671,.00584))))*.16; for(int i=1;i<30;i++){ float a=a0+float(i)*2.39996,r=sqrt(float(i)/30.); vec2 q=uv+vec2(cos(a),sin(a))*r*px/uRes; vec4 T=texture2D(tSoft,q); float C=cz(T.a),k=smoothstep(r-.12,r+.04,min(C,max(R,C*.6))); vec3 t=min(T.rgb,vec3(3.)); k*=1.+dot(t,vec3(.25)); s+=t*k; w+=k; } return s/w; }
         float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-        vec3 kuw(vec2 uv){ vec2 px=1.35/uRes; vec3 best=vec3(0.);float mv=1e9;
-          for(int q=0;q<4;q++){ vec2 d=vec2(q==0||q==2?-1.:1.,q<2?-1.:1.); vec3 m=vec3(0.),s=vec3(0.);
-            for(int i=0;i<3;i++)for(int j=0;j<3;j++){ vec3 c=min(tap(uv+d*px*vec2(i,j)),vec3(4.)); m+=c;s+=c*c; }
-            m/=9.;s=abs(s/9.-m*m);float v=s.r+s.g+s.b; if(v<mv){mv=v;best=m;} } return best; }
-        void main(){ vec3 c=tap(vUv); if(uPaint>.5){ float z=texture2D(tDepth,vUv).r; z=uLens.z*uLens.w/(uLens.w-z*(uLens.w-uLens.z)); float k=mix(.16,.70,smoothstep(3.5,15.,z)); c=mix(c,kuw(vUv),k); } if(uCrisp>.01){ vec2 e=.9/uRes; vec3 s=(tap(vUv+vec2(e.x,0.))+tap(vUv-vec2(e.x,0.))+tap(vUv+vec2(0.,e.y))+tap(vUv-vec2(0.,e.y)))*.25,d=c-s; float m=max(max(abs(d.r),abs(d.g)),abs(d.b)); c=max(c+d*uCrisp/(1.+m*5.),0.); } if(uLens.x>.01) c=lens(vUv,c);
-          if(uSun.z>.004&&uLens.y>0.){ vec2 st=(uSun.xy-vUv)/15.,q=vUv+st*h(vUv*uRes+fract(uT)); float ac=0.,w=1.; for(int i=0;i<14;i++){ vec2 e=(q-uSun.xy)*vec2(uRes.x/uRes.y,1.); float b=dot(min(tap(clamp(q,.002,.998)),vec3(2.)),vec3(.36,.5,.14)); ac+=smoothstep(.55,1.15,b)*smoothstep(.85,.05,length(e))*w; w*=.95; q+=st; } c+=uSunC*min(ac,4.2)*.075*uSun.z; }
+        // Adjacent quadrants share their centre and axes. Read each pixel
+        // once and blend by variance so nearby patches don't swap on a pan.
+        vec3 kuw(vec2 uv,vec3 centre){
+          vec2 px=1.35/uRes;
+          vec3 axis[4],square[4];
+          for(int i=0;i<4;i++){
+            vec2 d=px*(i==0?vec2(-1,0):i==1?vec2(1,0):i==2?vec2(0,-1):vec2(0,1));
+            vec3 a=min(tap(uv+d),vec3(4.)),b=min(tap(uv+2.*d),vec3(4.));
+            axis[i]=a+b; square[i]=a*a+b*b;
+          }
+          vec3 c=min(centre,vec3(4.)),sum=vec3(0.);
+          float weight=0.;
+          for(int q=0;q<4;q++){
+            int x=q%2,y=2+q/2;
+            vec2 d=px*vec2(x==0?-1.:1.,y==2?-1.:1.);
+            vec3 m=c+axis[x]+axis[y],s=c*c+square[x]+square[y];
+            for(int i=1;i<=2;i++)for(int j=1;j<=2;j++){
+              vec3 t=min(tap(uv+d*vec2(i,j)),vec3(4.)); m+=t;s+=t*t;
+            }
+            m/=9.; s=abs(s/9.-m*m);
+            float w=.001/(.001+s.r+s.g+s.b); w*=w;
+            weight+=w; sum+=m*w;
+          }
+          return sum/weight;
+        }
+        void main(){ vec3 c=tap(vUv); if(uPaint>.5){ float z=texture2D(tDepth,vUv).r; z=uLens.z*uLens.w/(uLens.w-z*(uLens.w-uLens.z)); float k=mix(.16,.70,smoothstep(3.5,15.,z)); c=mix(c,kuw(vUv,c),k); } if(uCrisp>.01){ vec2 e=.9/uRes; vec3 s=(tap(vUv+vec2(e.x,0.))+tap(vUv-vec2(e.x,0.))+tap(vUv+vec2(0.,e.y))+tap(vUv-vec2(0.,e.y)))*.25,d=c-s; float m=max(max(abs(d.r),abs(d.g)),abs(d.b)); c=max(c+d*uCrisp/(1.+m*5.),0.); } if(uLens.x>.01) c=lens(vUv,c);
+          if(uSun.z>.004&&uLens.y>0.){ vec2 st=(uSun.xy-vUv)/15.,q=vUv+st*h(floor(vUv*uRes)+.5); float ac=0.,w=1.; for(int i=0;i<14;i++){ vec2 e=(q-uSun.xy)*vec2(uRes.x/uRes.y,1.); float b=dot(min(tap(clamp(q,.002,.998)),vec3(2.)),vec3(.36,.5,.14)); ac+=smoothstep(.55,1.15,b)*smoothstep(.85,.05,length(e))*w; w*=.95; q+=st; } c+=uSunC*min(ac,4.2)*.075*uSun.z; }
           c*=uExp*uTint; float l=dot(c,vec3(.2126,.7152,.0722)); float mxc=max(c.r,max(c.g,c.b)),mnc=min(c.r,min(c.g,c.b)); c=max(mix(vec3(l),c,uSat+.22*(1.-(mxc-mnc)/max(mxc,.001))),0.);
           // Colour goes out of the valley as the gladness goes out of Tansy, and what is left of it lies round her like a wet wash on paper, with a bleeding edge
           if(uDrain>.002){ float in1; float wm=clamp((c.r-c.b*1.7)*2.,0.,1.)*clamp((c.r-c.g*1.12)*6.,0.,1.)*smoothstep(.62,1.2,c.r); if(uHasZ>.5){ float dz=texture2D(tDepth,vUv).r; vec4 w=uIVP*vec4(vUv*2.-1.,dz*2.-1.,1.); w.xyz/=w.w; float n=dn(w.xz*.55+w.y*.4)*.6+dn(w.xz*2.3-w.y*1.7)*.4; in1=0.; float e=0.; vec3 q=(w.xyz-uSpk.xyz)*vec3(1.,.8,1.); float rr=uSpk.w; if(rr>.02){ float d=length(q)/rr+(n-.5)*.42; in1=smoothstep(1.,.62,d); e=smoothstep(.16,.0,abs(d-.93)); } for(int i=0;i<12;i++){ vec4 P=uPool[i]; if(P.w<.05) continue; float d=length((w.xyz-P.xyz)*vec3(1.,.7,1.))/P.w+(n-.5)*.42; in1=max(in1,smoothstep(1.,.62,d)); e=max(e,smoothstep(.16,.0,abs(d-.93))); } e*=step(dz,.99999); c*=1.+e*.10*uDrain; } else in1=clamp(1.15-uDrain,0.,1.); float lg=dot(c,vec3(.27,.58,.15)); vec3 gy=vec3(lg)*vec3(.90,.965,1.09)*mix(1.,.86,uDrain); gy=mix(gy,vec3(.40,.43,.47)*.62,.10*uDrain); float k=uDrain*(1.-in1); c=mix(c,gy,k*(1.-.75*wm)); }
@@ -304,12 +327,21 @@ export class Gfx {
     this.final.uniforms.uPaint.value = q === 'low' || ph ? 0 : 1; this.final.uniforms.uHasZ.value = q === 'low' ? 0 : 1; this.final.uniforms.uCrisp.value = ph ? .55 : q === 'low' ? .35 : .12; this.final.uniforms.uCon.value = ph ? .34 : .16; this.composer.addPass(this.final); this.resize();
   }
   rescale() { this.scale = this.base * this.adapt; this.resize(); }
+  // The lake samples the previous picture. A cut or resize invalidates
+  // both that picture and the half-rate shadow map on low settings.
+  invalidateView() {
+    U.uSR.value.x = U.uSR.value.y = 0;
+    this.r.shadowMap.needsUpdate = true;
+  }
   resize() {
+    this.invalidateView();
     const w = window.innerWidth, h = window.innerHeight; this.r.setPixelRatio(this.scale); this.r.setSize(w, h, false);
     this.composer.setPixelRatio(this.scale); this.composer.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
     this.final.uniforms.uRes.value.set(w * this.scale, h * this.scale);
   }
   // Focus on what a scene is looking at; amount 0 is a deep, sharp picture
   focus(dist, amount) { const L = this.final.uniforms.uLens.value; L.x = this.q === 'low' ? 0 : amount; L.y = Math.max(.4, dist); L.z = this.cam.near; L.w = this.cam.far; }
-  render(dt) { this.r.info.reset(); lampsU(); if (this.half) this.r.shadowMap.needsUpdate = this.fr++ % 2 === 0; this.final.uniforms.uT.value += dt; this.final.uniforms.tDepth.value = this.composer.readBuffer.depthTexture; U.uPH.value = this.composer.readBuffer.height; this.composer.render(dt); }
+  render(dt) { this.r.info.reset(); lampsU(); if (this.half && this.fr++ % 2 === 0) this.r.shadowMap.needsUpdate = true;
+    if (U.uSR.value.x > 0) U.uSR.value.y = Math.min(1, U.uSR.value.y + dt * 8);
+    this.final.uniforms.uT.value += dt; this.final.uniforms.tDepth.value = this.composer.readBuffer.depthTexture; U.uPH.value = this.composer.readBuffer.height; this.composer.render(dt); }
 }

@@ -101,8 +101,8 @@ export async function soar(g) {
     [at[43] - .01, (k, e) => put(lerp(-15, -34, e), lerp(-5, -17, e), lerp(6, 15, e), 46, lerp(4, 12, e), lerp(-6, -17, e)), 54, 62]]; // that's everywhere
    const shot = (p, l) => {
     if (S.orb && S.menu) { // Round and round, slowly, while you make your mind up
-      const t = S.mt += 1 / 60, m = Math.floor(t / 15) % 3, k = (t % 15) / 15, dn = tall() ? -9 : -10, sd = tall() ? 0 : -12; if (m === 0) put(lerp(-23, -18, k), lerp(-9, -13, k), lerp(8, 5.5, k), 40, 10 + sd * 1.6, -12 + dn); else if (m === 1) near(lerp(4.2, 3.8, k), lerp(-2.6, -3.8, k), lerp(.3, .8, k), tall() ? -1.5 : -.9); else put(lerp(13, 17, k), lerp(14, 10, k), lerp(3, 6, k), sd * .4, 0, tall() ? -5 : -3.4); if (g.cam.shot) g.cam.shot.f0 = g.cam.shot.f1 = [58, 42, 50][m];
-    } else { let i = 0; while (i < K.length - 1 && S.u >= K[i + 1][0]) i++; const a = K[i][0], z = K[i + 1]?.[0] ?? 1.0, k = clamp((S.u - a) / (z - a)); K[i][1](k, ease.io(k)); if (g.cam.shot) g.cam.shot.f0 = g.cam.shot.f1 = lerp(K[i][2], K[i][3], k); }
+      const t = S.mt += 1 / 60, m = Math.floor(t / 15) % 3, k = (t % 15) / 15, dn = tall() ? -9 : -10, sd = tall() ? 0 : -12; if (m === 0) put(lerp(-23, -18, k), lerp(-9, -13, k), lerp(8, 5.5, k), 40, 10 + sd * 1.6, -12 + dn); else if (m === 1) near(lerp(4.2, 3.8, k), lerp(-2.6, -3.8, k), lerp(.3, .8, k), tall() ? -1.5 : -.9); else put(lerp(13, 17, k), lerp(14, 10, k), lerp(3, 6, k), sd * .4, 0, tall() ? -5 : -3.4); if (g.cam.shot) { g.cam.shot.segment = K.length + m; g.cam.shot.f0 = g.cam.shot.f1 = [58, 42, 50][m]; }
+    } else { let i = 0; while (i < K.length - 1 && S.u >= K[i + 1][0]) i++; const a = K[i][0], z = K[i + 1]?.[0] ?? 1.0, k = clamp((S.u - a) / (z - a)); K[i][1](k, ease.io(k)); if (g.cam.shot) { g.cam.shot.segment = i; g.cam.shot.f0 = g.cam.shot.f1 = lerp(K[i][2], K[i][3], k); } }
     P1.y = Math.max(P1.y, g.water.lv(P1.x, P1.z) + .9, g.phys.height(P1.x, P1.z) + (S.u < at[3] ? .55 : 1.6)); p.copy(P1); l.copy(L1);
   };
   // Not many words. There is no need

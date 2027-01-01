@@ -51,6 +51,7 @@ export async function finale(g, FM = g.theMoth()) {
   const K = [0, near(2) + .012, near(4) - .01, near(6), near(8), uL + .004, near(13), near(15) + .01, near(18), 1.01], cut = u => { let i = 0; while (i < K.length - 2 && u >= K[i + 1]) i++; return i; }, P1 = V(), L1 = V(); let lx = 0, ly = 0, i0 = -1, li = 0;
   const cam = (p, l) => {
     const u = t, i = cut(u), k = clamp((u - K[i]) / (K[i + 1] - K[i])), q = at0.p, F = at0.F, R = at0.R, ks = k * k * (3 - 2 * k), [mx, my] = g.cam.lk; lx = clamp(damp(lx - mx, 0, .5, 1 / 60), -.6, .6); ly = clamp(damp(ly - my, 0, .5, 1 / 60), -.25, .3); if (i !== i0) { i0 = i; lx = ly = 0; }
+    g.cam.shot.segment = i;
     const put = (f, r, h, lf, lr, lh) => { P1.copy(q).addScaledVector(F, f).addScaledVector(R, r).addScaledVector(U3, h); L1.copy(q).addScaledVector(F, lf).addScaledVector(R, lr).addScaledVector(U3, lh); };
     if (i === 0) { put(lerp(96, 78, ks), lerp(-26, -14, ks), lerp(6, 10, ks), 14, 0, 5); L1.lerp(M.position, .62); } // it comes out of the night straight over us, with everything pouring after it
     else if (i === 1) put(lerp(14, 6, ks), lerp(-52, -58, ks), lerp(7, 5, ks), lerp(10, 2, ks), 0, 5); // out over the bay, the whole river of light in one line, and again in the water

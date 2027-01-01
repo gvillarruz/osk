@@ -55,6 +55,13 @@ hands on the daisy, and verifies that the original save is restored on exit.
 
     await (await import('./tests/review.js')).testReview()
 
+For the longer scenery test, run the following on a fresh review page.
+It advances each scene through the last camera move without rendering
+the intermediate frames. It also checks shot transitions, shadow positions,
+and the handover from fixed views to long flights.
+
+    await (await import('./tests/review.js')).testReview({ full: true })
+
 ## Controls
 
 | | Keyboard and mouse | Gamepad | Touch |

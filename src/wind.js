@@ -32,7 +32,11 @@ export class Wind {
   }
   update(dt) {
     const g = this.g, c = g.gfx.cam.position, t = g.t; /* From afar the winds only show while she is actually flying them; otherwise they stay a local surprise */ (this.far ||= { value: 0 }).value = damp(this.far.value, !g.roam || g.pl?.windy || g.pl?.glide ? 1 : 0, 1.5, dt); for (const s of this.s) {
-      s.k = damp(s.k, s.on, 2.2, dt); s.uOn.value = s.k; s.m.visible = s.pm.visible = s.k > .02; if (s.gl) s.gl.material.opacity = .28 * s.k * (.75 + .25 * Math.sin(t * 3)); if (!s.m.visible) continue; const mid = s.P[N >> 1]; if (hyp(mid.x - c.x, mid.z - c.z) > 130) { s.pm.visible = false; continue; } s.pm.material.opacity = clamp(s.k * 1.3 - .2);
+      s.k = damp(s.k, s.on, 2.2, dt); s.uOn.value = s.k; s.m.visible = s.pm.visible = s.k > .02; if (s.gl) s.gl.material.opacity = .28 * s.k * (.75 + .25 * Math.sin(t * 3)); if (!s.m.visible) continue;
+      const mid = s.P[N >> 1], distance = hyp(mid.x - c.x, mid.z - c.z);
+      if (distance > 130) { s.pm.visible = false; continue; }
+      const fade = g.cut || g.cam.shot ? smooth(130, 100, distance) : 1;
+      s.pm.material.opacity = clamp(s.k * 1.3 - .2) * fade;
       s.q.forEach((q, i) => { q.u += dt * s.v * q.w / s.len; if (q.u > 1) q.u -= 1; const o = s.at(q.u, q.r, q.a + q.u * 5), e = smooth(0, .06, q.u) * smooth(1, .90, q.u) * smooth(1.6, 4, o.distanceTo(c)); M.position.copy(o); M.rotation.set(t * 2.3 * q.w + i, t * 3.1 * q.s + i * 2, t * 1.7 + i); M.scale.setScalar(q.s * 1.5 * e + .001); M.updateMatrix(); s.pm.setMatrixAt(i, M.matrix); }); s.pm.instanceMatrix.needsUpdate = true;
     }
   }

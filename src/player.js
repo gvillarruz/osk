@@ -1,6 +1,7 @@
 // Everyone who walks (Actor), and Tansy's full move set (Player).
 import * as THREE from 'three';
 import { U } from './gfx.js';
+import { ShotScenery } from './shot.js';
 import { V, clamp, damp, dampAng, angDiff, lerp, smooth, hyp, polyDist, TAU, ease } from './util.js';
 import { PATHS, heightAt, grassAt, inZone, ZONES } from './terrain.js';
 export const fwd = (yaw, o = V()) => o.set(-Math.sin(yaw), 0, -Math.cos(yaw));
@@ -167,7 +168,7 @@ export class Player extends Actor {
 // Third-person camera ----------------------------------------------------------------
 // What the camera follows and how far back it sits depends on what she's riding
 export class Cam {
-  constructor(g) { this.g = g; this.c = g.gfx.cam; this.yaw = 0; this.pitch = .22; this.dist = 5; this.t = V(); this.shot = null; this.shake = 0; this.look = V(); this.fov = 50; this.off = 0; }
+  constructor(g) { this.g = g; this.c = g.gfx.cam; this.scenery = new ShotScenery(); this.yaw = 0; this.pitch = .22; this.dist = 5; this.t = V(); this.shot = null; this.shake = 0; this.look = V(); this.fov = 50; this.off = 0; }
   // Scenes are composed for a wide picture. On a tall screen, find who is in that picture, turn to put them in the middle and open the lens
   // just far enough to hold them all, instead of cutting them off at the sides
   frame(dt) {
@@ -180,14 +181,14 @@ export class Cam {
     if (this.also && !this.shot?.low) { const z = this.also(); add({ getWorldPosition: v => v.copy(z) }, .24); }
     const top = Math.max(0, ...S.map(s => s[2])), L = S.filter(s => s[2] > top * .24); let lo = -W * .46, hi = W * .46, y = 0; if (L.length) { lo = Math.min(...L.map(s => s[0])); hi = Math.max(...L.map(s => s[1])); y = L.reduce((n, s) => n + s[3], 0) / L.length; }
     const wide = c.aspect >= 1.45; if (wide) { lo = -.001; hi = .001; } else if (this.shot?.low) { lo = -W * .42; hi = W * .42; } // this one is about what they are looking at, and that is in the middle
-    const hw = Math.max((hi - lo) / 2 * 1.18 + .02, t * c.aspect * 1.04, L.length ? 0 : W * .46), v = wide ? t : clamp(hw / c.aspect, t, 1.0), cx = clamp((lo + hi) / 2, -W * .8, W * .8), F = this.fr, cut = !F || F.s !== this.shot || F.p.distanceToSquared(c.position) > 1.5; // Nobody's face may end up underneath the speech box
+    const hw = Math.max((hi - lo) / 2 * 1.18 + .02, t * c.aspect * 1.04, L.length ? 0 : W * .46), v = wide ? t : clamp(hw / c.aspect, t, 1.0), cx = clamp((lo + hi) / 2, -W * .8, W * .8), F = this.fr, cut = !F || this.scenery.cut; // Nobody's face may end up underneath the speech box
     // Preserve the authored framing inside the safe area. A push-in can
     // otherwise crop a face at the top, especially while a line is held.
     const tilt = Math.tan(Math.atan(v) * .16 * clamp((v - t) / t));
     const floor = (wide ? -.52 : -.36) * v - (low + tilt);
     const ceiling = .79 * v - (high + tilt);
     const dy = this.shot?.low ? 0 : clamp(floor > ceiling ? (floor + ceiling) * .5 : clamp(0, floor, ceiling), -.55 * v, .8 * v);
-    if (cut) this.fr = { s: this.shot, p: c.position.clone(), x: cx, v, y: dy }; else { F.p.copy(c.position); F.x = damp(F.x, cx, 1.6, dt); F.v = damp(F.v, v, 1.6, dt); F.y = damp(F.y, dy, 1.6, dt); }
+    if (cut) this.fr = { x: cx, v, y: dy }; else { F.x = damp(F.x, cx, 1.6, dt); F.v = damp(F.v, v, 1.6, dt); F.y = damp(F.y, dy, 1.6, dt); }
     const R = this.fr; c.rotateY(-Math.atan(R.x)); c.rotateX(-Math.atan(R.v) * .16 * clamp((R.v - t) / t) - Math.atan(R.y)); return Math.atan(R.v) * 360 / Math.PI;
   }
   behind(yaw = this.g.pl.yaw, pitch = .2) { this.yaw = yaw; this.pitch = pitch; this.snap = true; this.off = 0; }
@@ -213,8 +214,10 @@ export class Cam {
       let want = 0, turn = 0; const ray = (p, w = 0) => { const c1 = Math.cos(p); return g.phys.ray(this.t, V(Math.sin(this.yaw + w) * c1, Math.sin(p), Math.cos(this.yaw + w) * c1), D); }; if (m === 'foot' && !g.indoor && g.oskBody.on && g.oskSide().distanceTo(this.t) < 6.5) { let b = ray(this.pitch); for (let k = 1; k < 6 && b < 2.6; k++) { const p = Math.min(1.32, this.pitch + k * .24), r = ray(p); if (r > b + .5) { b = r; want = p - this.pitch; } } if (b < 1.7) { const s = (this.swing || 0) < 0 ? -1 : 1; for (const w of [.5 * s, -.5 * s, .9 * s, -.9 * s, 1.3 * s, -1.3 * s, 1.65 * s, -1.65 * s]) { const r = ray(Math.max(this.pitch, .25), w); if (r > b + .8) { b = r; turn = w; want = Math.max(0, .25 - this.pitch); if (r > 3) break; } } } } this.swing = Math.abs(turn - (this.swing || 0)) < .01 ? turn : damp(this.swing || 0, turn, turn ? 4 : 1.8, dt); this.lift = Math.abs(want - (this.lift || 0)) < .01 ? want : damp(this.lift || 0, want, want > (this.lift || 0) ? 7 : 1.6, dt);
       const pt = Math.min(1.36, this.pitch + this.lift + (this.seeK || 0) * .12), cp = Math.cos(pt), yw = this.yaw + this.swing, d = V(Math.sin(yw) * cp, Math.sin(pt), Math.cos(yw) * cp); const hit = g.phys.ray(this.t, d, D); this.dist = this.snap ? hit : hit < this.dist ? damp(this.dist, hit, 24, dt) : damp(this.dist, hit, 3.2, dt); c.position.copy(this.t).addScaledVector(d, this.dist); if (m === 'foot' && !P.held) { P.p.root.visible = this.dist > .85; this.hid = !P.p.root.visible; } const wl = Math.max(g.water.lv(c.position.x, c.position.z) + (g.water.sea ? 1.1 : 0), heightAt(c.position.x, c.position.z)) + .28 + (m === 'foot' && !g.indoor ? .62 * U.uTall.value.w / .5 * smooth(U.uTall.value.z, U.uTall.value.z * .62, hyp(c.position.x - U.uTall.value.x, c.position.z - U.uTall.value.y)) : 0); if (c.position.y < wl) c.position.y = wl; this.look.copy(this.t); /* Something big to keep an eye on: Osk slides down the picture a little and it comes into view over his shoulders */ { const q = m === 'fly' ? g.see?.() : null; this.seeK = damp(this.seeK || 0, q ? 1 : 0, 1.6, dt); if (q) { const a = this.look.clone().sub(c.position), l = a.length(), b = q.clone().sub(c.position).normalize(), an = Math.acos(clamp(a.divideScalar(l).dot(b), -1, 1)); if (an < 1.5) this.look.copy(c.position).addScaledVector(a.lerp(b, Math.min(.65, .27 / Math.max(an, .01)) * this.seeK * smooth(1.5, .9, an)).normalize(), l); } } c.lookAt(this.look); if (m === 'fly') c.rotateZ(-P.fly.bank * .16); if (m === 'newt') { c.rotateZ(g.newt.roll * .16); this.kick = damp(this.kick || 0, 0, 5, dt); c.position.y += Math.sin(g.t * 34) * this.kick; c.position.x += Math.cos(g.t * 29) * this.kick * .5; } this.fov = damp(this.fov, m === 'fly' ? 54 + smooth(17, 34, P.fly.speed) * 16 : m === 'newt' ? 52 + smooth(9, 22, g.newt.sp) * (g.newt.run ? 19 : 13) + (g.newt.run ? g.newt.run.view.f : 0) : 50 + (P.state === 'slide' ? 10 : 0) + (g.romp ? 8 * smooth(2, 6, hyp(P.vel.x, P.vel.z)) : 0), 3, dt); this.snap = false;
     }
+    this.scenery.update(this.shot, g.cut, c.position, this.look, dt);
+    if (this.scenery.cut) g.gfx.invalidateView();
     if (this.shake > .002) { const s = this.shake * .34, t = g.t; /* a shudder, not static: it swings through where it was */ c.position.x += s * (Math.sin(t * 43) + .6 * Math.sin(t * 67 + 1.3)); c.position.y += s * (Math.sin(t * 51 + .7) + .6 * Math.sin(t * 73)); this.shake = damp(this.shake, 0, 5, dt); }
     { const s = this.shot, on = s && !s.low ? smooth(47, 39, this.fov) * .9 : 0, d = s ? c.position.distanceTo(this.look) * (s.fk ?? 1) /* keep the faces sharp, when they are looking at something behind them */ : this.dist; this.lens = s ? on : damp(this.lens || 0, 0, 5, dt); g.gfx.focus(d, this.lens); }
-    let fv = this.fov * (c.aspect < .8 ? 1.22 : c.aspect < 1.2 ? 1.12 : 1); if (this.shot) fv = this.shot.fv ?? this.frame(dt); else this.fr = null; if (Math.abs(c.fov - fv) > .02) { c.fov = fv; c.updateProjectionMatrix(); }
+    let fv = this.fov * (c.aspect < .8 ? 1.22 : c.aspect < 1.2 ? 1.12 : 1); if (this.shot) fv = this.shot.fv ?? this.frame(dt); else this.fr = null; if (Math.abs(c.fov - fv) > (this.shot ? .0001 : .02)) { c.fov = fv; c.updateProjectionMatrix(); }
   }
 }

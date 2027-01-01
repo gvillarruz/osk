@@ -190,21 +190,25 @@ export class CutsceneReview {
     this.draw();
     this.advance(1 / 30);
   }
-  advance(dt) {
+  advance(dt, frameMs) {
     const g = this.g;
     // Hold the fully revealed caption briefly, or advance immediately on tap.
     if (g.ui.full && g.ui.ts > Math.min(2.8, .94 + g.ui.full.length * .013)) g.input.hit.act = true;
-    for (let remaining = dt; remaining > 1e-6; remaining -= .05) g.step(Math.min(.05, remaining));
+    // Measure once per displayed frame, irrespective of playback speed.
+    for (let remaining = dt; remaining > 1e-6; remaining -= .05) {
+      g.step(Math.min(.05, remaining), frameMs);
+      frameMs = undefined;
+    }
     g.gfx.render(dt);
   }
   frame(now) {
-    const g = this.g, dt = Math.max(.001, Math.min(.05, (now - g.last) / 1000));
+    const g = this.g, frameMs = now - g.last, dt = Math.max(.001, Math.min(.05, frameMs / 1000));
     g.last = now;
     if (this.listed || this.loading || this.paused || this.ended) {
       g.audio.sit(dt, { menu: 1 });
       return;
     }
-    this.advance(dt * this.rate);
+    this.advance(dt * this.rate, frameMs);
   }
   key(e) {
     if (!this.active || e.altKey || e.ctrlKey || e.metaKey) return;

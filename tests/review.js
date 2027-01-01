@@ -4,6 +4,27 @@
 import { REVIEW_SCENES as scenes } from '../src/reviewCatalog.js';
 import { V } from '../src/util.js';
 import { U } from '../src/gfx.js';
+import { ShotScenery } from '../src/shot.js';
+
+function checkTracking() {
+  const view = new ShotScenery(), camera = V(), look = V();
+  const shot = { segment: 0 };
+  for (let i = 0; i < 300; i++) {
+    const x = i * .4;
+    camera.set(x, 12, 0);
+    look.set(x, 10, -9);
+    const last = view.anchor.clone();
+    view.update(shot, true, camera, look, 1 / 60);
+    if (i && (view.cut || view.anchor.distanceTo(last) > 1.25)) throw Error('Tracking jumped.');
+    if (x < 10 && view.travel) throw Error('Short shot changed detail.');
+    if (x > 24 && (view.travel !== 1 || camera.distanceTo(view.anchor) > 10)) throw Error('Detail left behind.');
+  }
+  shot.segment++;
+  view.update(shot, true, camera, look, .05);
+  if (!view.cut || view.travel) throw Error('Missed internal montage cut.');
+  view.update(null, false, camera, look, .05);
+  if (!view.cut || view.active) throw Error('Cinematic detail persisted into gameplay.');
+}
 
 async function checkApproach(g) {
   const { flora, sky, cam } = g;
@@ -19,7 +40,7 @@ async function checkApproach(g) {
   if (shot === cam.shot || from.distanceTo(g.gfx.cam.position) < 20) throw Error('No mill house push-in.');
   g.step(.05);
   await Promise.resolve();
-  if (flora.locked || U.uFloraLock.value.w) throw Error('Foliage still locked after the cut.');
+  if (!flora.locked || !U.uFloraLock.value.w || flora.at.equals(start)) throw Error('Next shot kept the previous view.');
 }
 
 async function checkFlower(g) {
@@ -47,12 +68,13 @@ async function checkFlower(g) {
   if (together < 4 || !received) throw Error('Missing shared grip or release in flower handoff.');
 }
 
-export async function testReview() {
+export async function testReview({ full = false } = {}) {
   const g = window.__game;
   if (!g?.start || g.ch !== -1 || document.body.dataset.review !== 'list') {
     throw Error('Open /?scene=all from the title screen before running these checks.');
   }
   if (new Set(scenes.map(s => s.id)).size !== scenes.length) throw Error('Duplicate scene ID');
+  checkTracking();
   const before = JSON.stringify(g.save), original = g.manual, report = [];
   const tutorials = [...g.said];
   g.manual = true;
@@ -65,7 +87,13 @@ export async function testReview() {
     g.juni.p.root.rotation.set(.4, 0, .3, 'YXZ');
     g.pl.yawT = -2.75;
     g.rumble = 1;
+    g.sky.seaOp = U.uFlash.value = 1;
+    g.sky.bolt.visible = true;
+    U.uSR.value.x = 15;
     await Promise.all([first, viewer.select(0)]);
+    if (g.sky.bolt.visible || U.uFlash.value || g.sky.seaOp || U.uSR.value.x) {
+      throw Error('Previous weather or reflection leaked into the next chapter.');
+    }
     const rotation = g.juni.p.root.rotation;
     if (viewer.index !== 0 || rotation.x || rotation.z || g.rumble || g.pl.yawT === -2.75) {
       throw Error('Jump left stale character or scene state.');
@@ -75,15 +103,32 @@ export async function testReview() {
       if (viewer.loading || viewer.error || g.reviewSeeking || g.ch !== scene.chapter) {
         throw Error('Failed to reach ' + scene.id);
       }
-      for (let step = 0; step < 10 && !viewer.ended; step++) {
+      let fixed = null;
+      const tick = async () => {
+        if (g.ui.full && g.ui.ts > .5) g.input.hit.act = true;
         g.step(.05);
+        const view = g.cam.scenery;
+        if (view.active !== g.flora.locked || view.active !== !!U.uFloraLock.value.w) {
+          throw Error(scene.id + ' scenery lock mismatch');
+        }
+        if (view.cut || !view.active || view.travel) fixed = null;
+        if (view.active && !view.travel) {
+          fixed ||= g.flora.at.clone();
+          if (!fixed.equals(g.flora.at)) throw Error(scene.id + ' moved a stationary detail boundary');
+        }
         await Promise.resolve();
-        for (const v of [g.gfx.cam.position, g.pl.pos, g.juni.pos, g.gran.pos]) {
+        for (const v of [g.gfx.cam.position, g.pl.pos, g.juni.pos, g.gran.pos, g.sky.sun.target.position, g.flora.at]) {
           if (!Number.isFinite(v.lengthSq())) throw Error(scene.id + ' invalid position');
         }
-      }
+      };
+      for (let step = 0; step < 10 && !viewer.ended; step++) await tick();
       if (scene.id === 'mill-house') await checkApproach(g);
       if (scene.id === 'flower') await checkFlower(g);
+      if (full) {
+        fixed = null;
+        for (let step = 0; step < 6000 && !viewer.ended && !viewer.error; step++) await tick();
+        if (!viewer.ended) throw Error(scene.id + ' did not finish');
+      }
       if (viewer.error || g.bad?.size) throw Error(scene.id + ' ' + [...(g.bad || [])].join(', '));
       report.push(scene.id);
     }

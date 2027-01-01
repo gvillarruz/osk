@@ -95,6 +95,7 @@ export class Sky {
 
     // Cloud sea (chapter 4 / free roam flight)
     this.cloudU = { ...U, cl: uu.cl, cs: uu.cs, op: { value: 0 } };
+    this.cloudCell = 1700 / 190;
     const cg = new THREE.PlaneGeometry(1700, 1700, 190, 190); cg.rotateX(-Math.PI / 2);
     this.cloudSea = new THREE.Mesh(cg, new THREE.ShaderMaterial({ uniforms: this.cloudU, transparent: true, side: THREE.DoubleSide,
       vertexShader: GLSL + CLOUDH + `varying vec3 wp;varying float hh;void main(){ vec4 w=modelMatrix*vec4(position,1.); hh=cH(w.xz); w.y+=hh*15.; wp=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
@@ -107,6 +108,15 @@ export class Sky {
     const m4 = new THREE.Matrix4(), R2 = rng(8); for (let i = 0; i < 230; i++) { const a = R2() * TAU, r = 40 + Math.sqrt(R2()) * 560, s = 40 + R2() * 70; m4.makeScale(s, s, s).setPosition(60 + Math.cos(a) * r, 80 + R2() * 7, -300 + Math.sin(a) * r); im.setMatrixAt(i, m4); }
     im.frustumCulled = false; im.visible = false; im.renderOrder = -1; this.scene.add(im); this.seaOp = 0; this.seaTarget = 0;
     this.apply(this.cur);
+  }
+  resetWeather() {
+    this.seaTarget = this.seaOp = this.cloudU.op.value = 0;
+    this.cloudSea.visible = this.puffs.visible = false;
+    this.boltOn = this.bolt.visible = false;
+    this.boltT = U.uFlash.value = 0;
+    this.nextBolt = 4;
+    this.rainU.shed.value.w = this.rainU.roof.value = 0;
+    this.indoor = false;
   }
   shadowSize(s) { const c = this.sun.shadow.camera; this.shR = s; c.left = c.bottom = -s; c.right = c.top = s; c.updateProjectionMatrix(); }
   set(name) { this.name = name; this.cur = this.clone(this.P[name]); this.tw = null; this.apply(this.cur); }
@@ -126,12 +136,24 @@ export class Sky {
   }
   update(dt, focus, cam) {
     if (this.tw) { const w = this.tw; w.t = Math.min(1, w.t + dt / w.dur); const e = ease.io(w.t); for (const k in w.a) { if (COLS.includes(k)) this.cur[k].lerpColors(w.a[k], w.b[k], e); else this.cur[k] = lerp(w.a[k], w.b[k], e); } this.apply(this.cur); if (w.t >= 1) this.tw = null; }
-    this.dome.position.copy(cam.position); { const v = this.sv ||= V(), s = this.g.final.uniforms.uSun.value; v.copy(cam.position).addScaledVector(U.uSunDir.value, 200).project(cam); const f = cam.getWorldDirection(this.sw ||= V()).dot(U.uSunDir.value); s.set(v.x * .5 + .5, v.y * .5 + .5, this.cur.shaft * smooth(.25, .75, f) * (this.indoor ? .3 : 1)); }
-    // Snap the shadow frustum to texels so shadows stay still while the player walks.
-    const d = U.uSunDir.value, px = this.shR * 2 / 2048, f = focus; const t = this.sun.target.position.set(Math.round(f.x / px) * px, f.y, Math.round(f.z / px) * px); this.sun.position.copy(t).addScaledVector(d, 120);
+    this.dome.position.copy(cam.position); { const v = this.sv ||= V(), s = this.g.final.uniforms.uSun.value; const f = cam.getWorldDirection(this.sw ||= V()).dot(U.uSunDir.value); v.copy(cam.position).addScaledVector(U.uSunDir.value, 200).project(cam); s.set(v.x * .5 + .5, v.y * .5 + .5, this.cur.shaft * smooth(.25, .75, f) * (this.indoor ? .3 : 1)); }
+    // Quantize in the light's image plane, including vertical tracking.
+    // Rounding world X/Z drifts across texels when the sun is at an angle.
+    const d = U.uSunDir.value, px = 2 * this.shR / this.sun.shadow.mapSize.x;
+    const right = (this.right ||= V()).crossVectors(this.sun.up, d).normalize();
+    const up = (this.up ||= V()).crossVectors(d, right);
+    const x = focus.dot(right), y = focus.dot(up);
+    const t = this.sun.target.position.copy(focus)
+      .addScaledVector(right, Math.round(x / px) * px - x)
+      .addScaledVector(up, Math.round(y / px) * px - y);
+    this.sun.position.copy(t).addScaledVector(d, 120);
     U.uFlash.value = Math.max(0, U.uFlash.value - dt * 3.2); if (this.bolt.visible) { this.boltT -= dt; this.bolt.material.opacity = Math.random() * .5 + .5; if (this.boltT < 0) this.bolt.visible = false; }
     if (this.boltOn) { this.nextBolt -= dt; if (this.nextBolt < 0) { this.nextBolt = 5 + Math.random() * 9; const a = Math.random() * TAU, r = 190 + Math.random() * 160; this.strike(V(focus.x + Math.cos(a) * r, 0, focus.z + Math.sin(a) * r), 1.2); const far = Math.random(); this.onThunder?.(.25 + far * .4, .5 + far); } }
-    this.seaOp = lerp(this.seaOp, this.seaTarget, 1 - Math.exp(-dt * .9)); this.cloudU.op.value = this.seaOp; this.cloudSea.visible = this.puffs.visible = this.seaOp > .02; this.cloudSea.position.x = Math.round(cam.position.x / 9) * 9; this.cloudSea.position.z = Math.round(cam.position.z / 9) * 9;
+    this.seaOp = lerp(this.seaOp, this.seaTarget, 1 - Math.exp(-dt * .9)); this.cloudU.op.value = this.seaOp; this.cloudSea.visible = this.puffs.visible = this.seaOp > .02;
+    // Recycle whole mesh cells so the world-space cloud noise stays aligned.
+    const cell = this.cloudCell;
+    this.cloudSea.position.x = Math.round(cam.position.x / cell) * cell;
+    this.cloudSea.position.z = Math.round(cam.position.z / cell) * cell;
   }
 }
 export const SKYFN = `uniform vec3 zen,mid,hor; vec3 skyGrad(vec3 d){ float y=max(d.y,0.); vec3 c=mix(hor,mid,smoothstep(0.,.26,y)); c=mix(c,zen,smoothstep(.16,.85,y)); float s=max(dot(d,uSunDir),0.); return mix(c,uFogSun,pow(s,6.)*.35*(1.-y*.5)); }`;

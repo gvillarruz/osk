@@ -128,9 +128,9 @@ function paintFar(r, a) {
   r.setRenderTarget(old); r.setClearColor(oc, oa); r.autoClear = ac; r.outputColorSpace = tm; return { map: out, cy, half };
 }
 const farMat = (F, a, lod) => toon({ key: 'impostor', imp: true, lod, rim: 0, back: .3, side: THREE.DoubleSide, uniforms: { tA: { value: F.map[0] }, tN: { value: F.map[1] }, uB: { value: new THREE.Vector2(F.cy, F.half) }, uLT: a.leaf || a.c && !a.plain ? leafTint(a.leaf || (a.needle ? 'needles' : 'leaves')) : leafTint('none'), uLN: { value: 1 / LUM[a.leaf || (a.needle ? 'needles' : 'leaves')] }, uLU: { value: GLOW[a.leaf] ?? .1 } }, post: 'outgoingLight+=diffuseColor.rgb*(uAmb*.45+uSunCol*.4)*uLU;',
-  vhead: 'attribute vec4 iP;attribute vec3 iC;uniform vec2 uB,uLod;varying vec3 vQ,vI;', vert: `{ float s=abs(iP.w); vec3 c=iP.xyz+vec3(0.,uB.x*s,0.),d=cameraPosition-c; vLd=distance(iP.xyz,cameraPosition); float e=asin(clamp(d.y/max(length(d),.01),0.,1.)); d.y=max(d.y,0.); d=normalize(d); vec3 r=normalize(cross(vec3(0.,1.,.0001),d)),u=cross(d,r); vQ=vec3(position.x*sign(iP.w)*.5+.5,position.y*.5+.5,clamp(e/.565,0.,1.999)); vI=iC; float sw=sin(uTime*1.1+iP.x*.21+iP.z*.17)*.012*uWind*vQ.y;
+  vhead: 'attribute vec4 iP;attribute vec3 iC;uniform vec2 uB,uLod;varying vec3 vQ,vI;', vert: `{ float s=abs(iP.w); vec3 c=iP.xyz+vec3(0.,uB.x*s,0.),d=cameraPosition-c; vLd=distance(iP.xyz,uFloraLock.w == 0. ? cameraPosition : uFloraLock.xyz); float e=asin(clamp(d.y/max(length(d),.01),0.,1.)); d.y=max(d.y,0.); d=normalize(d); vec3 r=normalize(cross(vec3(0.,1.,.0001),d)),u=cross(d,r); vQ=vec3(position.x*sign(iP.w)*.5+.5,position.y*.5+.5,clamp(e/.565,0.,1.999)); vI=iC; float sw=sin(uTime*1.1+iP.x*.21+iP.z*.17)*.012*uWind*vQ.y;
     // The far batch contains every plant. Hide precisely the ones drawn in 3D.
-    bool hidden = uFloraLock.w > 0. ? distance(iP.xyz,uFloraLock.xyz) < uLod.x : vLd < uLod.x-3.5;
+    bool hidden = vLd < uLod.x - (uFloraLock.w == 0. ? 3.5 : max(0.,uFloraLock.w));
     transformed=hidden?vec3(0.,-900.,0.):c+(r*(position.x+sw)+u*position.y)*uB.y*s; }`,
   fhead: 'uniform sampler2D tA,tN;uniform vec4 uLT;uniform float uLN,uLU;varying vec3 vQ,vI; vec4 gN;', frag: `{ float i=floor(vQ.z),t=fract(vQ.z),x=clamp(vQ.x,.012,.988); vec2 p=vec2((i+x)/3.,vQ.y),q=vec2((i+1.+x)/3.,vQ.y); vec4 a=mix(texture2D(tA,p),texture2D(tA,q),t); gN=mix(texture2D(tN,p),texture2D(tN,q),t); if(a.a<mix(.42,.26,smoothstep(90.,320.,vLd))) discard; diffuseColor.rgb=a.rgb*a.rgb*vI; float lf=smoothstep(.55,.95,gN.a/max(a.a,.01)); diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.70,.84,.98),vec3(1.20,1.13,.90),smoothstep(.18,.92,vQ.y)),lf*.85); float lm=uLT.w*(1.-wave(vWP.xz))*lf,ll=dot(diffuseColor.rgb,vec3(.3,.55,.15))*uLN; diffuseColor.rgb=mix(diffuseColor.rgb,uLT.rgb*min(ll,1.9),lm)+vec3(1.,.7,.3)*wedge(vWP.xz)*.5*lf; }`,
   fnormal: '{ vec3 d=normalize(vViewPosition),r=normalize(cross((viewMatrix*vec4(0.,1.,0.,0.)).xyz,d)),u=cross(d,r),n=gN.xyz*2.-1.; normal=normalize(r*n.x+u*n.y+d*max(n.z,.05)); }' });
@@ -192,15 +192,18 @@ export class Flora {
     this.near = null; this.items = null; this.quality('high');
   }
   // Which plants are close enough to be drawn in full; only when the view has moved
-  update(dt, camera, anchor) {
-    const c = anchor || camera, locked = !!anchor;
-    if (this.at && this.locked === locked && (locked ? this.at.equals(c) : this.at.distanceToSquared(c) < 6)) return;
+  update(dt, camera, anchor, travel = 0) {
+    const c = anchor || camera, locked = !!anchor, tracking = locked && travel > 0;
+    // w = 0 for gameplay, -1 for a fixed selection, otherwise the half
+    // width of the moving blend. The GPU follows every frame while the CPU
+    // only refills the padded instance buffers after ~2.45 m of travel.
+    U.uFloraLock.value.set(c.x, c.y, c.z, tracking ? 5 * travel : locked ? -1 : 0);
+    if (this.at && this.locked === locked && this.tracking === tracking &&
+        (locked && !tracking ? this.at.equals(c) : this.at.distanceToSquared(c) < 6)) return;
     (this.at ||= V()).copy(c);
     this.locked = locked;
-    U.uFloraLock.value.set(c.x, c.y, c.z, locked ? 1 : 0);
-    // In motion we submit overlapping tiers for the shader to crossfade.
-    // A fixed shot needs exactly one tier per plant, including shadow casters.
-    const pad = locked ? 0 : 6;
+    this.tracking = tracking;
+    const pad = tracking ? 8 : locked ? 0 : 6;
     for (const S of this.sets) {
       S.far.visible = S.on;
       const { x: near, y: far } = S.u[1].value;
