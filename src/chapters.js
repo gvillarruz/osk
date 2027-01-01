@@ -275,7 +275,10 @@ async function guardian(g) {
       g.shot(cam(4.2, 1.4, .55), cam(0, -.6, .4), cam(3.4, 1.2, .25), cam(0, -.4, .25), 3.1, ease.io, 42, 38);
       await g.wait(.6); osk.play('sniff', { d: 1.9, k: .025 }); g.audio.s('sniff'); await g.wait(2.4);
       g.shot(cam(1.75, .20, .20), cam(0, .06, .03), cam(1.30, .04, .12), cam(0, .07, .03), 5.2, ease.io, 38, 34); osk.mood = 'tender'; await g.wait(1.7);
-      osk.lidMin = 1; g.later(1.3, () => keep(g, 'osk', [[P.root, 'tansy', { k: 1.7 }], [osk.root, 'osk', { r: 2.35, k: .55 }]], { at: pl.pos.clone(), s: .95 })); pl.p.setFace('tender'); g.audio.s('bell'); g.audio.level(1.1); g.audio.s('big'); for (let i = 0; i < 46; i++) g.fx.burst(m.clone().add(V(Math.random() * 5 - 2.5, Math.random() * 2.2 - .4, Math.random() * 5 - 2.5)), 1, i % 3 ? [1.6, 1.05, .35] : [.8, 1.2, .4], 1.1, .09); await g.wait(1.2); g.oskV('purr', { v: 1 }); await g.wait(2.4);
+      // Capture the eye contact before he closes his eyes. Only the head
+      // belongs in this close-up, so the far side of his body stays out.
+      keep(g, 'osk', [[P.root, 'tansy', { k: 1.7 }], [osk.J.head, 'osk', { r: 3.47, k: .55 }]], { at: pl.pos.clone(), s: .95 });
+      osk.lidMin = 1; pl.p.setFace('tender'); g.audio.s('bell'); g.audio.level(1.1); g.audio.s('big'); for (let i = 0; i < 46; i++) g.fx.burst(m.clone().add(V(Math.random() * 5 - 2.5, Math.random() * 2.2 - .4, Math.random() * 5 - 2.5)), 1, i % 3 ? [1.6, 1.05, .35] : [.8, 1.2, .4], 1.1, .09); await g.wait(1.2); g.oskV('purr', { v: 1 }); await g.wait(2.4);
       if (g.gfx.cam.aspect < .8) g.shot(cam(4.8, .60, .46), cam(0, -.06, -.02), cam(4.4, .48, .36), cam(0, -.08, -.02), 8, ease.io, 45, 43), g.cam.shot.low = 1; else g.shot(cam(2.9, .30, .42), cam(0, -.36, .18), cam(2.45, .16, .32), cam(0, -.30, .16), 8, ease.io, 40, 37);
       osk.play('relax', { k: .20 }); await g.say('Osk', 'Ohhhssssk.'); osk.lidMin = 0;
       await g.say('Tansy', 'Osk. Is that your name? Hello, Osk. I’m Tansy.', 'tender'); osk.play('nudge', { k: .4 }); await g.wait(1.1); osk.mood = 'sad'; P.setFace('worry'); await g.wait(.6);
@@ -482,15 +485,41 @@ async function umbrella(g, Y) {
     pl.put(stand.x, Y, stand.z, yawTo(stand, at)); juni.put(1.15, null, 6.5, 0); juni.pos.y = g.phys.floor(1.15, Y + .6, 6.5).y; juni.yaw = juni.yawT = 0; juni.pose = 'idle'; const P = pl.p, face = V(1.15, 0, 4.9);
     g.shot(V(1.25, Y + 1.25, 2.35), V(2.55, Y + .72, 3.85), V(1.15, Y + 1.15, 2.55), V(2.5, Y + .75, 3.8), 3, ease.io, 44, 40);
     // Hand on the handle, up and out of the pot, and round to have a look at it
-    let k0 = 0; P.reach('R', () => um.localToWorld(V(0, .75, 0)), { rate: 9, f: () => k0 < .5 ? V(0, -.5, 0).add(fwd(pl.yaw)) : V(-Math.cos(pl.yaw), .25, Math.sin(pl.yaw)), n: () => k0 < .5 ? V(0, -1, 0) : fwd(pl.yaw).multiplyScalar(-1) }); await g.wait(.55); g.audio.s('latch'); P.setFace('wow'); let t = 0; const p0 = um.position.clone(), q0 = um.quaternion.clone(), q1 = new THREE.Quaternion(), p1 = V(), e = new THREE.Euler(0, 0, 0, 'YXZ');
-    const hold = g.each(dt => { t += dt; const u = smooth(0, .8, t), k = k0 = smooth(.7, 1.7, t); e.set(-.12, pl.yaw + Math.PI, lerp(0, .52, k)); q1.setFromEuler(e); um.quaternion.slerpQuaternions(q0, q1, k); p1.copy(P.J.chest.localToWorld(V(.05, .015, -.205))).sub(V(0, .74, 0).applyQuaternion(um.quaternion)); um.position.copy(p0).add(V(0, u * .62, 0)).lerp(p1, k); });
-    await g.wait(.75); pl.yawT = yawTo(stand, V(.9, 0, 4.2)); await g.wait(.5); P.reach('L', () => um.localToWorld(V(0, .46, -.02)), { rate: 7, f: () => V(Math.cos(pl.yaw), .2, -Math.sin(pl.yaw)), n: () => V(0, 1, 0) });
+    // Bring the handle in front of the shoulder before turning to Juniper.
+    // Roll the wrist as the shaft tips, with no half-turn switch of the palm.
+    let roll = 0;
+    P.reach('R', () => um.localToWorld(V(0, .75, 0)), {
+      rate: 9, curl: .6,
+      f: () => fwd(pl.yaw).lerp(V(-Math.cos(pl.yaw), .25, Math.sin(pl.yaw)), roll),
+      n: () => V(0, -1, 0).lerp(fwd(pl.yaw).negate(), roll)
+    });
+    await g.wait(.55); g.audio.s('latch'); P.setFace('wow');
+    let t = 0;
+    const p0 = um.position.clone(), q0 = um.quaternion.clone(), q1 = new THREE.Quaternion(), p1 = V(), e = new THREE.Euler(0, 0, 0, 'YXZ');
+    const hold = g.each(dt => {
+      t += dt;
+      const u = smooth(0, .72, t), k = smooth(.51, 1.38, t);
+      roll = smooth(.57, 1.33, t);
+      e.set(-.12, pl.yaw + Math.PI, .52 * k);
+      q1.setFromEuler(e);
+      um.quaternion.slerpQuaternions(q0, q1, k);
+      p1.copy(P.J.chest.localToWorld(V(.078, .027, -.23))).sub(V(0, .74, 0).applyQuaternion(um.quaternion));
+      um.position.copy(p0).add(V(0, u * .58, 0)).lerp(p1, k);
+    });
+    await g.wait(1.15);
+    pl.yawT = yawTo(stand, V(.9, 0, 4.2));
+    await g.wait(.10);
+    P.reach('L', () => um.localToWorld(V(0, .46, -.02)), {
+      rate: 7, curl: .32, f: () => V(Math.cos(pl.yaw), .2, -Math.sin(pl.yaw)), n: () => V(0, 1, 0)
+    });
     g.shot(V(1.0, Y + .98, 4.35), V(2.3, Y + .80, 3.55), V(1.25, Y + .95, 4.2), V(2.3, Y + .80, 3.55), 5, ease.io, 38, 34); await g.wait(1.3);
     P.setFace('joy'); juni.to(V(1.15, Y, 5.15), 1.6); g.audio.s('step', { surf: 'wood' }); await g.wait(.5);
     g.shot(V(-1.25, Y + 1.10, 2.6), V(1.80, Y + .84, 4.35), V(-.95, Y + 1.06, 2.75), V(1.80, Y + .86, 4.35), 9, ease.io, 42, 39); juni.p.gaze = um.position; await g.say('Juniper', 'Oh, that old thing! I had that when I was your size. It carried me right over the pond, once.', 'happy');
     pl.yawT = yawTo(stand, juni.pos); await g.say('Tansy', 'It carried you? Like a bird?', 'wow'); await g.say('Juniper', 'Like a dandelion seed. I’m too big for it now.', 'tender'); await g.say('Juniper', 'But you’re just right.', 'happy');
     // Up it goes. The wind comes in at the door to say hello
-    g.off(hold); P.letGo(); g.drop(um); const mid = V(1.55, Y, 2.55); pl.put(mid.x, Y, mid.z, 0); pl.yaw = pl.yawT = yawTo(mid, V(-1.5, 0, 2.2)); juni.pos.set(1.75, Y, 4.25); juni.yaw = juni.yawT = yawTo(juni.pos, mid); juni.goal = null; juni.p.gaze = null; g.brolly.scale.setScalar(.05); g.brolly.visible = true; pl.brolly = true; let v = 0, y = 0, tt = 0, open = 0, sw = 0; pl.held = true; pl.pose = 'glide';
+    // The next shot replaces the furled umbrella. Its grip points are
+    // in the previous shot's world coordinates, so release them at the cut.
+    g.off(hold); P.clearReach(); g.drop(um); const mid = V(1.55, Y, 2.55); pl.put(mid.x, Y, mid.z, 0); pl.yaw = pl.yawT = yawTo(mid, V(-1.5, 0, 2.2)); juni.pos.set(1.75, Y, 4.25); juni.yaw = juni.yawT = yawTo(juni.pos, mid); juni.goal = null; juni.p.gaze = null; g.brolly.scale.setScalar(.05); g.brolly.visible = true; pl.brolly = true; let v = 0, y = 0, tt = 0, open = 0, sw = 0; pl.held = true; pl.pose = 'glide';
     g.shot(V(-1.35, Y + .80, 1.75), V(1.5, Y + .88, 2.75), V(-1.75, Y + .85, 1.6), V(1.55, Y + 1.28, 2.75), 3.0, ease.io, 48, 54); g.audio.s('whoosh'); juni.p.setFace('joy');
     const fly = g.each(dt => { tt += dt; open = Math.min(1, open + dt * 4.5); const b = open < 1 ? open : 1 + Math.sin(Math.min(tt - .2, 1) * 14) * .10 * Math.exp(-(tt - .2) * 5); g.brolly.scale.set(b, lerp(1.25, 1, open), b); g.brolly.visible = true; const lift = smooth(.35, 1.5, tt) * (1 - smooth(2.7, 4.6, tt)); y = lift * .56 + Math.sin(tt * 3.1) * .035 * lift; sw += dt; pl.pos.set(mid.x + Math.sin(sw * 1.5) * .10 * lift, Y + y, mid.z - lift * .25); pl.p.root.rotation.z = Math.sin(sw * 2.1) * .10 * lift; pl.pose = tt > 4.7 ? 'idle' : 'glide'; if (tt < 3 && Math.random() < dt * 26) g.fx.add(V(.3 + Math.random() * 1.7, Y + .3 + Math.random() * 1.8, 4.7), V((Math.random() - .5) * .8, .15 + Math.random() * .5, -2.2 - Math.random() * 1.6), 1.8, .045 + Math.random() * .03, Math.random() < .6 ? [1.5, .85, 1.0, 1] : [1.5, 1.4, 1.1, 1], -.15, .5); });
     await g.wait(.3); P.setFace('wow'); await g.wait(1.0); P.setFace('joy'); g.audio.s('good'); await g.say('Tansy', 'I’m up! Juniper, I’m UP!', 'joy'); await g.wait(.3); juni.pose = 'cheer'; await g.say('Juniper', 'Both hands! It always brings you down soft. That’s the best thing about it.', 'joy'); await g.until(() => g.skipping || tt > 4.8); g.off(fly);

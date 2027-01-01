@@ -63,6 +63,27 @@ async function checkBowl(p) {
   return { bowlFrames, minBowlGapMm: gap * dish.o.scale.x * 1000, maxGripErrorMm: error * 1000 };
 }
 
+// Scene 14: a stagger flows straight into a seated pose. Measure the hem
+// after fabric follow-through, when the knees used to overtake it.
+function checkLanding(p) {
+  let frames = 0, peak = 0;
+  for (const fps of [20, 30, 60]) {
+    p.stop();
+    p.play('stagger', { any: true });
+    for (let i = 0; i < .8 * fps; ++i) {
+      p.update(1 / fps, { pose: 'idle' });
+      frames++;
+    }
+    for (let i = 0; i < .5 * fps; ++i) {
+      p.update(1 / fps, { pose: 'sit', flat: true });
+      peak = Math.max(peak, p.limbs.clipDepth()['knee in cape'] * p.s);
+      frames++;
+    }
+  }
+  if (!(peak < .002)) throw Error('Knee passed through cape on landing by ' + peak + ' m');
+  return { frames, maxHemDepthMm: peak * 1000 };
+}
+
 export async function testLimbs() {
   const report = [];
   for (const who of ['tansy', 'juniper', 'gran']) {
@@ -116,5 +137,6 @@ export async function testLimbs() {
     report.push({ who, frames, maxDepthMm: peak, maxFoldStepMm: step * 1000, ...bowlStats });
     await new Promise(resolve => setTimeout(resolve, 0));
   }
+  report.push(checkLanding(new Person('tansy')));
   return report;
 }

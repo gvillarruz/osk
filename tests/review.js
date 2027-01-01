@@ -28,6 +28,19 @@ function checkTracking() {
   if (!view.cut || view.active) throw Error('Cinematic detail persisted into gameplay.');
 }
 
+function checkMemories(g, present) {
+  const art = g.scene.children.filter(o => o.name.startsWith('memory-'));
+  const expected = present ? ['memory-flower', 'memory-osk', 'memory-sit'] : [];
+  if (art.length !== expected.length || art.some((o, i) => o.name !== expected[i])) {
+    throw Error('Unexpected memories in the hollow: ' + art.map(o => o.name).join(', '));
+  }
+  for (const o of art) {
+    if (!o.isPoints || !o.visible || o.material.uniforms.uK.value !== 1 || !o.material.uniforms.tM.value) {
+      throw Error('Unfinished or static memory ' + o.name);
+    }
+  }
+}
+
 async function checkApproach(g) {
   const { flora, sky, cam } = g;
   const start = flora.at.clone(), shadow = sky.sun.target.position.clone();
@@ -147,12 +160,8 @@ export async function testReview({ full = false } = {}) {
       if (viewer.loading || viewer.error || g.reviewSeeking || g.ch !== scene.chapter) {
         throw Error('Failed to reach ' + scene.id);
       }
-      if (scene.id === 'letting-go') {
-        const art = g.scene.children.filter(o => o.name.startsWith('memory-'));
-        if (new Set(art.map(o => o.name)).size !== 12 || art.some(o => o.material.uniforms.uK.value < 1)) {
-          throw Error('Missing or unfinished murals after the jump.');
-        }
-      }
+      if (scene.id === 'letting-go') checkMemories(g, true);
+      if (scene.id === 'wings') checkMemories(g, false);
       const outdoors = ['sprouts', 'oak-race', 'race-finish'].includes(scene.id);
       const finish = scene.id === 'race-finish';
       let fixed = null, last = null, walked = 0, rings = 0;
@@ -221,6 +230,8 @@ export async function testReview({ full = false } = {}) {
         fixed = null;
         for (let step = 0; step < 6000 && !viewer.ended && !viewer.error; step++) await tick();
         if (!viewer.ended) throw Error(scene.id + ' did not finish');
+        if (scene.id === 'day') checkMemories(g, true);
+        if (scene.id === 'letting-go') checkMemories(g, false);
       }
       if (scene.id === 'osk-returns' && rings !== RINGS.length) throw Error('Missed Osk’s bell call.');
       if (viewer.error || g.bad?.size) throw Error(scene.id + ' ' + [...(g.bad || [])].join(', '));

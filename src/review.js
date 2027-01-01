@@ -15,6 +15,7 @@ export class CutsceneReview {
     this.rate = 1;
     this.auto = false;
     this.ui = reviewUI(g, scenes, {
+      clearIssues: () => g.collisions.clear(),
       list: () => this.list(), back: () => this.back(), exit: () => this.exit(),
       select: i => this.select(i), prev: () => this.select(this.index - 1),
       next: () => this.select(this.index + 1), replay: () => this.select(this.index),
@@ -22,6 +23,7 @@ export class CutsceneReview {
       speed: rate => { this.rate = rate; this.draw(); },
       autoplay: auto => { this.auto = auto; this.draw(); }
     });
+    g.collisions.notify = this.ui.issues;
     $('tScenes').onclick = $('mScenes').onclick = () => this.list();
     window.addEventListener('keydown', e => this.key(e), true);
   }
@@ -81,6 +83,7 @@ export class CutsceneReview {
     this.title();
   }
   cancel() {
+    this.g.collisions.finish();
     this.token = null;
     this.seek?.dispose(false);
     this.seek = null;
@@ -88,7 +91,10 @@ export class CutsceneReview {
     this.g.ui.solo(false);
   }
   draw() {
-    if (this.index >= 0 && !this.listed) this.ui.update(this);
+    if (this.index >= 0 && !this.listed) {
+      this.ui.update(this);
+      this.ui.issues(this.g.collisions.records);
+    }
   }
 
   async select(index) {
@@ -164,7 +170,7 @@ export class CutsceneReview {
     this.resetInput();
     this.draw();
     try {
-      await g.playScene(fn);
+      await g.playScene(fn, id);
       if (this.token === token) {
         this.ended = true;
         this.draw();
@@ -219,7 +225,7 @@ export class CutsceneReview {
       return;
     }
     if (this.listed) return;
-    if (e.target.closest?.('input, select')) return;
+    if (e.target.closest?.('input, select, textarea')) return;
     if (e.code === 'Space' && e.target.closest?.('#reviewBar button')) return;
     const handle = {
       ArrowLeft: () => this.select(this.index - 1), ArrowRight: () => this.select(this.index + 1),

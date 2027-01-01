@@ -3,6 +3,39 @@ import { landingTread } from '../src/buildings.js';
 import { glowMask } from '../src/textures.js';
 import { Audio } from '../src/audio.js';
 import { mural } from '../src/murals.js';
+import { Moment } from '../src/memory.js';
+import { V } from '../src/util.js';
+import { testFrog } from './frog.js';
+
+// Exercise the actual playback decoder without a renderer or chapter clock.
+function checkMurals() {
+  const stage = { add() {}, each() {}, off() {} }, shapes = new Set();
+  for (const key of ['flower', 'osk', 'sit']) {
+    const capture = mural(key);
+    if (!capture?.d || shapes.has(capture.d)) throw Error('Missing or repeated 3D capture ' + key);
+    shapes.add(capture.d);
+    const memory = new Moment(stage, capture, V()).show();
+    try {
+      const geo = memory.o.geometry, points = geo.attributes.position;
+      if (points.count < 700 || !points.array.every(Number.isFinite)) throw Error('Empty light mural ' + key);
+      // Ignore stray points at either extreme. The figures themselves must have depth.
+      const z = Array.from({ length: points.count }, (_, i) => points.getZ(i)).sort((a, b) => a - b);
+      const { x, y } = geo.boundingBox.getSize(V());
+      if (z[Math.floor(.95 * z.length)] - z[Math.floor(.05 * z.length)] < .09 * Math.max(x, y)) {
+        throw Error('Flat light mural ' + key);
+      }
+      memory.update(.05);
+      const motion = memory.u.tM.value?.image.data, start = motion?.slice();
+      memory.update(.55);
+      if (!motion?.every(Number.isFinite) || !motion.some((v, i) => Math.abs(v - start[i]) > .0001)) {
+        throw Error('Missing movement in light mural ' + key);
+      }
+    } finally {
+      memory.drop();
+    }
+  }
+  return shapes.size;
+}
 
 export async function testStaging() {
   let seams = 0;
@@ -47,13 +80,6 @@ export async function testStaging() {
     if (!(peak > .001 && peak < .99 && width > 0)) throw Error(k + ' silent, mono or clipped: ' + peak);
     peaks[k] = peak;
   }
-  const names = ['run', 'flower', 'spiders', 'pal', 'osk', 'frog', 'dance', 'fly', 'wings', 'soup', 'curl', 'sit'];
-  const shapes = new Set();
-  for (const key of names) {
-    const { n, pos } = mural(key, true).illustration;
-    if (n < 700 || !pos.every(Number.isFinite)) throw Error('Empty light mural ' + key);
-    shapes.add([n, pos[1], pos[3], pos[5]].join(','));
-  }
-  if (shapes.size !== names.length) throw Error('Repeated light mural');
-  return { frames: 0, seams, murals: shapes.size, neutralPixels: data.length / 4, peaks };
+  const frog = await testFrog();
+  return { frames: frog.reduce((sum, run) => sum + run.frames, 0), frog, seams, murals: checkMurals(), neutralPixels: data.length / 4, peaks };
 }

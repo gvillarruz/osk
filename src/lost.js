@@ -9,7 +9,7 @@ import { fwd } from './player.js';
 import { Snuffs, Seeds, Gusts, brambleGeo } from './firstmoth.js';
 import { chat, Leader, thread } from './aloft.js';
 import { finale, homeAgain } from './ending.js';
-import { Moment } from './memory.js';
+import { Moment, prepareMoment } from './memory.js';
 import { mural } from './murals.js';
 import { wetTuesday } from './doorstep.js';
 import { limber, shuffle, sink, curl } from './settle.js';
@@ -110,43 +110,91 @@ export async function theEnd(g) {
 }
 
 // Inside -------------------------------------------------------------------------------------------------------------------------------------
-// Missing captures must not be re-enacted by moving the live actors while
-// the chapter clock is stopped. The viewer shows the complete illustrated day.
-// In story mode prefer recorded moments and leave optional encounters optional.
-const STORY = new Set(['run', 'flower', 'osk', 'dance', 'fly', 'wings', 'soup', 'curl', 'sit']);
-const DAY = [['run', g => { g.audio.s('lark', { v: .8 }); }], ['flower', g => { g.audio.s('boing', { n: 3 }); g.later(.7, () => g.audio.s('pat')); }], ['spiders', g => g.audio.s('squish', { big: true })], ['pal', g => g.audio.s('peep', { f: .62 })], ['osk', g => { g.audio.s('bell'); g.audio.s('stroke'); }], ['frog', g => { g.audio.s('pad'); g.later(.5, () => g.audio.s('frog', { v: .8 })); }], ['dance', g => { g.audio.s('drops'); }], ['fly', g => { g.audio.s('flap', { v: .7 }); g.audio.s('whoosh'); }], ['wings', g => { g.audio.s('splash'); g.later(.3, () => g.audio.s('newtup')); }], ['soup', g => { g.audio.s('pat'); g.later(.6, () => g.audio.s('sigh', { v: .5 })); }], ['curl', g => { g.audio.s('heart'); g.later(1.1, () => g.audio.s('heart')); }], ['sit', g => g.audio.s('sigh', { v: .7 })]];
-async function remember(g, W, { ms, see, lamp }) {
-  // Only the following shot still needs the assembled memories. Do not
-  // allocate the whole gallery or leave its particles in later chapters.
+// Three memories of reaching out. In the viewer there may be no earlier
+// chapters, so use depth and motion recorded from the same three scenes.
+const DAY = [
+  { key: 'flower', face: 'soft', sound(g) { g.audio.s('boing', { n: 3 }); g.later(.7, () => g.audio.s('pat')); } },
+  { key: 'osk', face: 'tender', sound(g) { g.audio.s('bell'); g.audio.s('stroke'); } },
+  { key: 'sit', face: 'cry', sound(g) { g.audio.s('sigh', { v: .7 }); } }
+];
+
+function prepareDay(g) {
   if (g.reviewSeeking && g.reviewTarget !== 'letting-go') return [];
-  const { pl } = g, L = DAY.filter(([key]) => g.review || g.memo[key] || STORY.has(key)), n = L.length, all = [], big = { osk: 1.2, fly: 1.3, wings: 1.3, curl: 1.25, soup: 1.1 }, at = W(0, .16, 3.9), P = pl.p; g.audio.play('beside'); g.audio.full(.15); g.audio.level(.7, 2.5); let l2 = null; const seen = g.each(() => { if (!l2) return; P.gaze = l2; see(l2); }), mid = W(0, 1.1, 3.9); g.spark.pool(() => mid, 3.4, 2);
-  const back = (z, z2, d) => { g.shot(W(-.42, 1.02, -z), W(0, 1.12, 3.9), W(-.30, .98, -z2), W(0, 1.18, 3.9), d, ease.io, 46, 44); g.cam.shot.low = 1; }, front = (x, d) => g.shot(W(x, .78, 1.85), W(0, .50, 0), W(x * .7, .74, 1.6), W(0, .50, 0), d, ease.io, 36, 33), faces = ['wow', 'soft', 'laugh', 'tender', 'tender', 'laugh', 'joy', 'wow', 'joy', 'tender', 'low'];
-  // How long each one takes to come together, and how long it is left alone afterwards. The first has all the time in the world
-  const form = i => g.review ? (i === 0 || i === n - 1 ? 4 : 2.8) : i === 0 || i === n - 1 ? 7.6 : i < 4 ? 5.9 : 4.9, hold = i => i === 0 ? 2.8 : i === n - 1 ? 4.2 : 1.8;
-  const made = [];
-  for (const [i, [key]] of L.entries()) {
-    const capture = !g.review && g.memo[key];
-    const memory = capture || mural(key, g.gfx.phone || g.gfx.q === 'low');
-    const q = new Moment(g, memory, at, 0, 1.85 * (capture && big[key] || 1), form(i));
-    q.o.name = 'memory-' + key;
-    made.push(q);
-    await g.wait(.04);
+  const items = DAY.map(({ key }) => {
+    const saved = !g.review && g.memo[key];
+    const capture = saved?.d && saved.f > 5 && saved.mv && saved.cp ? saved : mural(key);
+    return { capture, job: prepareMoment(capture) };
+  });
+  if (!g.skipping) {
+    const work = g.each(() => {
+      const item = items.find(q => q.job);
+      if (!item) return g.off(work);
+      const start = performance.now();
+      do {
+        const next = item.job.next();
+        if (next.done) { item.data = next.value; item.job = null; break; }
+      } while (performance.now() - start < .9);
+    });
   }
-  for (const [i, [k, snd]] of L.entries()) {
-    const last = i === n - 1, q = made[i]; q.show(); all.push(q); l2 = at.clone().add(V(0, 1.0, 0)); ms.eyes = Math.min(1, .7 + i * .06); const D = form(i), near = i % 4 === 2 && !last; if (near) { front(-.35, 4.4); /* the dust goes by her first, and it is on her face before it is anything */ g.later(D * .42, () => back(2.6, 2.3, D + 2)); } else if (last) back(2.3, 1.15, D + hold(i)); else if (i === 0) { back(3.3, 2.5, D + 2); g.camHold = 0; } else back(2.8 - (i % 3) * .15, 2.4, D + 2);
-    P.setFace(i ? 'soft' : 'wow'); g.audio.s('ting', { n: i % 7, v: .22 }); for (let q = 0; q < 3; q++) g.later(D * (.25 + q * .17), () => g.audio.s('ting', { n: (i + 2 * q + 2) % 9, v: .12 + q * .05 }));
-    await g.wait(D * .72); /* and there they are */ snd(g); lamp(W(0, .42, 2.0), .5 + .7 * (i + 1) / n); g.spark.to(.62 * (i + 1) / n, 1.6); g.audio.full(.15 + .7 * (i + 1) / n); P.setFace(last ? 'cry' : faces[Math.min(i, faces.length - 1)]); await g.wait(D * .28 + hold(i)); if (last) break;
-    { const a = lerp(1.12, -1.12, n > 2 ? i / (n - 2) : .5), up = i % 2; q.aside(W(Math.sin(a) * (7.4 + up), .7 + up * 2.9, 1.2 + Math.cos(a) * (7.4 + up)), 1.6 * (big[k] ? 1.15 : 1)); q.o.rotation.y = a * .8; await g.wait(1.1); }
+  return items;
+}
+
+async function remember(g, W, items, { ms, see, lamp }) {
+  // Only the following shot still needs the assembled memories.
+  if (g.reviewSeeking && g.reviewTarget !== 'letting-go') return [];
+  const P = g.pl.p, at = W(0, .16, 3.9), mid = W(0, 1.30, 3.9), all = [];
+  g.audio.play('beside'); g.audio.full(.15); g.audio.level(.7, 2.5);
+  g.spark.pool(() => mid, 3.4, 2);
+  const seen = g.each(() => { P.gaze = mid; see(mid); });
+
+  for (const [i, { key, face, sound }] of DAY.entries()) {
+    const last = i === DAY.length - 1, progress = (i + 1) / DAY.length;
+    const item = items[i];
+    const form = i ? 2.2 : 2.8, hold = last ? 3.2 : 2.3;
+    const q = new Moment(g, item.capture, at, 0, 2.5, form, item);
+    item.job = item.data = null;
+    q.o.name = 'memory-' + key;
+    all.push(q.show());
+    ms.eyes = .7 + progress * .3;
+
+    // Arc around the subjects while the particles settle. Keep both sides
+    // of the handoff in view and let the final lean play through.
+    const side = i === 1 ? -1 : 1;
+    const height = .16 + q.u.uH.value * q.s0 * .52;
+    mid.copy(W(0, height, 3.9));
+    g.shot(W(-side * 1.62, height + .48, -2.55), mid.clone(),
+      W(side * 1.28, height + .22, -1.18), mid.clone(), form + hold, ease.io, 44, 38);
+    g.cam.shot.low = 1;
+    if (!i) g.camHold = 0;
+    P.setFace(i ? 'soft' : 'wow');
+    g.audio.s('ting', { n: i, v: .22 });
+    for (let j = 0; j < 3; j++)
+      g.later(form * (.25 + j * .17), () => g.audio.s('ting', { n: i + 2 * j + 2, v: .12 + j * .05 }));
+    await g.wait(form * .72);
+    sound(g); lamp(W(0, .42, 2), .5 + .7 * progress);
+    g.spark.to(.62 * progress, 1.6); g.audio.full(.15 + .7 * progress);
+    P.setFace(face);
+    await g.wait(form * .28 + hold);
+    if (!last) {
+      q.aside(W(side * 4.2, .68, 4.85), q.s0 * .83, side * .46);
+      await g.wait(.95);
+    }
   }
   if (g.skipping) for (const q of all) q.update(q.sec);
-  // All of it at once, right round the two of them
-  g.off(seen); g.shot(W(-.3, 1.05, -1.3), W(0, 1.18, 3.5), W(0, 1.7, -5.4), W(0, 1.95, 4), 7.5, ease.io, 46, 62); g.cam.shot.low = 1; P.setFace('soft'); await g.wait(6.8); front(.3, 9); return all;
+  g.off(seen);
+  g.shot(W(-.3, 1.05, -1.3), mid.clone(), W(.16, 1.66, -4.7), W(0, 1.4, 4), 4.6, ease.io, 42, 55);
+  g.cam.shot.low = 1; P.setFace('soft');
+  await g.wait(4.6);
+  g.shot(W(.3, .78, 1.85), W(0, .50, 0), W(.21, .74, 1.6), W(0, .50, 0), 9, ease.io, 36, 33);
+  return all;
 }
 // Let the palms roll out from the knees, then meet just beyond the cape.
 function cradleMoth(P, seat, forewings) {
   const c = { open: 0 }, work = V();
   // The rolled border gathers at the forearms as the hands come out.
   const trim = net => {
+    const gather = smooth(.04, .68, c.open);
+    if (!gather) return;
     const { P: pos, Of, S, NA, N, L } = net;
     const left = L.M.handL.elements[14], right = L.M.handR.elements[14];
     for (let i = NA * 2; i < N; i++) {
@@ -154,7 +202,7 @@ function cradleMoth(P, seat, forewings) {
       const wrist = lerp(left, right, smooth(-.07, .07, x));
       const amount = Math.min(1, smooth(-.06, -.18, z), smooth(.26, .18, Math.abs(x)));
       if (amount === 0 || z >= wrist + .052) continue;
-      const tuck = (wrist + .052 - z) * amount;
+      const tuck = (wrist + .052 - z) * amount * gather;
       pos[j + 2] += tuck; pos[j + 1] += tuck * .18;
       Of[j + 2] = pos[j + 2] - S[j + 2]; Of[j + 1] = pos[j + 1] - S[j + 1];
     }
@@ -235,27 +283,32 @@ async function inside(g) {
   }, 'singer');
   // There is one thing left --------------------------------------------------------------------------------------------------------------
   pl.held = true; pl.pose = 'kneel'; pl.pos.copy(face); pl.yaw = pl.yawT = 0; const mid = V(mp.x + .35, O.y, mp.z + .02), seat = V(mp.x + .70, O.y, mp.z + .02), W = (x, h, z) => mid.clone().add(V(x, h, z)); g.goal(''); await g.only('Sit down', [W(-2.5, .95, .9), W(0, .42, .25), W(-2.2, .82, .8), W(0, .42, .25), 40, 16]);
+  let memories;
   await g.scene_(async () => {
+    const day = prepareDay(g);
     // Round beside it, on her knees; and down; and she doesn't look at it, because sometimes you'd rather nobody did
     pl.p.setFace('low'); m.look = null; ms.eyes = .4; shiver = .8; low = 0; { const L = limber(g, pl, 'kneel'), y1 = yawTo(seat, V(mp.x, 0, mp.z)); g.shot(W(-1.9, .80, 1.9), W(.05, .34, .1), W(-1.3, .72, 2.4), W(.05, .38, .05), 7, ease.io, 40, 37); await g.wait(.7); g.audio.s('grass', { v: .5 }); await shuffle(g, pl, L, V(seat.x + .06, O.y, Math.max(face.z, seat.z + .42)), y1 * .55, 3); await shuffle(g, pl, L, seat.clone().add(V(.10, 0, .04)), y1, 2); pl.p.gaze = V(mp.x, O.y + .35, mp.z); await g.wait(1.3); pl.p.gaze = null; await sink(g, pl, L, seat, Math.PI, { slow: 1.15, hard: .35 }); g.audio.s('grass', { v: .5 }); await g.wait(.5); await curl(g, pl, L); }
     pl.held = true; pl.pos.copy(seat); pl.yaw = pl.yawT = Math.PI; pl.pose = 'sit'; pl.st = { flat: true }; pl.p.gaze = W(.2, .1, 6);
     // Nobody says anything at all
     g.shot(W(-.2, .78, 3.6), W(0, .42, 0), W(-.1, .66, 2.9), W(0, .42, 0), 12, ease.io, 38, 34); g.audio.s('grass'); g.cam.also = () => m.root.position; await g.wait(3.6); shiver = .4; await g.wait(2.4); shiver = 0; pl.p.setFace('empty'); g.audio.s('breath', { v: .5 }); await g.wait(1.6); ms.eyes = .7; m.look = pl.p.J.head.getWorldPosition(V()); await g.wait(1.7);
-    const all = await remember(g, W, { m, ms, see: v => { m.look = v; }, lamp: (p, k) => { if (p) seed.position.copy(p); lampK = k; } });
+    const all = await remember(g, W, day, { ms, see: v => { m.look = v; }, lamp: (p, k) => { if (p) seed.position.copy(p); lampK = k; } });
     pl.p.setFace('tender'); await g.wait(.6); await g.say('Tansy', 'It was a good day.', 'tender'); await g.wait(1.8); await g.say('Tansy', 'Even the bad bits.', 'soft'); await g.wait(1.6);
     // She hums the beginning of it. After a while, somebody hums the end
-    g.shot(W(-.15, .74, 1.75), W(0, .46, 0), W(-.1, .70, 1.55), W(0, .47, 0), 14, ease.io, 36, 32); pl.p.setFace('soft'); pl.p.gaze = W(-.35, .3, .1); g.audio.level(.25, 1); await g.wait(.9); g.audio.s('hum', { n: 3, v: .8 }); await g.wait(3.0); ms.eyes = 1; ms.pose = 'glide'; m.look = pl.p.J.head.getWorldPosition(V()); await g.wait(.7); g.audio.s('moth', { from: 3, to: 5, up: 12, v: .7, slow: .8 }); pl.p.setFace('wow'); await g.wait(2.8); pl.p.setFace('tender'); await g.wait(.5); inside.all = all;
+    g.shot(W(-.15, .74, 1.75), W(0, .46, 0), W(-.1, .70, 1.55), W(0, .47, 0), 14, ease.io, 36, 32); pl.p.setFace('soft'); pl.p.gaze = W(-.35, .3, .1); g.audio.level(.25, 1); await g.wait(.9); g.audio.s('hum', { n: 3, v: .8 }); await g.wait(3.0); ms.eyes = 1; ms.pose = 'glide'; m.look = pl.p.J.head.getWorldPosition(V()); await g.wait(.7); g.audio.s('moth', { from: 3, to: 5, up: 12, v: .7, slow: .8 }); pl.p.setFace('wow'); await g.wait(2.8); pl.p.setFace('tender'); await g.wait(.5); memories = all;
   }, 'day');
   // Whistle
   pl.held = true; pl.pose = 'sit'; pl.st = { flat: true }; { const p0 = W(-.6, .8, 1.9), l0 = W(0, .46, 0); g.cam.shot = { p0, l0, p1: W(-.5, .76, 1.7), l1: l0, dur: 14, t: 0, ease: ease.io, f0: 38, f1: 35 }; } g.goal('Whistle', `Press ${g.input.key('call')}`, null, 'When somebody’s lost, you put a light on, and you whistle'); await g.until(() => g.input.h?.call || g.input.h?.act); g.goal('');
   await g.scene_(async () => {
     pl.held = true; pl.pose = 'sit'; pl.st = { flat: true, restKnees: true };
-    const all = inside.all, cradle = cradleMoth(pl.p, seat, forewings), h1 = V();
+    const all = memories, cradle = cradleMoth(pl.p, seat, forewings), h1 = V();
     g.shot(W(-.5, .72, 1.6), W(.12, .56, .1), W(-.4, .72, 1.4), W(.14, .60, .12), 8, ease.io, 36, 33); g.audio.level(0, .4); pl.p.gaze = W(.4, 1.0, 5); pl.p.play('whistle', { any: true }); g.audio.s('whistle', { v: .22 }); await g.wait(3.1); g.audio.s('moth', { up: 12, v: .8, slow: .75 }); m.look = pl.p.J.head.getWorldPosition(V()); pl.p.gaze = W(-.35, .3, .1); pl.p.setFace('joy'); await g.wait(3.2);
     // And a long way off, by the light, somebody else
     g.audio.s('whistle', { v: .09, pan: .6 }); pl.p.setFace('tender'); g.spark.to(1, 3); g.audio.play('lull'); g.audio.full(1); g.audio.level(.9, 2); await g.wait(2.6);
     // It climbs into her hands
-    g.shot(W(-.73, 1.39, 1.38), W(.10, .39, .21), W(-.85, 1.10, .94), W(.27, .43, .23), 22, ease.io, 38, 31);
+    // Follow the approach from above, settling level with her hands by touchdown.
+    // In profile the antennae clear her eyes and the folded wings reveal her palms.
+    const perchEye = W(-1.22, .79, .42), perchLook = W(.35, .46, .27);
+    g.shot(W(-.67, 1.34, 1.82), W(.05, .27, .19), perchEye, perchLook, 3.4, ease.io, 49, 36);
     const origin = m.root.position.clone();
     let clock = 0;
     m.look = null; pl.p.gaze = m.root.position;
@@ -275,6 +328,7 @@ async function inside(g) {
       ms.flap = .64;
     };
     await g.wait(3.4); m.look = pl.p.J.head.getWorldPosition(V());
+    g.shot(perchEye, perchLook, W(-1.15, .66, .52), W(.35, .5, .275), 18.6, ease.io, 36, 31);
     await g.say('Tansy', 'You weren’t bad.', 'tender'); await g.wait(.7); await g.say('Tansy', 'You were only by yourself.', 'tender'); await g.wait(1.0);
     // It lights, all on its own ----------------------------------------------------------------------------------------------------------------
     { let q = 0; const f = g.each(dt => { q = Math.min(1, q + dt / 3.4); m.lit(lerp(.3, 1, ease.io(q))); m.w.uGlow.value = .55; seed.position.copy(h1); lampK = lerp(.3, 1.5, ease.io(q)); }); void f; } g.audio.s('good'); g.audio.s('moth', { lit: true, v: .5, slow: .7 }); pl.p.setFace('wow'); g.fx.burst(h1.clone(), 40, [2, 1.5, .6], 1.6, .05); await g.wait(2.8); pl.p.setFace('tender'); await g.say('Tansy', 'You can let go of them, you know.', 'tender'); await g.wait(.6); await g.say('Tansy', 'They’ll come back.', 'joy'); await g.wait(.5);

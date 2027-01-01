@@ -1,29 +1,53 @@
 // Osk and Morrow can both move after the player's physics step. Compare
 // their final poses in the ferry's own axes, with distances in metres.
 import * as THREE from 'three';
-import { V, clamp, smooth } from './util.js';
+import { V, smooth } from './util.js';
 
 import { neckK, tailK } from './newt.js';
 import { NK } from './creatures.js';
 import { screen } from './cabin.js';
 
-const inv = new THREE.Matrix4(), p = V(), point = V(), normal = V(), offset = V();
+const inv = new THREE.Matrix4(), p = V(), point = V();
 const rigs = new WeakMap();
+
+// Most forward vertex of the sculpted face (before root scale and head animation).
+const tip = V(0, -.05, -2.61), capPoint = V(), capNormal = V();
+export function morrowTip(ferry, out) {
+  return ferry.head.localToWorld(out.copy(tip));
+}
+
+// Smooth support of the nose in the direction of Morrow's muzzle. Match the
+// tapered ellipsoid in Osk.buildHead, including its small upward curl. The
+// broad sphere alone would leave daylight between their noses in profile.
+const back = V(), support = V();
+export function noseContact(osk, direction, out) {
+  const m = osk.nose.matrixWorld.elements, { x, y, z } = direction;
+  const a = .215 * (m[0] * x + m[1] * y + m[2] * z);
+  const b = .15 * (m[4] * x + m[5] * y + m[6] * z);
+  const c = .15 * (m[8] * x + m[9] * y + m[10] * z);
+  out.set(a, b, c).normalize();
+  // Two normal refinements for the taper. No vertex search or frame history.
+  for (let i = 0; i < 2; i++) {
+    out.set(a * (1 + .22 * out.y) + Math.sign(a) * b * (.02 / .15), b + .22 * a * out.x, c).normalize();
+  }
+  return out.set(.215 * out.x * (1 + .22 * out.y), .15 * out.y + .02 * Math.abs(out.x), .15 * out.z)
+    .applyMatrix4(osk.nose.matrixWorld);
+}
 
 function proxies(g) {
   const { osk, ferry } = g, balls = [], hull = [];
-  const sphere = (joint, x, y, z, r) => balls.push({ joint, at: V(x, y, z), r });
+  const sphere = (joint, x, y, z, r, part = 'head') => balls.push({ joint, at: V(x, y, z), r, part });
   // Use the same bone stations as the walking collision mesh, once per
   // section. Keep the nose separate from the fur and the moving jaw.
   for (const q of g.oskBody.c) if (!q.i && q.b !== 'head')
-    sphere(osk.J[q.b], q.p.x, q.p.y, q.p.z, Math.max(q.hh, q.c.r));
-  sphere(osk.nose, 0, 0, 0, .22);
+    sphere(osk.J[q.b], q.p.x, q.p.y, q.p.z, Math.max(q.hh, q.c.r), q.b);
+  sphere(osk.nose, 0, 0, 0, .22, 'nose');
   sphere(osk.J.head, 0, -.14, -1.31, .37);
   sphere(osk.J.head, 0, -.05, -.85, .55);
   sphere(osk.J.head, 0, 0, -.25, .74);
   for (const side of ['FL', 'FR', 'BL', 'BR']) {
-    sphere(osk.J['leg' + side], 0, -.46, 0, .43);
-    sphere(osk.J['shin' + side], 0, -.48, -.14, .42);
+    sphere(osk.J['leg' + side], 0, -.46, 0, .43, side + ' leg');
+    sphere(osk.J['shin' + side], 0, -.48, -.14, .42, side + ' paw');
   }
   // Reuse the hull sections, seat backs and articulated legs. The world
   // physics boxes are upright. Their source dimensions also work in a roll.
@@ -49,6 +73,10 @@ function prepare(g) {
   f.root.updateWorldMatrix(true, true);
   osk.root.updateWorldMatrix(true, true);
   inv.copy(f.root.matrixWorld).invert();
+  // The upright boxes used for walking extend 27 cm past the face. Bound the two
+  // front sections by the actual moving muzzle plane for nose-to-nose contact.
+  capPoint.copy(tip).applyMatrix4(f.head.matrix).multiplyScalar(NK);
+  capNormal.set(0, 0, -1).applyQuaternion(f.head.quaternion);
   const tail = f.uBe.value, neck = f.uNk.value;
   for (const { s, at } of rig.hull) {
     if (!s) continue;
@@ -64,48 +92,36 @@ function prepare(g) {
   return rig;
 }
 
-// Signed sphere-to-box distance. Keep the normal of the closest pair for
-// projection. If the centre crossed a face, use the nearest exit.
-function nearest({ balls, hull }, shift) {
-  let gap = Infinity;
-  for (const b of balls) {
-    p.copy(b.at).applyMatrix4(b.joint.matrixWorld).applyMatrix4(inv).multiplyScalar(NK).add(shift);
-    for (const h of hull) {
-      const x = p.x - h.at.x, y = p.y - h.at.y, z = p.z - h.at.z;
-      const u = Math.abs(x) - h.x, v = Math.abs(y) - h.y, w = Math.abs(z) - h.z;
+// Read the two final poses once. Never project a character out of a proxy.
+// The next pose (and the camera following it) must see the authored path.
+export function ferryClearance(g, report) {
+  const rig = prepare(g);
+  if (!rig) return Infinity;
+  let gap = Infinity, ball, hull;
+  for (const b of rig.balls) {
+    p.copy(b.at).applyMatrix4(b.joint.matrixWorld).applyMatrix4(inv).multiplyScalar(NK);
+    let cap = point.subVectors(p, capPoint).dot(capNormal);
+    if (b.part === 'nose') {
+      back.copy(capNormal).negate().applyQuaternion(g.ferry.root.quaternion);
+      noseContact(g.osk, back, support).sub(point.setFromMatrixPosition(b.joint.matrixWorld));
+      cap += b.r - support.dot(back);
+    }
+    for (const h of rig.hull) {
+      const u = Math.abs(p.x - h.at.x) - h.x, v = Math.abs(p.y - h.at.y) - h.y, w = Math.abs(p.z - h.at.z) - h.z;
       const d = Math.max(u, v, w);
       if (d >= gap + b.r) continue;
-      point.set(x - clamp(x, -h.x, h.x), y - clamp(y, -h.y, h.y), z - clamp(z, -h.z, h.z));
-      const dist = (d > 0 ? point.length() : d) - b.r;
-      if (dist >= gap) continue;
-      gap = dist;
-      if (d > 0) normal.copy(point).normalize();
-      else normal.set(d === u ? Math.sign(x) || 1 : 0, d !== u && d === v ? Math.sign(y) || 1 : 0,
-        d !== u && d !== v ? Math.sign(z) || 1 : 0);
+      let dist = d > 0 ? point.set(Math.max(0, u), Math.max(0, v), Math.max(0, w)).length() : d;
+      if (h.s && h.s.z < -7) dist = Math.max(dist, cap);
+      if (dist - b.r >= gap) continue;
+      gap = dist - b.r;
+      ball = b;
+      hull = h;
     }
   }
+  if (report && gap < -.002) {
+    const part = !hull.s ? 'windscreen' : hull.s.leg ? 'leg' : hull.s.z < -7 ? 'muzzle' :
+      hull.s.z > 8 ? 'tail' : 'hull';
+    report.hit('Osk · ' + ball.part, 'Morrow · ' + part, -gap);
+  }
   return gap;
-}
-
-export function ferryClearance(g) {
-  const rig = prepare(g);
-  return rig ? nearest(rig, offset.set(0, 0, 0)) : Infinity;
-}
-
-export function separateFerry(g) {
-  const rig = prepare(g);
-  if (!rig) return;
-  offset.set(0, 0, 0);
-  for (let pass = 0; pass < 8; pass++) {
-    const gap = nearest(rig, offset);
-    if (gap >= .015) break;
-    offset.addScaledVector(normal, .016 - gap);
-  }
-  if (!offset.lengthSq()) return;
-  offset.applyQuaternion(g.ferry.root.quaternion);
-  g.osk.root.position.add(offset);
-  if (g.pl.mode === 'fly' || g.pl.mode === 'osk') {
-    g.pl.pos.add(offset);
-    if (g.jRide) g.juni.pos.add(offset);
-  }
 }

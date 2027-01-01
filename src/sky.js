@@ -1,7 +1,7 @@
 // Sky dome, sun/moon light, chapter atmospheres, rain, lightning, cloud sea.
 import * as THREE from 'three';
 import { U, GLSL, tex, toon } from './gfx.js';
-import { HTEX } from './terrain.js';
+import { HTEX, MILL_COVER } from './terrain.js';
 import { V, lerp, clamp, rng, smooth, TAU, ease } from './util.js';
 
 // Palettes follow the swatches on the concept board, one per chapter.
@@ -83,10 +83,35 @@ export class Sky {
     const n = 5200, R = rng(3), pos = new Float32Array(n * 6), seed = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) { const x = R(), y = R(), z = R(), s = R(); pos.set([x, y, z, x, y, z], i * 6); seed.set([s, s + 2], i * 2); }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); rg.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
-    this.rainU = { ...U, amt: { value: 0 }, roof: { value: 0 }, shed: { value: new THREE.Vector4() } };
+    this.rainU = { ...U, amt: { value: 0 }, shed: { value: new THREE.Vector4() } };
     this.rain = new THREE.LineSegments(rg, new THREE.ShaderMaterial({ uniforms: this.rainU, transparent: true, depthWrite: false,
-      vertexShader: GLSL + `attribute float seed;uniform float amt;uniform vec4 shed;varying float a;void main(){ float e=step(1.5,seed),s=fract(seed); vec3 L=vec3(46.,30.,46.); vec3 v=vec3(3.2*uWind*.6,-26.-s*9.,1.); vec3 p=position*L+v*uTime; p=mod(p-cameraPosition+L*.5,L)-L*.5+cameraPosition; p-=e*v*.028; a=(1.-e*.9)*step(s,amt)*smoothstep(23.,12.,length(p.xz-cameraPosition.xz))*smoothstep(.6,2.5,length(p-cameraPosition)); if(shed.w>.05) a*=1.-step(p.y,shed.y)*smoothstep(shed.w,shed.w*.8,length(p.xz-shed.xz)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-      fragmentShader: GLSL + 'varying float a;uniform float roof;void main(){ if(a<.01)discard; gl_FragColor=vec4(mix(uFogCol,vec3(.85,.92,1.1),.55)+uFlash,a*.42*(1.-roof)); }' }));
+      vertexShader: GLSL + `
+        attribute float seed;
+        uniform float amt;
+        uniform vec4 shed;
+        varying float a;
+        varying vec3 dropPosition;
+        void main(){
+          float e=step(1.5,seed),s=fract(seed);
+          vec3 L=vec3(46.,30.,46.);
+          vec3 v=vec3(3.2*uWind*.6,-26.-s*9.,1.);
+          vec3 p=position*L+v*uTime;
+          p=mod(p-cameraPosition+L*.5,L)-L*.5+cameraPosition;
+          p-=e*v*.028;
+          a=(1.-e*.9)*step(s,amt)*smoothstep(23.,12.,length(p.xz-cameraPosition.xz))*smoothstep(.6,2.5,length(p-cameraPosition));
+          if(shed.w>.05) a*=1.-step(p.y,shed.y)*smoothstep(shed.w,shed.w*.8,length(p.xz-shed.xz));
+          dropPosition=p;
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        }`,
+      // A streak can span the eave. Clip its covered portion, leaving the
+      // outdoor rain and the separate drops falling off the tiles intact.
+      fragmentShader: GLSL + MILL_COVER + `
+        varying float a;
+        varying vec3 dropPosition;
+        void main(){
+          if(a<.01 || underMillRoof(dropPosition)) discard;
+          gl_FragColor=vec4(mix(uFogCol,vec3(.85,.92,1.1),.55)+uFlash,a*.42);
+        }` }));
     this.rain.frustumCulled = false; this.scene.add(this.rain);
 
     // Lightning bolt
@@ -115,7 +140,7 @@ export class Sky {
     this.boltOn = this.bolt.visible = false;
     this.boltT = U.uFlash.value = 0;
     this.nextBolt = 4;
-    this.rainU.shed.value.w = this.rainU.roof.value = 0;
+    this.rainU.shed.value.w = 0;
     this.indoor = false;
   }
   shadowSize(s) { const c = this.sun.shadow.camera; this.shR = s; c.left = c.bottom = -s; c.right = c.top = s; c.updateProjectionMatrix(); }

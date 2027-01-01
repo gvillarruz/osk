@@ -4,7 +4,7 @@ import { toro, graniteMat } from './supper.js';
 import * as THREE from 'three';
 import { U, GLSL, tex, toon, paint, merge, mesh, place, tube, ball, cyl, box, glowSprite } from './gfx.js';
 import { V, rng, TAU, clamp, lerp, smooth, hyp, col, noise, polyDist } from './util.js';
-import { heightAt, PLACES, PATHS, ZONES, inZone, ZGL, HTEX, FARMS } from './terrain.js';
+import { heightAt, PLACES, PATHS, ZONES, inZone, ZGL, HTEX, FARMS, MILL_COVER } from './terrain.js';
 import { rockMat, plainMat, arch, canopy, leafOf, partsOf } from './flora.js';
 import { roofGeo, gableEnd, uvs, mats } from './buildings.js';
 import { Sprout } from './creatures.js';
@@ -144,7 +144,7 @@ export class Scenery {
     const bl = []; for (let i = 0; i < 6; i++) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, .95, .06, 0, .56, .5, .26, 0, 0, 0, .56, .5, .26, .2, .34, .12], 3)); g.computeVertexNormals(); bl.push(place(paint(g, ['#e8483a', '#ffb52e', '#2f9fd0', '#f27aa8', '#58b368', '#fff4dc'][i]), 0, 0, 0, 0, 0, i / 6 * TAU)); } bl.push(place(ball(.1, GOLD, 8, 6), 0, 0, .06)); const im = new THREE.InstancedMesh(merge(bl), toon({ key: 'pinw', vc: true, side: THREE.DoubleSide, back: .5, uniforms: { windTime: this.windTime }, vhead: 'uniform float windTime;', vert: '{ float pa=-uTime*1.5-windTime*3.2+instanceMatrix[3].x*3.; transformed.xy=mat2(cos(pa),sin(pa),-sin(pa),cos(pa))*transformed.xy; }' }), this.spin.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); this.spin.forEach((s, i) => { m.compose(V(s[0], s[1], s[2]), q.setFromEuler(e.set(0, s[3], 0)), V(s[4], s[4], s[4])); im.setMatrixAt(i, m); }); im.frustumCulled = false; this.scene.add(im);
   }
   petals() { // blossom in the open, gold and scarlet leaves in the groves, always on the wind
-    const n = this.nPet = 1500; this.petU = { ...U, filming: this.filming, windTime: this.windTime, map: { value: tex.petal }, amt: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, leaf: { value: 0 }, mul: { value: 1 }, top: { value: 24 } }; this.pet = new THREE.Mesh(this.ig(new THREE.PlaneGeometry(1, 1, 1, 2), n, () => [[R(), R(), R(), R()], [R(), R(), R(), R()]]), new THREE.ShaderMaterial({ uniforms: this.petU, side: THREE.DoubleSide, vertexShader: GLSL + HTEX + ZGL + `attribute vec4 aA,aB;uniform bool filming;uniform float amt,leaf,mul,top,windTime;uniform vec3 tint;varying vec2 vU;varying vec3 wp,vT;varying float vF;
+    const n = this.nPet = 1500; this.petU = { ...U, filming: this.filming, windTime: this.windTime, map: { value: tex.petal }, amt: { value: 1 }, tint: { value: new THREE.Color(1, 1, 1) }, leaf: { value: 0 }, mul: { value: 1 }, top: { value: 24 } }; this.pet = new THREE.Mesh(this.ig(new THREE.PlaneGeometry(1, 1, 1, 2), n, () => [[R(), R(), R(), R()], [R(), R(), R(), R()]]), new THREE.ShaderMaterial({ uniforms: this.petU, side: THREE.DoubleSide, vertexShader: GLSL + HTEX + ZGL + MILL_COVER + `attribute vec4 aA,aB;uniform bool filming;uniform float amt,leaf,mul,top,windTime;uniform vec3 tint;varying vec2 vU;varying vec3 wp,vT;varying float vF;
       void main(){ vec3 L=vec3(52.,17.,52.); float t=uTime*(.7+.6*aB.x); vec3 p=aA.xyz*L; p.y-=t*.85; p.xz+=vec2(.92,.36)*(t*1.2+windTime*1.5*(.7+.6*aB.x))+vec2(sin(t*1.1+aB.y*20.),cos(t*.9+aB.z*20.))*1.1; p.y+=sin(t*1.6+aB.w*20.)*.5; p=mod(p-cameraPosition+L*.5,L)-L*.5+cameraPosition; float gh=max(hT(p.xz).r,0.);
         float n=zn(p.xz),gk=z_ginkgo(p.xz,n),mp=z_maple(p.xz,n),pm=z_pampas(p.xz,n); float mv=max(step(.5,mp)*step(aB.z,.85),step(aB.z,leaf)); vT=tint*1.05; if(gk>.5) vT=vec3(1.05,.78,.18)*1.15; if(pm>.5) vT=vec3(1.1,1.12,1.02); vF=mv; vU=vec2((uv.x+mv)*.5,uv.y);
         // Taper to zero on both sides of the camera-relative wrap boundary.
@@ -155,6 +155,7 @@ export class Scenery {
           size=1.-smoothstep(.40,.50,max(max(edge.x,edge.y),edge.z));
           size*=smoothstep(0.,.05,density-aA.w)*smoothstep(.03,.45,altitude)*(1.-smoothstep(top-1.,top,altitude));
         }
+        if(underMillRoof(p)) size=0.;
         float sz=(.11+.09*aB.w)*smoothstep(.5,1.5,distance(p,cameraPosition))*(1.+.6*max(mv,step(.5,gk)))*size; float a=t*(1.5+aB.x*2.)+aB.y*30.,b=t*(1.1+aB.z*2.)+aB.w*30.; vec3 q=vec3(position.xy*sz,position.y*position.y*sz*.8); q.yz=mat2(cos(a),sin(a),-sin(a),cos(a))*q.yz; q.xz=mat2(cos(b),sin(b),-sin(b),cos(b))*q.xz; wp=p+q; gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.); }`, fragmentShader: GLSL + 'uniform sampler2D map;varying vec2 vU;varying vec3 wp,vT;varying float vF;void main(){vec4 t=texture2D(map,vU);if(t.a<.45)discard;vec3 vd=normalize(wp-cameraPosition);vec3 c=t.rgb*vT*(uAmb*.8+uSunCol*(.55+.7*pow(max(dot(vd,uSunDir),0.),3.)));gl_FragColor=vec4(fogged(c,wp),1.);}' })); this.pet.frustumCulled = false; this.scene.add(this.pet);
   }
   butterflies() {
