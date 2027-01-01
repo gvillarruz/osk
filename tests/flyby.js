@@ -10,6 +10,7 @@ import { V } from '../src/util.js';
 import { morrowPass } from '../src/morrowPass.js';
 import { ferryClearance } from '../src/ferryContact.js';
 import { CollisionReport } from '../src/collisionReport.js';
+import { REVIEW_SCENES } from '../src/reviewCatalog.js';
 
 // Move the *test fixture* into a known overlap. The live monitor may log
 // the problem but must leave both poses and their passengers exactly alone.
@@ -23,7 +24,7 @@ function checkReport(g) {
   log.begin('breakfast');
   for (let i = 0; i < 30; i++) log.update(fixture, 1 / 60);
   const [first] = log.records;
-  if (log.records.length !== 1 || first.number !== 79 || first.samples !== 30 || !(first.depth > 0) ||
+  if (log.records.length !== 1 || first.number !== REVIEW_SCENES.findIndex(s => s.id === 'breakfast') + 1 || first.samples !== 30 || !(first.depth > 0) ||
       !first.a.startsWith('Osk') || !first.b.startsWith('Morrow')) throw Error('Missing or repeated collision report');
   if (!osk.root.position.equals(target) || !ferry.root.position.equals(target) ||
       !rider.equals(V(2, 3, 4)) || !passenger.equals(V(5, 6, 7))) throw Error('Collision report moved a rig');

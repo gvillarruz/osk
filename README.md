@@ -1,6 +1,7 @@
 # Tansy & the Night Ferry
 
-A 3D story-adventure in three.js. A field last summer, seven chapters over one night, a wet Tuesday, an autumn field, then free roam.
+A 3D story-adventure in three.js. A field last summer, seven chapters over one night, a valley with the life drunk out of it, a sunrise that brings it back,
+a wet Tuesday, an autumn field, then free roam.
 No build step and nothing to install except a browser. It needs an internet connection
 the first time, because three.js and the fonts load from public CDNs.
 
@@ -139,7 +140,12 @@ The First Moth is what happens to somebody who goes on feeling like that all alo
 swallowing lights and never feels any of them. Its cold shadow passes just after one of the girls has felt by herself. It isn't
 beaten, and it isn't fixed either. Tansy sits down beside it.
 
-Scene 67 brings back three moments in moving points of light — giving Juniper the daisy,
+By then it has grown so strong that it drinks the life out of the whole valley: the colour, the leaves, the grass, the
+flowers, the lake. What is left is cracked, grey and silent, and the sisters have to walk across it to the only flower still
+standing. It stays like that through everything that follows. The lights go home first, in the dark. Then the sun comes up, and
+the valley comes back from that one daisy outwards: grass, then trees, then the lake and its lotus flowers, the mill, and Gran.
+
+Scene 70, “The day in lights”, brings back three moments in moving points of light — giving Juniper the daisy,
 touching Osk’s nose and sitting together by the sea. The game stores depth, colour and
 motion only in your browser. Direct review and missing recordings use 3D captures of
 those same scenes included with the game.
@@ -154,7 +160,7 @@ It doesn't end with everything mended. Some mornings are still wet Tuesdays, and
 4. Above the Clouds: breaking thorns off the sky lanterns, the quarrel, and what comes up out of the clouds
 5. The Midnight Rescue: alone in the storm, a wild ride down the flood on Morrow, finding Juniper, and sitting down next to her
 6. The Light Returns: soup by Gran's stove and the winter she never talks about, relighting the lighthouse, bringing the moths in, and the one that is still out there
-7. The First Moth: the knots in its wings, the dark inside it, the last flight over the valley, one wet Tuesday, the big field in autumn, and flying nowhere in particular over all of it
+7. The First Moth: it drinks the valley grey, the last daisy, the knots in its wings, the dark inside it, the last flight, the sunrise that brings everything back, one wet Tuesday, the big field in autumn, flying nowhere in particular over all of it, and over the clouds with the sky rays
 8. Free roam: 24 wish-moths, Osk and Morrow to ride, any sky you like, and a visitor on moonlit nights
 
 ## Where things are
@@ -198,7 +204,7 @@ It doesn't end with everything mended. Some mornings are still wet Tuesdays, and
 | `src/soar.js` | The very end: free over the whole valley, and the choice of where to go next |
 | `src/player.js`, `src/physics.js`, `src/input.js` | Movement, camera, collisions, controls |
 | `src/gfx.js`, `src/textures.js` | Painted look, lens blur, reflections in the water and generated textures |
-| `src/music.js` | The score: eighteen original pieces and the instruments that play them |
+| `src/music.js` | The score: twenty-seven original pieces and the instruments that play them |
 | `src/audio.js` | Sound effects, ambience, echo and volume |
 | `src/mix.js` | How loud every piece of music and every sound should be, and which sounds make the music step back |
 | `src/voice.js` | Osk's voice: yawns, grunts, purrs and hums |
@@ -213,3 +219,8 @@ It doesn't end with everything mended. Some mornings are still wet Tuesdays, and
 | `src/limbs.js`, `src/settle.js` | Keeping hands out of clothes and faces; sitting down and getting settled |
 | `src/ready.js` | Getting each chapter ready before it is seen, so nothing stutters |
 | `src/hide.js` | The bank of moss Osk is asleep under |
+| `src/blight.js` | How the valley withers and comes back: one wave through ground, grass, leaves, water and sky |
+| `src/barren.js`, `src/daisy.js` | The First Moth drinking the valley, the walk across it, and the last daisy |
+| `src/daybreak.js` | Sunrise, and everything growing back |
+| `src/mantas.js`, `src/cloudsea.js` | The flight with the sky rays, and the sea of cloud they swim in |
+| `src/collisionReport.js`, `src/morrowPass.js` | The log of overlaps, and Morrow's two leaps beside Osk |
