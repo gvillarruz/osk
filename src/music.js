@@ -75,6 +75,26 @@ export const SONGS = {
     B: { ch: 'Gm Bm C F#', m: 'G4:2 Bb4:2 | F#4:4 | E4:2 G4:2 | F#4:3 C#4:1', c: 'Bb3:4 | D4:4 | C4:4 | A#3:4' },
     E: { ch: 'Bm Bm', m: 'F#5:4 | F5:4' } },
     form: [['O', { drone: .9, ped: 35, heart: .5, scrape: .35, perc: 'heart' }], ['A', { lead: 'cello', drone: 1.1, ped: 35, brass: 1, scrape: .8, wail: .5, perc: 'heart', heart: .9 }], ['B', { lead: 'choir', counter: 'cello', drone: 1.1, brass: 1.1, scrape: 1, wail: .8, perc: 'heart', heart: 1, dyn: 1.1, to: 1 }], ['E', { lead: 'choir', drone: .8, ped: 35, scrape: 1, perc: 'heart', heart: 1.1, dyn: .9, to: 3 }]] },
+  // The night it drank the valley. A: nothing is wrong, and there is a moon. B: her whistle, stretched out and sliding down and down over the low note, while
+  // everything goes. C: afterwards, a music box with some of its teeth gone
+  wither: { bpm: 60, beats: 4, grim: 1, sec: {
+    A: { ch: 'D GM7 D9 As', m: 'F#5:1 A5:1 D6:2 | C#6:1 A5:3 | F#5:1 A5:1 E6:2 | C#6:4' },
+    B: { ch: 'Bm C Gm F# Bm F C F#', m: 'F#5:2 D5:2 | E5:2 C5:2 | D5:2 Bb4:2 | C#5:4 | B4:2 F#4:2 | C5:2 A4:2 | G4:2 E4:2 | F#4:4', c: 'B3:4 | G3:4 | Bb3:4 | A#3:4 | D4:4 | F3:4 | E4:4 | C#4:4' },
+    C: { ch: 'Bm Bm G G Em Em F#s F#s', m: '-:4 | F#5:1 A5:1 -:2 | -:4 | D5:3 -:1 | -:4 | E5:2 D5:2 | -:4 | -:4' } },
+    form: [['A', { lead: 'box', arp: 'hold', pad: .7, choir: .25, bass: .3, to: 0 }], ['B', { lead: 'violin', counter: 'horn', arp: 'trem', drone: 1, brass: .9, every: 2, scrape: .6, wail: .8, perc: 'heart', heart: 1, dyn: 1.08, to: 1 }], ['C', { lead: 'box', pad: .5, drone: .25, bass: .2, dyn: 1.2, to: 2 }]] },
+  // A valley with nothing in it. A: one breathy flute and the wind. B: one flower
+  barren: { bpm: 50, beats: 4, grim: 1, sec: {
+    A: { ch: 'Bm Bm GM7 Em Bm Bm G F#s', m: '-:4 | F#4:2 A4:2 | B4:4 | -:4 | -:4 | D5:2 A4:2 | B4:2 G4:2 | F#4:4' },
+    B: { ch: 'GM7 D9 Em7 As D GM7 Em7 A', m: 'F#5:1 A5:1 D6:2 | C#6:4 | -:4 | B4:1 D5:1 A4:2 | F#5:1 A5:1 E6:2 | D6:4 | -:4 | -:4', c: 'B3:4 | A3:2 D4:2 | G3:4 | E4:2 C#4:2 | F#4:4 | D4:4 | B3:2 G3:2 | C#4:4' } },
+    form: [['A', { lead: 'shaku', drone: .35, pad: .4, to: 0 }], ['B', { lead: 'box', counter: 'cello', arp: 'hold', pad: .6, bass: .3, to: 1 }]] },
+  // The morning it all came back: the family tune, which has been a whistle, a waltz and a music box, and is now the whole valley at once. A: before anything
+  // happens. B: it gets out. C: it gets everywhere. Z: two people sitting in it
+  daybreak: { bpm: 92, beats: 3, sec: {
+    A: { ch: 'D GM7 D A9 D GM7 Em7 As', m: '-:3 | F#5:1 A5:1 D6:1 | C#6:3 | -:3 | -:3 | F#5:1 A5:1 E6:1 | D6:3 | -:3' }, B: WALTZ.A, C: WALTZ.C,
+    Z: { ch: 'GM7 A F#m7 Bm7 Em7 A7 D D', m: 'F#4:1 A4:1 D5:1 | C#5:2 A4:1 | A4:1 C#5:1 E5:1 | D5:3 | G4:1 B4:1 D5:1 | C#5:1 B4:1 E4:1 | F#4:3 | -:3', c: 'D4:3 | E4:3 | C#4:3 | F#4:3 | B3:3 | E4:2 G4:1 | A3:3 | D4:3' } },
+    form: [['A', { lead: 'box', pad: .7, arp: 'hold', bass: .2, dyn: 1.25, to: 0 }], ['B', { lead: 'violin', counter: 'horn', dbl: 'flute', arp: 'rolling', pad: 1.1, choir: .8, bass: 1.1, perc: 'swell', dyn: 1.06 }], ['C', { lead: 'violin', counter: 'horn', dbl: 'flute', arp: 'rolling', pad: 1.25, choir: 1.1, bass: 1.2, perc: 'swell', dyn: 1.18, to: 1 }], ['Z', { lead: 'piano', counter: 'cello', arp: 'broken', pad: .9, choir: .4, bass: .6, dyn: .92, to: 3 }]] },
+  // Nine big quiet animals, and one that is not one of them and doesn't mind. The tune of the islands, with all the time in the world
+  glide: { bpm: 84, beats: 4, get sec() { return SONGS.soar.sec; }, form: [['K', { lead: 'flute', counter: 'cello', arp: 'rolling', pad: 1, choir: .8, bass: .7, perc: 'swell' }], ['X', { lead: 'violin', counter: 'horn', dbl: 'flute', arp: 'rolling', pad: 1.2, choir: 1.1, bass: 1.1, perc: 'swell', dyn: 1.12 }], ['Z', { lead: 'piano', counter: 'cello', arp: 'broken', pad: .9, choir: .5, bass: .6, dyn: .9 }]] },
   // The same creature, going away from you very fast with something that is yours
   mothrun: { bpm: 96, beats: 4, grim: 1, sec: {
     A: { ch: 'Bm Bm C C Gm Gm F# F#', m: 'B3:3 D4:1 | F#4:4 | E4:3 G4:1 | C4:4 | Bb3:3 D4:1 | G4:4 | F#4:2 E4:2 | C#4:4', c: 'F#4:4 | D4:4 | G4:4 | E4:4 | D4:4 | Bb3:4 | C#4:4 | A#3:4' },
