@@ -47,7 +47,7 @@ const F = .10, H = .16, A = .24, B = .30, SEATS = {
   // Small creatures
   peep: [-40.2, -37, A], frog: [-31.1, -32, H], bird: [-43.4, -42, A], lark: [-45.4, -43, A], cricket: [-50, -48, F], hiss: [-43.2, -35, H],
   // Things that are nearly music
-  collect: [-22.1, -26, A], ting: [-27.1, -27, A], seed: [-23.2, -26.5, A], pad: [-14.1, -23, A], bloom: [-28, -28, A], bounce: [-28.8, -29, H], spring: [-17, -24, A], clock: [-24, -28, A], chime: [-18.7, -22, B, 3, 1], bell: [-22.5, -25, B, 2, .8], ding: [-16.7, -17, B, 5, 1], tune: [-24.5, -25, B], ray: [-27.4, -28, B], hum: [-18.1, -24, A, 3, 1],
+  collect: [-22.1, -26, A], ting: [-27.1, -27, A], seed: [-23.2, -26.5, A], pad: [-14.1, -23, A], bloom: [-28, -28, A], bounce: [-28.8, -29, H], spring: [-17, -24, A], clock: [-24, -28, A], chime: [-18.7, -22, B, 3, 1], bell: [-22.5, -25, B, 2, .8], ding: [-16.7, -17, B, 5, 1], tune: [-24.5, -25, B], ray: [-27.4, -28, B], cloud: [-30.0, -29, A], hum: [-18.1, -24, A, 3, 1],
   good: [-12.3, -21.5, B, 3, .6], big: [-10, -18, B, 5, 1], gong: [-17, -21, B, 3, 1.2], windback: [-17.4, -19.5, B, 10, 4.4], rainback: [-23, -22, B, 10, 5.5], skyback: [-14.7, -18.5, B, 10, 6],
   // The valley, going and coming back
   drink: [-18.9, -21.5, H, 3, 3], wither: [-37.5, -28, H], unfold: [-19.6, -25, A], regrow: [-18.1, -21.5, A, 2, 1.5], leafout: [-35.8, -28, A], fill: [-34.1, -27, A],
@@ -58,7 +58,7 @@ const F = .10, H = .16, A = .24, B = .30, SEATS = {
   // Weather, and the very big
   gust: [-28.2, -27, H], gale: [-28.2, -26, H], beat: [-27.3, -25, H], flap: [-40, -35, F], smash: [-18, -20, B, 4, .4], through: [-14, -20, B, 5, .7], thunder: [-9.3, -15, B, 4, .6],
   // Osk
-  'osk:yawn': [-10.3, -16, A, 6, 3.4], 'osk:yawnS': [-12.9, -20, A, 3, 1.6], 'osk:growl': [-19.2, -24, H], 'osk:low': [-20.5, -26, H], 'osk:purr': [-19.3, -26, F], 'osk:hm': [-15.5, -24, H], 'osk:ask': [-14.9, -23.5, H], 'osk:chuff': [-17.6, -25, H], 'osk:joy': [-12.7, -20, A, 2, .8], 'osk:grunt': [-19.3, -25, H], 'osk:heave': [-17.6, -23, H], 'osk:yelp': [-18.2, -22, H], 'osk:whine': [-18.5, -25, A], 'osk:oh': [-15.6, -23, H], 'osk:sigh': [-22.6, -27, H], 'osk:huff': [-28.5, -29, F], 'osk:pant': [-34.8, -35, F], 'osk:snore': [-22.7, -29, H], 'osk:roar': [-11.1, -14, B, 8, 1.8], 'osk:name': [-13.4, -20, A, 4, 1.2],
+  'osk:yawn': [-10.3, -16, A, 6, 3.4], 'osk:yawnS': [-12.9, -20, A, 3, 1.6], 'osk:growl': [-19.2, -24, H], 'osk:low': [-20.5, -26, H], 'osk:purr': [-19.3, -26, F], 'osk:hm': [-15.5, -24, H], 'osk:ask': [-14.9, -23.5, H], 'osk:chuff': [-17.6, -25, H], 'osk:joy': [-12.7, -20, A, 2, .8], 'osk:song': [-11.8, -20.5, A, 2, 3.2], 'osk:grunt': [-19.3, -25, H], 'osk:heave': [-17.6, -23, H], 'osk:yelp': [-18.2, -22, H], 'osk:whine': [-18.5, -25, A], 'osk:oh': [-15.6, -23, H], 'osk:sigh': [-22.6, -27, H], 'osk:huff': [-28.5, -29, F], 'osk:pant': [-34.8, -35, F], 'osk:snore': [-22.7, -29, H], 'osk:roar': [-11.1, -14, B, 8, 1.8], 'osk:name': [-13.4, -20, A, 4, 1.2],
 };
 const SPEAKS = /^(osk|morrow|gasp|hum|sigh|breath|whistle|shock|blip|moth)/;
 export function seat(k) { const s = SEATS[k] || [0, 0, .12]; return { g: 10 ** (clamp(s[1] - s[0], -12, 11) / 20), air: s[2] || 0, dip: s[3] || 0, hold: s[4] || 0, talk: SPEAKS.test(k) }; }
