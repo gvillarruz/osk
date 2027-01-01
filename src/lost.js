@@ -258,7 +258,7 @@ async function inside(g) {
     // Follow the approach from above, settling level with her hands by touchdown.
     // In profile the antennae clear her eyes and the folded wings reveal her palms.
     const perchEye = W(-1.22, .79, .42), perchLook = W(.35, .46, .27);
-    g.shot(W(-.73, 1.39, 1.38), W(.10, .39, .21), perchEye, perchLook, 3.4, ease.io, 38, 36);
+    g.shot(W(-.67, 1.34, 1.82), W(.05, .27, .19), perchEye, perchLook, 3.4, ease.io, 49, 36);
     const origin = m.root.position.clone();
     let clock = 0;
     m.look = null; pl.p.gaze = m.root.position;
