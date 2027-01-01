@@ -66,7 +66,10 @@ export const REVIEW_SCENES = [
   { chapter: 5, id: 'sky', title: 'Restoring the sky' },
   { chapter: 5, id: 'beacon', title: 'Relighting the beacon' },
   { chapter: 5, id: 'one-more', title: 'One more moth' },
+  { chapter: 5, id: 'withering', title: 'The First Moth drinks the valley' },
   // The First Moth
+  { chapter: 6, id: 'grey-valley', title: 'Over the grey valley' },
+  { chapter: 6, id: 'last-daisy', title: 'The last daisy' },
   { chapter: 6, id: 'knots', title: 'The knots in its wings' },
   { chapter: 6, id: 'folded-wings', title: 'Inside the folded wings' },
   { chapter: 6, id: 'hollow', title: 'Juniper lights the way' },
@@ -80,6 +83,7 @@ export const REVIEW_SCENES = [
   { chapter: 6, id: 'lanterns', title: 'A sky full of lanterns' },
   { chapter: 6, id: 'feeling', title: 'Some days it will come back' },
   { chapter: 6, id: 'farewell', title: 'The last light goes home' },
+  { chapter: 6, id: 'daybreak', title: 'The valley wakes up' },
   { chapter: 6, id: 'home-again', title: 'Home again with Gran' },
   { chapter: 6, id: 'tuesday', title: 'One wet Tuesday' },
   { chapter: 6, id: 'quilt', title: 'At the edge of the quilt' },
@@ -87,4 +91,5 @@ export const REVIEW_SCENES = [
   { chapter: 6, id: 'autumn', title: 'The autumn race begins' },
   { chapter: 6, id: 'turnip', title: 'The big tree and the swing' },
   { chapter: 6, id: 'breakfast', title: 'Back by breakfast' },
+  { chapter: 6, id: 'rays', title: 'Over the clouds with the sky rays' },
 ];

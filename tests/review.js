@@ -164,7 +164,7 @@ export async function testReview({ full = false } = {}) {
       if (scene.id === 'wings') checkMemories(g, false);
       const outdoors = ['sprouts', 'oak-race', 'race-finish'].includes(scene.id);
       const finish = scene.id === 'race-finish';
-      let fixed = null, last = null, walked = 0, rings = 0;
+      let fixed = null, last = null, walked = 0, rings = 0, settled = 0;
       const tick = async () => {
         if (g.ui.full && g.ui.ts > .5) g.input.hit.act = true;
         g.step(.05);
@@ -185,7 +185,9 @@ export async function testReview({ full = false } = {}) {
           walked += distance;
           (last ||= V()).copy(g.juni.pos);
         }
-        if (scene.id === 'first-touch' && g.cut && !viewer.ended) {
+        // Playing on from the scene before, her arm takes a tenth of a
+        // second to arrive.
+        if (scene.id === 'first-touch' && ++settled > 3 && g.cut && !viewer.ended) {
           // Measure in the animated nose's frame so a stale world target
           // can't pass while his breathing pulls him away from either palm.
           for (const side of ['R', 'L']) {

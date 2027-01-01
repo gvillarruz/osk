@@ -15,6 +15,7 @@ import { pondKit } from './pond.js';
 import { Bloom, PAIRS } from './bloom.js';
 import { Whale } from './whales.js';
 import { Shoal } from './flyfish.js';
+import { mantas } from './mantas.js';
 const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z)), rnd = (a, b) => a + Math.random() * (b - a);
 // Up over the hill behind the big tree, round Gran's roof, along the lane and across the top of the forest, down on to the pond, up through the
 // islands, off the edge of the last of them, out over the sea, round the lamp, and home the long way
@@ -27,7 +28,7 @@ export async function soar(g) {
   const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); c.arcLengthDivisions = 1400; const LEN = c.getLength(), at = pts.map((q, i) => { let k = i / pts.length, d = 1e9; for (let j = 0; j <= 900; j++) { const e = c.getPointAt(j / 900, lift.v ||= V()).distanceToSquared(q); if (e < d) { d = e; k = j / 900; } } return k; });
   // Everybody in their places
   g.stgKeep = true; g.stg.apply(ALLOFIT); g.sky.to('golden', .01); g.killY = -60; g.canCurl = false; g.oskScript = true; g.jRide = true; b.noBeam = true; pl.held = juni.held = true; juni.pose = 'ride'; pl.pose = 'idle'; pl.setMode('fly'); pl.st = {}; juni.st = {}; pl.fly.speed = 6; pl.fly.bank = 0; for (const q of [pl, juni]) { q.p.root.visible = true; q.p.letGo(); q.p.stop(); q.p.gaze = null; q.goal = q.auto = null; } osk.root.visible = true; osk.mood = 'happy'; osk.lookAt = false; g.brolly.visible = false; g.spark.follow = false; g.spark.set(1); P.glad = Q.glad = 1; g.ui.goal(); g.killY = -60;
-  const pond = pondKit(g), leaf = new Flutter(g, 260, { leaf: true }), pet = new Flutter(g, 150, { glow: .1 }), rays = new RayFlock(g, [2.1, 2.6, 3.3, 4.6]);
+  const pond = pondKit(g), leaf = new Flutter(g, 260, { leaf: true }), pet = new Flutter(g, 150, { glow: .1 }), rays = new RayFlock(g, [2.1, 2.6, 3.3, 4.6, 6.6, 1.3, 1.1]); rays.rays.slice(4).forEach(r => { r.away = true; });
   const FM = g.theMoth(), M = FM.root; FM.calm(); FM.lit(1); FM.scare = 0; FM.smoke.visible = false; M.visible = false; const court = new Moths(g.scene, 220); g.scope.o.push(court.m); court.u.amt.value = 0; court.u.rad.value = 17; court.u.sz.value = .3; court.u.op.value = .55;
   const S = { u: 0, s: 0, t: 0, v: 0, go: false, orb: 0, th: 0, ax: 0, ay: 0, moth: 0, arms: 0, armsT: 0, done: {} }, A = { p: V(), q: V(), F: V(), R: V() }, U3 = V(0, 1, 0), once = (k, f) => { if (!S.done[k]) { S.done[k] = 1; f(); } }, tq = V(), tw = V(), fp = V();
   { const y0 = pts[0].clone(); o.pos.copy(y0); c.getTangentAt(.002, A.q); o.yaw = Math.atan2(-A.q.x, -A.q.z); }
@@ -46,15 +47,15 @@ export async function soar(g) {
   const fly = g.each(dt => {
     S.t += dt; const h0 = Math.max(heightAt(o.pos.x, o.pos.z), wl), ground = S.u < at[3];
     // As fast as the hill makes him: slow going up, and very fast coming down
-    const want = !S.go ? 0 : ground ? lerp(4, 15, smooth(0, at[3], S.u)) : S.orb ? 15 : S.u > sea(-6) && S.u < at[38] - .004 ? 18.5 : clamp(25.5 - A.q.y * 13 + (pl.whirl ? 3 : 0), 18.5, 41); S.v = damp(S.v, want, ground ? 1.6 : 1.1, dt); pl.fly.speed = S.v;
-    if (!S.orb) { S.s = Math.min(LEN, S.s + S.v * dt); S.u = S.s / LEN; c.getPointAt(S.u, A.p); c.getTangentAt(S.u, A.q); if (S.u >= 1) { S.orb = 1; S.th = Math.atan2(A.p.z - ORB.z, A.p.x - ORB.x); } } else { S.th += dt * S.v / ORB.r; A.p.set(ORB.x + Math.cos(S.th) * ORB.r, ORB.y, ORB.z + Math.sin(S.th) * ORB.r); A.q.set(-Math.sin(S.th), 0, Math.cos(S.th)); }
+    const want = S.pilot ? S.pv : !S.go ? 0 : ground ? lerp(4, 15, smooth(0, at[3], S.u)) : S.orb ? 15 : S.u > sea(-6) && S.u < at[38] - .004 ? 18.5 : clamp(25.5 - A.q.y * 13 + (pl.whirl ? 3 : 0), 18.5, 41); S.v = damp(S.v, want, ground ? 1.6 : 1.1, dt); pl.fly.speed = S.v;
+    if (S.pilot) S.pilot(dt); else if (!S.orb) { S.s = Math.min(LEN, S.s + S.v * dt); S.u = S.s / LEN; c.getPointAt(S.u, A.p); c.getTangentAt(S.u, A.q); if (S.u >= 1) { S.orb = 1; S.th = Math.atan2(A.p.z - ORB.z, A.p.x - ORB.x); } } else { S.th += dt * S.v / ORB.r; A.p.set(ORB.x + Math.cos(S.th) * ORB.r, ORB.y, ORB.z + Math.sin(S.th) * ORB.r); A.q.set(-Math.sin(S.th), 0, Math.cos(S.th)); }
     A.F.set(A.q.x, 0, A.q.z).normalize(); A.R.set(-A.F.z, 0, A.F.x);
     // Lean about on him if you like. There is nothing to hit
-    const I = g.input, free = S.go && !ground, steer = 1 - smooth(sea(60), sea(90), S.u) + smooth(sea(291), sea(318), S.u),
-      low = smooth(6, 16, A.p.y - h0); S.ax = damp(S.ax, free ? I.x * steer * 7 : 0, 1.8, dt); S.ay = damp(S.ay, free ? -I.y * steer * 4 * low : 0, 1.8, dt); o.pos.copy(A.p).addScaledVector(A.R, S.ax); if (ground) o.pos.y = lerp(g.phys.floor(o.pos.x, A.p.y + 2, o.pos.z).y, A.p.y, smooth(at[3] - .004, at[3], S.u)); else { const w = smooth(at[3], at[3] + .01, S.u); o.pos.y += (S.ay + Math.sin(S.t * .9) * .5) * w; o.pos.y = Math.max(o.pos.y, Math.max(heightAt(o.pos.x, o.pos.z), wl) + lerp(.2, 2.4, w)); }
-    if (S.go && (I.h?.jump || I.h?.click || I.h?.tap) && !ground) whee(I.x < -.2 ? -1 : I.x > .2 ? 1 : undefined);
-    const ny = Math.atan2(-A.q.x, -A.q.z), u2 = Math.min(1, S.u + .012), q2 = S.orb ? tw.set(-Math.sin(S.th + .14), 0, Math.cos(S.th + .14)) : c.getTangentAt(u2, tw); o.yaw = dampAng(o.yaw, ny, ground ? 6 : 3, dt); osk.root.rotation.y = o.yaw; pl.fly.bank = damp(pl.fly.bank || 0, ground ? 0 : clamp(angDiff(ny, Math.atan2(-q2.x, -q2.z)) * 1.8 - I.x * steer * .28, -.75, .75), 2.4, dt);
-    osk.update(dt, ground ? { pose: 'stand', speed: S.v } : { pose: 'fly', pitch: Math.asin(clamp(A.q.y, -1, 1)) * .85, bank: pl.fly.bank, flap: A.q.y > .12 || S.u < at[4] ? .75 : S.orb ? .22 : 0, look: pass.gaze() }); if (osk.beat > .12) g.audio.s('flap', { v: .32 }); g.audio.ambient('fly', ground ? 0 : clamp((S.v - 10) / 60, .04, .34)); pl.spin(dt);
+    const I = g.input, free = S.go && !ground && !S.pilot, steer = 1 - smooth(sea(60), sea(90), S.u) + smooth(sea(291), sea(318), S.u),
+      low = smooth(6, 16, A.p.y - h0); S.ax = damp(S.ax, free ? I.x * steer * 7 : 0, 1.8, dt); S.ay = damp(S.ay, free ? -I.y * steer * 4 * low : 0, 1.8, dt); o.pos.copy(A.p).addScaledVector(A.R, S.ax); if (ground) o.pos.y = lerp(g.phys.floor(o.pos.x, A.p.y + 2, o.pos.z).y, A.p.y, smooth(at[3] - .004, at[3], S.u)); else { const w = smooth(at[3], at[3] + .01, S.u); o.pos.y += (S.ay + Math.sin(S.t * .9) * (S.pilot ? .12 : .5)) * w; o.pos.y = Math.max(o.pos.y, Math.max(heightAt(o.pos.x, o.pos.z), wl) + lerp(.2, 2.4, w)); }
+    if (S.go && (I.h?.jump || I.h?.click || I.h?.tap) && !ground && !S.pilot) whee(I.x < -.2 ? -1 : I.x > .2 ? 1 : undefined);
+    const ny = Math.atan2(-A.q.x, -A.q.z), u2 = Math.min(1, S.u + .012), q2 = S.orb ? tw.set(-Math.sin(S.th + .14), 0, Math.cos(S.th + .14)) : c.getTangentAt(u2, tw); o.yaw = dampAng(o.yaw, ny, S.pilot ? 9 : ground ? 6 : 3, dt); osk.root.rotation.y = o.yaw; pl.fly.bank = damp(pl.fly.bank || 0, ground ? 0 : S.pilot ? S.pb : clamp(angDiff(ny, Math.atan2(-q2.x, -q2.z)) * 1.8 - I.x * steer * .28, -.75, .75), 2.4, dt);
+    osk.update(dt, ground ? { pose: 'stand', speed: S.v } : { pose: 'fly', pitch: Math.asin(clamp(A.q.y, -1, 1)) * .85, bank: pl.fly.bank, flap: S.pilot ? S.pf : A.q.y > .12 || S.u < at[4] ? .75 : S.orb ? .22 : 0, look: S.pilot && S.pl ? S.pl : pass.gaze() }); if (osk.beat > .12) g.audio.s('flap', { v: .32 }); g.audio.ambient('fly', ground ? 0 : clamp((S.v - 10) / 60, .04, .34)); pl.spin(dt);
     // Arms out. You have to
     S.arms = damp(S.arms, S.armsT, 2.2, dt); { const k = S.arms, w = q => { const e = {}; if (k > .02) for (const n in WIDE) e[n] = WIDE[n]; q.st = k > .5 ? { over: { ...e, aLz: e.aLz + Math.sin(S.t * 2.1 + (q === pl ? 1 : 0)) * .10 + pl.fly.bank * .35, aRz: e.aRz + Math.sin(S.t * 2.1 + (q === pl ? 1.6 : .4)) * .10 + pl.fly.bank * .35 } } : {}; }; w(pl); w(juni); }
     U.uClear.value = damp(U.uClear.value, S.go ? lerp(.95, .72, smooth(12, 80, o.pos.y - h0)) : 1, .8, dt);
@@ -100,7 +101,7 @@ export async function soar(g) {
     if (S.orb && S.menu) { // Round and round, slowly, while you make your mind up
       const t = S.mt += 1 / 60, m = Math.floor(t / 15) % 3, k = (t % 15) / 15, dn = tall() ? -9 : -10, sd = tall() ? 0 : -12; if (m === 0) put(lerp(-23, -18, k), lerp(-9, -13, k), lerp(8, 5.5, k), 40, 10 + sd * 1.6, -12 + dn); else if (m === 1) near(lerp(4.2, 3.8, k), lerp(-2.6, -3.8, k), lerp(.3, .8, k), tall() ? -1.5 : -.9); else put(lerp(13, 17, k), lerp(14, 10, k), lerp(3, 6, k), sd * .4, 0, tall() ? -5 : -3.4); if (g.cam.shot) { g.cam.shot.segment = K.length + m; g.cam.shot.f0 = g.cam.shot.f1 = [58, 42, 50][m]; }
     } else { let i = 0; while (i < K.length - 1 && S.u >= K[i + 1][0]) i++; const a = K[i][0], z = K[i + 1]?.[0] ?? 1.0, k = clamp((S.u - a) / (z - a)); K[i][1](k, ease.io(k)); if (g.cam.shot) { g.cam.shot.segment = i; g.cam.shot.f0 = g.cam.shot.f1 = lerp(K[i][2], K[i][3], k); } }
-    P1.y = Math.max(P1.y, g.water.lv(P1.x, P1.z) + .9, g.phys.height(P1.x, P1.z) + (S.u < at[3] ? .55 : 1.6)); p.copy(P1); l.copy(L1);
+    if (!S.pilot) P1.y = Math.max(P1.y, g.water.lv(P1.x, P1.z) + .9, g.phys.height(P1.x, P1.z) + (S.u < at[3] ? .55 : 1.6)); p.copy(P1); l.copy(L1);
   };
   // Not many words. There is no need
   const I0 = g.input.mode;
@@ -115,8 +116,10 @@ export async function soar(g) {
     g.ui.bars(false); g.ui.solo(true); document.getElementById('skip').hidden = false; S.go = true; g.sky.to('glory', 7); g.audio.level(1.15, 1.5); P.setFace('joy'); Q.setFace('joy'); g.camFn(shot, 1e5, 52, 52); g.cam.shot.low = 1; g.later(.3, () => g.audio.s('grass')); g.fx.burst(o.pos.clone().add(V(0, .5, 0)), 40, [1.6, 1, .4], 4, .08);
     await g.until(() => g.skipping || S.orb); if (g.skipping) { S.s = LEN; S.u = 1; S.moth = 1; S.mk = 1; pl.whirl = null; while (li < L.length) li++; ci = cues.length; g.sky.set('glory'); g.audio.play('soar', 'Z'); pass.finish(); shoal.stop(); P.gaze = Q.gaze = null; }
   }, 'breakfast');
+  // And once more, a long way up, with somebody else
+  const sky = await mantas(g, { S, A, ORB, rays, near, put, tall, face, P1, L1, FM, court });
   g.cut = true; g.ui.hud(false); g.ui.bars(false); g.hush(); pl.held = juni.held = true; g.ui.hint?.(''); S.menu = 1; S.mt = 0; S.armsT = 1; g.camFn(shot, 1e6, 52, 52); g.cam.shot.low = 1; g.audio.level(.9, 3);
-  void fly; void beat; void band; void fish;
+  void sky; void fly; void beat; void band; void fish;
   // Off they go again, from exactly here
   return { here: () => ({ p: o.pos.clone(), yaw: o.yaw, v: Math.max(15, S.v) }) };
 }

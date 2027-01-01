@@ -7,7 +7,7 @@ import { fwd } from './player.js';
 import { Flutter } from './flutter.js';
 
 // The breath itself: long thin ribbons of air winding round and round and in, quicker and tighter the closer they get
-class Indraft {
+export class Indraft {
   constructor(g, C, n = 150) {
     const K = 26, P = [], I = [], A = new Float32Array(n * 4), B = new Float32Array(n * 3); for (let i = 0; i <= K; i++) P.push(i / K, -1, 0, i / K, 1, 0); for (let i = 0; i < K; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     for (let i = 0; i < n; i++) { A.set([Math.random() * TAU, 34 + Math.random() * 44, (Math.random() * 2 - 1) * 26, Math.random()], i * 4); B.set([.16 + Math.random() * .20, .05 + Math.random() * .17, Math.random()], i * 3); }

@@ -675,6 +675,8 @@ export class Person {
     const h = Math.max(dt, .004);
     // Stairs: the ground under her goes up in jumps, so her body follows it smoothly while each foot finds its own step
     if (this.cN !== CUTS.n) { this.cN = CUTS.n; this.cw = .12; } else this.cw = Math.max(0, (this.cw || 0) - dt);
+    // Put somewhere else by a cut? Then she is there already, sitting or lying or whatever it is, and nobody sees her fold up out of the last picture
+    { const q = R.position, k = this.at0 ||= { x: q.x, y: q.y, z: q.z, mx: 0, my: 0, mz: 0 }, mx = q.x - k.x, my = q.y - k.y, mz = q.z - k.z, far = Math.hypot(mx - k.mx, my - k.my, mz - k.mz) > .5; if (far && this.cw > 0) { for (const n in C) delete C[n]; this.cv = {}; this.armDrive = null; for (const n of ['L', 'R']) if (!this.hands[n]) { this.hw[n] = 0; this.hl[n] = null; } } k.x = q.x; k.y = q.y; k.z = q.z; k.mx = far ? 0 : mx; k.my = far ? 0 : my; k.mz = far ? 0 : mz; }
     { const Y = R.position.y; if (this.fY == null) { this.fY = this.fO = Y; this.fV = this.fW = this.fJ = this.fj = 0; } const j = Y - this.fO; this.fO = Y; this.fL = damp(this.fL ?? .36, Math.abs(j) > .2 && Math.abs(this.jj || 0) > .2 ? 0 : .36, Math.abs(j) > .2 ? 16 : 5, dt); this.jj = j; if (Math.abs(j) > .75 || this.cw > 0 || !calm || pose !== this.pose && AIR.has(this.pose)) { this.fY = Y; this.fV = this.fW = this.fJ = 0; this.fR = 0; } else {
       // fV: how fast the stairs climb on average; fJ: how tall one step is. Her body rides the straight line through the middles of the steps
       const on = sp > .2, a = Math.abs(j), w = on ? 9 : 13; this.fV = damp(this.fV, clamp(j / h, -9, 9), on ? 3.2 : 12, dt); this.fJ = a > .05 && this.fj < .03 ? lerp(this.fJ, a, .6) : damp(this.fJ, 0, on ? 1.2 : 8, dt); this.fj = a;
