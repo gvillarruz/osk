@@ -128,7 +128,10 @@ function paintFar(r, a) {
   r.setRenderTarget(old); r.setClearColor(oc, oa); r.autoClear = ac; r.outputColorSpace = tm; return { map: out, cy, half };
 }
 const farMat = (F, a, lod) => toon({ key: 'impostor', imp: true, lod, rim: 0, back: .3, side: THREE.DoubleSide, uniforms: { tA: { value: F.map[0] }, tN: { value: F.map[1] }, uB: { value: new THREE.Vector2(F.cy, F.half) }, uLT: a.leaf || a.c && !a.plain ? leafTint(a.leaf || (a.needle ? 'needles' : 'leaves')) : leafTint('none'), uLN: { value: 1 / LUM[a.leaf || (a.needle ? 'needles' : 'leaves')] }, uLU: { value: GLOW[a.leaf] ?? .1 } }, post: 'outgoingLight+=diffuseColor.rgb*(uAmb*.45+uSunCol*.4)*uLU;',
-  vhead: 'attribute vec4 iP;attribute vec3 iC;uniform vec2 uB,uLod;varying vec3 vQ,vI;', vert: `{ float s=abs(iP.w); vec3 c=iP.xyz+vec3(0.,uB.x*s,0.),d=cameraPosition-c; vLd=distance(iP.xyz,cameraPosition); float e=asin(clamp(d.y/max(length(d),.01),0.,1.)); d.y=max(d.y,0.); d=normalize(d); vec3 r=normalize(cross(vec3(0.,1.,.0001),d)),u=cross(d,r); vQ=vec3(position.x*sign(iP.w)*.5+.5,position.y*.5+.5,clamp(e/.565,0.,1.999)); vI=iC; float sw=sin(uTime*1.1+iP.x*.21+iP.z*.17)*.012*uWind*vQ.y; transformed=vLd<uLod.x-3.5?vec3(0.,-900.,0.):c+(r*(position.x+sw)+u*position.y)*uB.y*s; }`,
+  vhead: 'attribute vec4 iP;attribute vec3 iC;uniform vec2 uB,uLod;varying vec3 vQ,vI;', vert: `{ float s=abs(iP.w); vec3 c=iP.xyz+vec3(0.,uB.x*s,0.),d=cameraPosition-c; vLd=distance(iP.xyz,uFloraLock.w == 0. ? cameraPosition : uFloraLock.xyz); float e=asin(clamp(d.y/max(length(d),.01),0.,1.)); d.y=max(d.y,0.); d=normalize(d); vec3 r=normalize(cross(vec3(0.,1.,.0001),d)),u=cross(d,r); vQ=vec3(position.x*sign(iP.w)*.5+.5,position.y*.5+.5,clamp(e/.565,0.,1.999)); vI=iC; float sw=sin(uTime*1.1+iP.x*.21+iP.z*.17)*.012*uWind*vQ.y;
+    // The far batch contains every plant. Hide precisely the ones drawn in 3D.
+    bool hidden = vLd < uLod.x - (uFloraLock.w == 0. ? 3.5 : max(0.,uFloraLock.w));
+    transformed=hidden?vec3(0.,-900.,0.):c+(r*(position.x+sw)+u*position.y)*uB.y*s; }`,
   fhead: 'uniform sampler2D tA,tN;uniform vec4 uLT;uniform float uLN,uLU;varying vec3 vQ,vI; vec4 gN;', frag: `{ float i=floor(vQ.z),t=fract(vQ.z),x=clamp(vQ.x,.012,.988); vec2 p=vec2((i+x)/3.,vQ.y),q=vec2((i+1.+x)/3.,vQ.y); vec4 a=mix(texture2D(tA,p),texture2D(tA,q),t); gN=mix(texture2D(tN,p),texture2D(tN,q),t); if(a.a<mix(.42,.26,smoothstep(90.,320.,vLd))) discard; diffuseColor.rgb=a.rgb*a.rgb*vI; float lf=smoothstep(.55,.95,gN.a/max(a.a,.01)); diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.70,.84,.98),vec3(1.20,1.13,.90),smoothstep(.18,.92,vQ.y)),lf*.85); float lm=uLT.w*(1.-wave(vWP.xz))*lf,ll=dot(diffuseColor.rgb,vec3(.3,.55,.15))*uLN; diffuseColor.rgb=mix(diffuseColor.rgb,uLT.rgb*min(ll,1.9),lm)+vec3(1.,.7,.3)*wedge(vWP.xz)*.5*lf; }`,
   fnormal: '{ vec3 d=normalize(vViewPosition),r=normalize(cross((viewMatrix*vec4(0.,1.,0.,0.)).xyz,d)),u=cross(d,r),n=gN.xyz*2.-1.; normal=normalize(r*n.x+u*n.y+d*max(n.z,.05)); }' });
 // Outer leaves first, in shuffled order: what they hide is then skipped, and the first half alone still makes a whole crown (for its shadow)
@@ -179,7 +182,7 @@ export class Flora {
   add(k, x, z, s, grp) { const was = this.hush; if (/^(cedar|oak|elm|maple|blossom|momiji|ginkgo|pine|bush|azalea|hydrangea)/.test(k)) { const d = polyDist(x, z, SCENT).d; if (d < (k === 'cedar' ? 9.5 : /^(bush|azalea|hyd)/.test(k) ? 2.4 : 7)) this.hush = true; } this.put(k, x, z, s, grp); this.hush = was; }
   put(k, x, z, s, grp) { if ((k === 'oak' || k === 'elm') && Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1 > .5) k += '2'; const a = arch[k], y = heightAt(x, z) - (a.rock ? .15 * s : .05); const turn = R() * TAU; if (typeof grp !== 'string' && inWay(x, z)) grp = 'open'; if (BUILT.some(b => hyp(b[0] - x, b[1] - z) < 1)) return; if (!this.hush) (this.items[typeof grp === 'string' ? k + '@' + grp : k] ||= []).push([x, y, z, s, turn]); if (a.r && !this.hush) { const c = this.phys.cyl(x, y - 1, z, a.r * s, a.rock ? 1 + .62 * s : 7, a.rock ? {} : { cam: false }); if (typeof grp === 'string') ((this.cols ||= {})[grp] ||= []).push(c); } if (a.r && !a.rock) { const id = Math.floor(x / 8) * 4096 + Math.floor(z / 8); if (!this.near.has(id)) this.near.set(id, []); this.near.get(id).push([x, z]); } }
   stage(show) { for (const S of this.sets) S.on = !S.grp || show.includes(S.grp); for (const k in this.cols) for (const c of this.cols[k]) c.on = show.includes(k); this.at = null; }
-  quality(q) { const [a, b] = { low: [17, 46], med: [36, 82], high: [50, 112] }[q]; this.R = [a, b]; for (const S of this.sets) { const k = S.k; S.u[0].value.set(-99, a * k); S.u[1].value.set(a * k, b * k); S.u[2].value.set(b * k, 1e6); } this.shR = 34; this.at = null; }
+  quality(q) { const [a, b] = { low: [17, 46], med: [36, 82], high: [50, 112] }[q]; for (const S of this.sets) { const k = S.k; S.u[0].value.set(-99, a * k); S.u[1].value.set(a * k, b * k); S.u[2].value.set(b * k, 1e6); } this.shR = 34; this.at = null; }
   bake() {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V(0, 1, 0), quad = new THREE.PlaneGeometry(2, 2); this.sets = [];
     for (const key in this.items) { const [kn, grp] = key.split('@'), a = arch[kn], L = this.items[key], n = L.length, S = { grp, on: true, n, P: new Float32Array(n * 3), M: new Float32Array(n * 16), C: new Float32Array(n * 3), k: a.plain ? .62 : a.cliff ? 1.6 : a.rock ? .8 : a.r ? 1 : .72, u: [0, 1, 2].map(() => ({ value: new THREE.Vector2(0, 0) })), lod: [[], []], sh: [0, 0] };
@@ -189,10 +192,24 @@ export class Flora {
     this.near = null; this.items = null; this.quality('high');
   }
   // Which plants are close enough to be drawn in full; only when the view has moved
-  update(dt, c) {
-    if (this.at && this.at.distanceToSquared(c) < 6) return; (this.at ||= V()).copy(c);
-    for (const S of this.sets) { S.far.visible = S.on; const r0 = (this.R[0] * S.k + 6) ** 2, r1 = Math.max(0, this.R[0] * S.k - 6) ** 2, r2 = (this.R[1] * S.k + 6) ** 2, n = [0, 0], P = S.P, rs = (this.shR * 1.35 + 7) ** 2;
-      const hit = []; if (S.on) for (let i = 0; i < S.n; i++) { const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, d = x * x + y * y + z * z; if (d <= r2) hit.push([d, i]); }
+  update(dt, camera, anchor, travel = 0) {
+    const c = anchor || camera, locked = !!anchor, tracking = locked && travel > 0;
+    // w = 0 for gameplay, -1 for a fixed selection, otherwise the half
+    // width of the moving blend. The GPU follows every frame while the CPU
+    // only refills the padded instance buffers after ~2.45 m of travel.
+    U.uFloraLock.value.set(c.x, c.y, c.z, tracking ? 5 * travel : locked ? -1 : 0);
+    if (this.at && this.locked === locked && this.tracking === tracking &&
+        (locked && !tracking ? this.at.equals(c) : this.at.distanceToSquared(c) < 6)) return;
+    (this.at ||= V()).copy(c);
+    this.locked = locked;
+    this.tracking = tracking;
+    const pad = tracking ? 8 : locked ? 0 : 6;
+    for (const S of this.sets) {
+      S.far.visible = S.on;
+      const { x: near, y: far } = S.u[1].value;
+      const r0 = (near + pad) ** 2, r1 = Math.max(0, near - pad) ** 2, r2 = (far + pad) ** 2;
+      const n = [0, 0], P = S.P, rs = (this.shR * 1.35 + 7) ** 2;
+      const hit = []; if (S.on) for (let i = 0; i < S.n; i++) { const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, d = x * x + y * y + z * z; if (d < r2) hit.push([d, i]); }
       // Nearest first, so what a tree hides is never painted; those that can reach the shadow map therefore come first too
       hit.sort((p, q) => p[0] - q[0]); S.sh = [0, 0];
       for (const [d, i] of hit) for (let l = d < r0 ? 0 : 1, e = d < r1 ? 0 : 1; l <= e; l++) { const o = n[l]++; if (d < rs) S.sh[l] = n[l]; for (const im of S.lod[l]) { const A = im.instanceMatrix.array, B = im.instanceColor.array; for (let q = 0; q < 16; q++) A[o * 16 + q] = S.M[i * 16 + q]; B[o * 3] = S.C[i * 3]; B[o * 3 + 1] = S.C[i * 3 + 1]; B[o * 3 + 2] = S.C[i * 3 + 2]; } }

@@ -1,3 +1,4 @@
+import { Contacts } from '../src/contacts.js';
 // Run on the game page with await (await import('./tests/embrace.js')).testEmbrace()
 import { Matrix4 } from 'three';
 import { Person } from '../src/people.js';
@@ -46,6 +47,7 @@ export async function testEmbrace() {
     pl.put(family ? .35 : 0, 0, family ? .55 : lift ? .85 : .50, family ? .70 : 0);
     juni.put(family ? -.50 : 0, 0, family ? .56 : 0, family ? -.35 : Math.PI);
     gran.put(0, 0, 0, Math.PI);
+    const contacts = new Contacts(actors.map(a => a.p));
     juni.p.glad = lift ? 1 : .35;
     for (const a of actors) {
       const p = a.p;
@@ -60,6 +62,7 @@ export async function testEmbrace() {
       for (const a of actors) if (a.held) { a.p.look = a.p.gaze(); a.update(dt); }
       for (const update of updates) update(dt);
       for (const w of waits) if (w.fn(dt)) { waits.delete(w); w.resolve(); }
+      contacts.update();
       for (const a of actors) a.p.root.updateMatrixWorld(true);
       for (const a of actors) {
         const p = a.p, head = p.headM.getWorldPosition(V());
@@ -78,5 +81,29 @@ export async function testEmbrace() {
     if (!(peak < .005 && clearance > 0 && gap < .012)) throw Error(name + ' contact failure ' + JSON.stringify({ peak, clearance, gap }));
     report.push({ name, frames, maxDepthMm: peak * 1000, maxHoldGapMm: gap * 1000, minHeadClearanceMm: clearance * 1000 });
   }
+  // Deliberately put a pointing hand inside the other actor's jacket.
+  // A test with no initial penetration would pass even with the solver off.
+  const a = pl.p, b = juni.p, pair = new Contacts([a, b]);
+  a.root.position.set(0, 0, 0);
+  a.root.rotation.set(0, 0, 0);
+  b.root.position.set(0, 0, -.435);
+  b.root.rotation.set(0, Math.PI, 0);
+  for (const p of [a, b]) {
+    p.clearReach();
+    p.t = 1; p.ph = 0; p.look = p.gaze = null;
+    p.setFace('calm');
+  }
+  let initial = 0, final = 0;
+  for (let i = 0; i < 75; i++) {
+    a.update(dt, { pose: 'point' });
+    b.update(dt, { pose: 'idle' });
+    pair.update();
+    if (i > 45) {
+      initial = Math.max(initial, pair.before);
+      final = Math.max(final, pair.after);
+    }
+  }
+  if (!(initial > .007 && final < .007 && final < initial * .5)) throw Error('Unresolved reach ' + [initial, final]);
+  report.push({ name: 'blocked reach', frames: 75, initialMm: initial * 1000, finalMm: final * 1000 });
   return report;
 }

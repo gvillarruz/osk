@@ -38,6 +38,13 @@ vec4 fieldTint(vec2 p){ float n=zn(p); vec4 c=vec4(0.); float a;
   a=z_canola(p,n); c=mix(c,vec4(.93,.74,.09,1.),a); a=z_nemo(p,n); c=mix(c,vec4(.34,.50,.90,1.),a); a=z_cosmos(p,n); c=mix(c,vec4(.90,.89,.82,1.),a);
   a=z_lily(p,n); c=mix(c,vec4(.80,.13,.08,1.),a); a=z_lav(p,n); c=mix(c,vec4(.58,.42,.84,1.),a); a=z_pampas(p,n); c=mix(c,vec4(.82,.69,.42,1.),a); return c; }`;
 const cap = (h, y, d, r, s) => lerp(h, y, 1 - smooth(r, r + s, d));
+// Coordinates along the Night Ferry jetty and across its mooring.
+export const PIER_YAW = -.75;
+const pc = Math.cos(PIER_YAW), ps = Math.sin(PIER_YAW);
+function pierAt(x, z) {
+  x -= PLACES.landing[0]; z -= PLACES.landing[1];
+  return [x * pc - z * ps, Math.abs(x * ps + z * pc)];
+}
 function H(x, z) {
   const n = fbm(x * .012 + 5, z * .012, 4) * 11 + fbm(x * .05, z * .05, 3) * 2.2; let h = 5 + n;
   const e = Math.max(smooth(196, 312, Math.abs(x)), smooth(34, 116, z)); h += e * e * 78 * (.6 + .8 * fbm(x * .018, z * .018 + 9, 4));
@@ -58,7 +65,14 @@ function H(x, z) {
   for (const s of [-1, 1]) h = cap(h, PLACES.bridge[2], hyp(x - PLACES.bridge[0] - s * 17.5 * .79, z - PLACES.bridge[1] - s * 17.5 * .61), 6, 12);
   const br = polyDist(x, z, PATHS.bridge); h = cap(h, 6.6 + 8.4 * smooth(.25, .95, br.t) + (fbm(x * .2, z * .2) - .5) * .8, br.d, 7, 15);
   const hd = D('head'); h = cap(h, 15 + (fbm(x * .12, z * .12) - .5) * .8, hd + (fbm(x * .05, z * .05) - .5) * 10, 21, 13);
-  h = cap(h, 5.2, D('landing'), 5, 14);
+  const landing = D('landing');
+  h = cap(h, 5.2, landing, 5, 14);
+  if (landing < 26) {
+    // Keep the path and signal lamp on the bank. The outer piles stand in
+    // water deep enough for Morrow to swim up to the end of the boards.
+    const [along, across] = pierAt(x, z);
+    h = lerp(h, Math.min(h, 2.2), smooth(4, 10, along) * smooth(23, 16, along) * smooth(9, 3, across));
+  }
   h = lerp(h, -2.8, 1 - smooth(7, 15, polyDist(x, z, RIVER).d)); h = lerp(h, -3.2, 1 - smooth(37, 57, D('pond') + (noise(x * .06, z * .06) - .5) * 12));
   h = lerp(h, -2, 1 - smooth(2.6, 6.4, polyDist(x, z, GULLY).d));
   const st = polyDist(x, z, STREAM); h -= 1.5 * (1 - smooth(1.6, 4.6, st.d));
@@ -87,6 +101,11 @@ export class Terrain {
       const fo = this.forest(x, z), pad = (1 - smooth(42, 60, hyp(x - PLACES.terrace[0], z - PLACES.terrace[1]))) * (1 - smooth(.12, .3, sl)) * smooth(9, 14, Math.min(...FARMS.map(f => hyp(f[0] - x, f[1] - z))));
       let g = (1 - smooth(.55, .95, sl)) * smooth(.7, 1.8, h) * (1 - path) * (1 - pad) * (1 - .72 * fo); g *= smooth(2.9, 4.3, polyDist(x, z, STREAM).d + (noise(x * .7, z * .7) - .5) * .5);
       g *= .55 + .6 * smooth(.3, .6, noise(x * .11, z * .11));
+      if (hyp(x - PLACES.landing[0], z - PLACES.landing[1]) < 21) {
+        // Clear the deck and berth once in the shared grass/flower mask.
+        const [along, across] = pierAt(x, z);
+        g *= 1 - smooth(-3, -.5, along) * smooth(19, 13, along) * smooth(5.6, 3.8, across);
+      }
       const k = (j * w + i) * 4; data[k] = hf(h); data[k + 1] = hf(path); data[k + 2] = hf(clamp(g)); lush[j * w + i] = clamp(g); data[k + 3] = hf(pad > .02 ? -pad : fo);
     }
     const t = this.tex = new THREE.DataTexture(data, w, w, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uHeight.value = t;
@@ -188,7 +207,11 @@ export const waterSrc = () => SKYFN + HTEX + WATERFN;
 
 // Nobody gets lost in the flowers. Between the camera and each person there is a line of sight: whatever grows there lies down just far enough
 // to stay underneath it, parting to either side. Close to the lens it also stays below eye level while somebody is playing
-const SEE = `uniform vec4 uSee[3]; uniform float uLow;
+const SEE = `uniform vec4 uSee[3]; uniform float uLow, uMeadow;
+// Only the integer tile changes as the camera moves. Each root stays at the
+// same world coordinate until it has faded out at the edge of the tile.
+vec2 plantRoot(vec2 seed){ return (seed-.5-floor(seed-uC/uL))*uL; }
+float grow(float seed, float cover){ return smoothstep(0.,.07,cover-seed*.93); }
 float seeCap(vec3 f,out vec2 sd){ float cap=9.; sd=vec2(0.); vec3 C=cameraPosition; vec2 a=f.xz-C.xz; for(int i=0;i<3;i++){ if(uSee[i].w<.01) continue; vec2 b=uSee[i].xz-C.xz; float L=max(length(b),.2),t=dot(a,b)/(L*L); vec2 o=a-b*t; float r=length(o),w=.30+.34*clamp(t,0.,1.); float k=(1.-smoothstep(w,w+.55,r))*(1.-smoothstep(1.+.30/L,1.+1.0/L,t))*smoothstep(-.4/L,.1/L,t)*uSee[i].w; if(k<=0.) continue; float c=max(mix(C.y-.16,uSee[i].y,clamp(t,0.,1.))-f.y,.10); cap=min(cap,c+(1.-k)*(1.-k)*2.6); sd+=o/max(r,.08)*k; }
   float d=length(a); if(uLow>0.) cap=min(cap,max(C.y-.12-.15*d-f.y,.14)+smoothstep(2.6,4.4,d)*4.+(1.-uLow)*9.); return cap; }
 `;
@@ -200,15 +223,22 @@ export class Meadow {
     const tuft = (n, segs, w, spread, curl) => { const p = [], nr = [], uv = []; for (let i = 0; i < n; i++) { const a = i * 2.39996 + rg(-.4, .4), r = spread * Math.sqrt((i + .3) / n), x = Math.cos(a) * r, z = Math.sin(a) * r, y = rg(0, TAU), cx = Math.cos(y), cz = Math.sin(y), h = rg(.62, 1.1), c = curl * rg(.4, 1.3), id = RG(), W = w * rg(.75, 1.2);
       const at = t => { const o = c * t * t, k = W * (1 - t * t * .55) * (t < .999 ? 1 : 0); return [[x - cx * k - cz * o, h * t * (1 - .16 * c * t), z - cz * k + cx * o], [x + cx * k - cz * o, h * t * (1 - .16 * c * t), z + cz * k + cx * o]]; };
       for (let j = 0; j < segs; j++) { const t0 = j / segs, t1 = (j + 1) / segs, [A, B] = at(t0), [D, E] = at(t1), last = j === segs - 1, f = (v, t) => { p.push(...v); uv.push(id, t); const l = [-cz * .5, 1, cx * .5], L = Math.hypot(...l); nr.push(l[0] / L, l[1] / L, l[2] / L); }; f(A, t0); f(B, t0); f(E, t1); if (!last) { f(A, t0); f(E, t1); f(D, t1); } } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nr, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return g; };
+    this.forward = new THREE.Vector3();
+    this.uMeadow = { value: 1 };
     this.uC = { value: new THREE.Vector2() }; this.uL = { value: 60 }; this.sets = [];
     // Three rings: fine curved tufts at your feet, simpler ones behind, broad wisps on the far slopes. Each starts where the last one thins out.
     this.rings = [[tuft(5, 3, .017, .16, .5), 'a'], [tuft(6, 1, .030, .34, .34), 'b'], [tuft(5, 1, .085, .8, .3), 'c']].map(([geo, id], i) => { const uC = { value: new THREE.Vector2() }, uL = { value: 0 }; return { geo, uC, uL, i }; });
-    this.rings.forEach((r, i) => { const inn = i ? this.rings[i - 1] : null; r.mat = toon({ key: 'grass' + (i ? 'far' : ''), side: THREE.DoubleSide, soft: true, rim: 0, back: .34, uniforms: { uC: r.uC, uL: r.uL, uCi: inn ? inn.uC : { value: new THREE.Vector2() }, uLi: inn ? inn.uL : { value: 0 } }, vhead: 'attribute vec4 aO;varying vec3 vG;uniform vec2 uC,uCi;uniform float uL,uLi;' + HTEX + ZGL + SEE, fhead: 'varying vec3 vG;', vert: `
-      { vec2 b=mod(aO.xy*uL-uC,uL)-uL*.5+uC; vec4 m=hT(b); float d=distance(b,uC); float g=m.b*step(aO.z*.92,m.b)*smoothstep(uL*.5,uL*.36,d); ${i ? 'g*=smoothstep(uLi*.34,uLi*.47,distance(b,uCi));' : ''} float cl=vn(b*.75+3.7),hh=(.30+.42*aO.w)*(.45+.75*m.b)*(.62+.5*fb(b*.12)+.38*cl); { float n=zn(b); hh*=1.-.5*max(z_nemo(b,n),max(z_cosmos(b,n)*.5,max(z_lav(b,n)*.6,z_lily(b,n)*.5))); hh*=1.+.35*z_pampas(b,n); } hh*=1.+uTall.w*smoothstep(uTall.z,uTall.z*.62,distance(b,uTall.xy)+(vn(b*.11)-.5)*14.)*(.55+.75*vn(b*.21+4.)); hh*=1.-.86*uFlat.w*smoothstep(uFlat.z,uFlat.z*.72,distance(b,uFlat.xy)+(vn(b*2.3)-.5)*.5); vec2 sd; float hc=seeCap(vec3(b.x,m.r,b.y),sd)*(.84+.22*aO.w),lie=1.-min(1.,hc/max(hh,.05)); hh=min(hh,hc);
-        float a=aO.z*40.,ca=cos(a),sa=sin(a); vec3 q=vec3(position.x*ca-position.z*sa,position.y*hh,position.x*sa+position.z*ca); q.xz*=(.55+.6*hh)*${i === 2 ? '1.15' : '1.'}; q*=smoothstep(0.,.2,g)*step(.05,g)*smoothstep(.55,1.5,distance(cameraPosition,vec3(b.x,m.r+hh*.6,b.y)));
+    this.tiles = [...this.rings, { uC: this.uC, uL: this.uL }];
+    // Every vertex of a tuft shares g. Reject empty instances before doing
+    // the wind, character clearance, bending and colour calculations.
+    const empty = 'if(g<=.02){gl_Position=vec4(2.,2.,2.,1.);return;}';
+    this.rings.forEach((r, i) => { const inn = i ? this.rings[i - 1] : null; r.mat = toon({ key: 'grass' + (i ? 'far' : ''), side: THREE.DoubleSide, soft: true, rim: 0, back: .34, uniforms: { uMeadow: this.uMeadow, uC: r.uC, uL: r.uL, uCi: inn ? inn.uC : { value: new THREE.Vector2() }, uLi: inn ? inn.uL : { value: 0 } }, vhead: 'attribute vec4 aO;varying vec3 vG;uniform vec2 uC,uCi;uniform float uL,uLi;' + HTEX + ZGL + SEE, fhead: 'varying vec3 vG;', vert: `
+      { vec2 b=plantRoot(aO.xy); vec4 m=hT(b); float d=distance(b,uC); float g=m.b*step(aO.z*.92,m.b)*(1.-smoothstep(uL*.36,uL*.5,d)); ${i ? 'g*=smoothstep(uLi*.34,uLi*.47,distance(b,uCi));' : ''} ${empty} float cl=vn(b*.75+3.7),hh=(.30+.42*aO.w)*(.45+.75*m.b)*(.62+.5*fb(b*.12)+.38*cl); { float n=zn(b); hh*=1.-.5*max(z_nemo(b,n),max(z_cosmos(b,n)*.5,max(z_lav(b,n)*.6,z_lily(b,n)*.5))); hh*=1.+.35*z_pampas(b,n); } hh*=1.+uTall.w*smoothstep(uTall.z,uTall.z*.62,distance(b,uTall.xy)+(vn(b*.11)-.5)*14.)*(.55+.75*vn(b*.21+4.)); hh*=1.-.86*uFlat.w*smoothstep(uFlat.z,uFlat.z*.72,distance(b,uFlat.xy)+(vn(b*2.3)-.5)*.5); vec2 sd; float hc=seeCap(vec3(b.x,m.r,b.y),sd)*(.84+.22*aO.w),lie=1.-min(1.,hc/max(hh,.05)); hh=min(hh,hc);
+        float a=aO.z*40.,ca=cos(a),sa=sin(a); vec3 q=vec3(position.x*ca-position.z*sa,position.y*hh,position.x*sa+position.z*ca); q.xz*=(.55+.6*hh)*${i === 2 ? '1.15' : '1.'};
         float k=uv.y*uv.y; float gu=gustAt(b),lg=vn(b*.55+9.)*6.2832; vec2 wd=vec2(.932,.362)*(gu*1.05-.16)*uWind+vec2(sin(uTime*2.3+b.x*1.7+uv.x*9.),cos(uTime*1.9+b.y*1.5+uv.x*7.))*.07*(.5+uWind*.5); vec2 lean=vec2(cos(lg),sin(lg))*.30;
         vec2 aw=b-uPlayer.xz; float pd=length(aw); vec2 psh=aw/max(pd,.05)*smoothstep(.95,.1,pd)*.9*step(abs(m.r-uPlayer.y),1.2); vec2 bend=(wd+lean+psh+sd*lie*1.1)*k; { float bl=length(bend); bend*=(bl<.55?1.:(.55+.55*(1.-exp(-(bl-.55)*1.3)))/bl); } q.xz+=bend*hh; q.y-=min(dot(bend,bend)*.42,.62)*hh*uv.y;
-        transformed=vec3(b.x,m.r-.03,b.y)+q; if(g<=.02) transformed=vec3(0.,-500.,0.);
+        q*=uMeadow*smoothstep(.02,.2,g)*smoothstep(.55,1.5,distance(cameraPosition,vec3(b.x,m.r+hh*.6,b.y)));
+        transformed=vec3(b.x,m.r-.03,b.y)+q;
         float n1=fb(b*.05),n2=fb(b*.35+3.); vec3 c=mix(vec3(.105,.29,.10),vec3(.275,.50,.155),smoothstep(.3,.7,n1)); c=mix(c,vec3(.50,.63,.25),smoothstep(.55,.85,n2)*.45); c*=grassTint(b); c=mix(c,vec3(.80,.62,.16),z_ginkgo(b,zn(b))*.6); c=mix(c,vec3(.62,.30,.12),z_maple(b,zn(b))*.5); c=mix(c,vec3(.66,.60,.30),z_pampas(b,zn(b))*.7); float tn=.84+.32*uv.x; vG=mix(c*.50,c*1.22+vec3(.045,.05,0.),smoothstep(0.,.95,uv.y))*tn; vG=mix(vG,vec3(.88,.84,.42)*grassTint(b)*uv.y,.3*step(.93,fract(uv.x*7.+aO.w))); vG*=1.+(.10+.42*uv.y)*sheen(b)-.05; vG+=vec3(1.,.72,.3)*wedge(b)*uv.y; }`, frag: 'diffuseColor.rgb=vG;' }); });
     // Wildflowers cut from a painted atlas: open faces on thin stems, and tall spires with whorled leaves
     const WU = (g, i) => { const u = g.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, ((i % 4) + .02 + u.getX(k) * .96) / 4, ((i < 4 ? 1 : 0) + .02 + u.getY(k) * .96) / 2); return g; };
@@ -219,10 +249,10 @@ export class Meadow {
     const flat = l => { const g = merge(l), N = g.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0); return g; };
     const F = [[blooms(4, 0, .058, .30, .50, .22, .12), .30, .0, 1.5], [blooms(3, 1, .072, .32, .52, .2, .42), .7, 5.1, .7], [spires(2, 0, .27, .72, 1.0, .20), .5, 9.3, 1, 1], [spires(2, [2, 1], .30, .85, 1.25, .24), .62, 13.7, .6, 1], [blooms(5, 4, .036, .22, .40, .2, .3), .42, 21.3, 1.1]];
     const top = g => { g.computeBoundingBox(); return g.boundingBox.max.y.toFixed(3); };
-    this.uw = F.map(() => ({ value: 1 })); this.flowers = F.map(([geo, th, off, dens, sp], k) => ({ geo, dens, uw: this.uw[k], mat: toon({ key: 'flower' + k, map: sp ? tex.spire : tex.wilds, alphaTest: .4, vc: true, side: THREE.DoubleSide, soft: true, rim: .06, back: .3, uniforms: { uC: this.uC, uL: this.uL, uW: this.uw[k] }, vhead: 'attribute vec4 aO;uniform vec2 uC;uniform float uL,uW;' + HTEX + ZGL + SEE, vert: `
-      { vec2 b=mod(aO.xy*uL-uC,uL)-uL*.5+uC; vec4 m=hT(b); float d=distance(b,uC); float cl=max(uW,wave(b))*(1.-.85*fieldTint(b).a)*smoothstep(${th.toFixed(2)},${(th + .14).toFixed(2)},fb(b*.07+${off.toFixed(1)})*.75+vn(b*.45+${off.toFixed(1)})*.4); float pn=distance(b,uPlayer.xz),nr=smoothstep(5.5+aO.w*2.,1.2,pn)*uJoy.x,own=step(aO.z,cl); cl=max(cl,nr*.55*step(aO.z,.34)*(1.-.85*fieldTint(b).a)); float g=m.b*cl*step(.3,m.b)*step(aO.z,cl)*smoothstep(uL*.5,uL*.4,d); float s=(.75+.6*aO.w)*smoothstep(0.,.25,g)*smoothstep(.7,2.6,distance(vec3(b.x,m.r+.45,b.y),cameraPosition)); s*=mix(nr*nr*(3.-2.*nr),1.+.30*nr,own)*(1.-.45*uJoy.y*smoothstep(7.,1.5,pn)); s*=1.+${sp ? '.36' : '.70'}*uTall.w*smoothstep(uTall.z,uTall.z*.62,distance(b,uTall.xy)); s*=1.-.9*uFlat.w*smoothstep(uFlat.z*.72,uFlat.z*.5,distance(b,uFlat.xy)); vec2 sd; float hc=seeCap(vec3(b.x,m.r,b.y),sd)*(.9+.2*aO.w),H=${top(geo)},f=clamp(hc/max(H*s,.01),0.,1.); s*=sqrt(f); float sink=max(0.,H*s-hc);
+    this.uw = F.map(() => ({ value: 1 })); this.flowers = F.map(([geo, th, off, dens, sp], k) => ({ geo, dens, uw: this.uw[k], mat: toon({ key: 'flower' + k, map: sp ? tex.spire : tex.wilds, alphaTest: .4, vc: true, side: THREE.DoubleSide, soft: true, rim: .06, back: .3, uniforms: { uMeadow: this.uMeadow, uC: this.uC, uL: this.uL, uW: this.uw[k] }, vhead: 'attribute vec4 aO;uniform vec2 uC;uniform float uL,uW;' + HTEX + ZGL + SEE, vert: `
+      { vec2 b=plantRoot(aO.xy); vec4 m=hT(b); float d=distance(b,uC); float cl=max(uW,wave(b))*(1.-.85*fieldTint(b).a)*smoothstep(${th.toFixed(2)},${(th + .14).toFixed(2)},fb(b*.07+${off.toFixed(1)})*.75+vn(b*.45+${off.toFixed(1)})*.4); float pn=distance(b,uPlayer.xz),nr=smoothstep(5.5+aO.w*2.,1.2,pn)*uJoy.x,own=grow(aO.z,cl); cl=max(cl,nr*.55*step(aO.z,.34)*(1.-.85*fieldTint(b).a)); float g=m.b*cl*step(.3,m.b)*grow(aO.z,cl)*(1.-smoothstep(uL*.4,uL*.5,d)); ${empty} float s=(.75+.6*aO.w)*uMeadow*smoothstep(.02,.25,g)*smoothstep(.7,2.6,distance(vec3(b.x,m.r+.45,b.y),cameraPosition)); s*=mix(nr*nr*(3.-2.*nr),1.+.30*nr,own)*(1.-.45*uJoy.y*smoothstep(7.,1.5,pn)); s*=1.+${sp ? '.36' : '.70'}*uTall.w*smoothstep(uTall.z,uTall.z*.62,distance(b,uTall.xy)); s*=1.-.9*uFlat.w*smoothstep(uFlat.z*.72,uFlat.z*.5,distance(b,uFlat.xy)); vec2 sd; float hc=seeCap(vec3(b.x,m.r,b.y),sd)*(.9+.2*aO.w),H=${top(geo)},f=clamp(hc/max(H*s,.01),0.,1.); s*=sqrt(f); float sink=max(0.,H*s-hc);
         float a=aO.z*40.; vec3 q=position*s; q.y-=sink; q.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*q.xz; float gust=gustAt(b); vec2 aw=b-uPlayer.xz; float pd=length(aw); q.xz+=(vec2(.55,.2)*(gust-.2)*min(uWind,1.5)*.6+vec2(sin(uTime*2.+b.x),cos(uTime*1.7+b.y))*.05+aw/max(pd,.05)*smoothstep(1.,.1,pd)*.6+sd*(1.-f)*.5)*max(q.y,0.);
-        transformed=vec3(b.x,m.r-.02,b.y)+q; if(g<=.02) transformed=vec3(0.,-500.,0.); }` }) }));
+        transformed=vec3(b.x,m.r-.02,b.y)+q; }` }) }));
     // One-colour fields: small bunches cut from the bloom atlas, planted only inside their zones
     const RB = rng(31), rb = (a, b) => a + (b - a) * RB(), cell = (g, i) => { const u = g.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, ((i % 4) + .02 + u.getX(k) * .96) / 4, ((i < 4 ? 1 : 0) + .02 + u.getY(k) * .96) / 2); return g; };
     const bunch = (n, c, R, h0, h1, w, hh, face, stemW = .014) => { const l = []; for (let i = 0; i < n; i++) { const a = i * 2.4 + rb(0, 1), r = R * Math.sqrt((i + .4) / n), x = Math.cos(a) * r, z = Math.sin(a) * r, h = rb(h0, h1), y = rb(0, TAU), lx = rb(-.06, .06), lz = rb(-.06, .06); const st = cell(new THREE.PlaneGeometry(stemW, h), 7); st.translate(0, h / 2, 0); st.rotateY(y); l.push(place(st, x, 0, z, lz, 0, -lx)); for (let k = 0; k < (face ? 1 : 2); k++) { const s = rb(.85, 1.2), q = cell(new THREE.PlaneGeometry(w * s, hh * s), Array.isArray(c) ? c[i % c.length] : c); if (face) q.rotateX(-1.05); else q.translate(0, hh * s * .36, 0); q.rotateY(y + k * Math.PI / 2); l.push(place(q, x + lx * h, h, z + lz * h, face ? lz : 0, 0, face ? -lx : 0)); } } const g = merge(l), N = g.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0); return g; };
@@ -233,16 +263,52 @@ export class Meadow {
       const t = cell(new THREE.PlaneGeometry(.20 * w, .20 * w), 3); t.rotateX(-Math.PI / 2 + k(-.3, .3)); t.rotateY(y); l.push(paint(place(t, x + lx * h, h + .085, z + lz * h), '#ffffff')); if (i % 2) { const q = cell(new THREE.PlaneGeometry(.13, .14), 4); q.rotateY(y + 1); l.push(paint(place(q, x + Math.cos(y) * .09, h * .74, z + Math.sin(y) * .09), '#d8d8d8')); } }
       const g = merge(l), N = g.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0); return g; };
     const FF = [['canola', rape(), 3.4], ['nemo', bunch(9, 1, .36, .1, .22, .15, .15, true, .01), 4], ['cosmos', bunch(6, [0, 0, 4, 0, 0, 0], .38, .32, .62, .19, .19, true), 3.4], ['lily', bunch(4, 3, .32, .34, .58, .32, .3, false), 3], ['lav', bunch(9, 5, .34, .2, .4, .13, .34, false, .01), 3.2], ['pampas', plume(), 1.9]];
-    this.fields = FF.map(([z, geo, dens]) => ({ geo, dens, zone: z, mat: toon({ key: 'field' + z, map: z === 'canola' ? tex.spire : tex.blooms, vc: true, alphaTest: .42, side: THREE.DoubleSide, soft: true, rim: .06, back: z === 'pampas' ? .9 : z === 'canola' ? .12 : .32, uniforms: { uC: this.uC, uL: this.uL }, vhead: 'attribute vec4 aO;uniform vec2 uC;uniform float uL;' + HTEX + ZGL + SEE, vert: `
-      { vec2 b=mod(aO.xy*uL-uC,uL)-uL*.5+uC; vec4 m=hT(b); float d=distance(b,uC); float zf=z_${z}(b,zn(b)); float g=smoothstep(.2,.5,m.b+.25*clamp(m.a,0.,1.))*(1.-smoothstep(.1,.4,m.g))*step(aO.z*.9+.05,zf)*smoothstep(uL*.5,uL*.42,d)*step(0.,m.a+.01); float s=(.8+.5*aO.w)*smoothstep(0.,.3,g)*smoothstep(.6,2.2,distance(vec3(b.x,m.r+.45,b.y),cameraPosition)); s*=1.-.94*uFlat.w*smoothstep(uFlat.z*1.15,uFlat.z*.85,distance(b,uFlat.xy)); vec2 sd; float hc=seeCap(vec3(b.x,m.r,b.y),sd)*(.9+.2*aO.w),H=${top(geo)},f=clamp(hc/max(H*s,.01),0.,1.); s*=sqrt(f); float sink=max(0.,H*s-hc);
+    this.fields = FF.map(([z, geo, dens]) => ({ geo, dens, zone: z, mat: toon({ key: 'field' + z, map: z === 'canola' ? tex.spire : tex.blooms, vc: true, alphaTest: .42, side: THREE.DoubleSide, soft: true, rim: .06, back: z === 'pampas' ? .9 : z === 'canola' ? .12 : .32, uniforms: { uMeadow: this.uMeadow, uC: this.uC, uL: this.uL }, vhead: 'attribute vec4 aO;uniform vec2 uC;uniform float uL;' + HTEX + ZGL + SEE, vert: `
+      { vec2 b=plantRoot(aO.xy); vec4 m=hT(b); float d=distance(b,uC); float zf=z_${z}(b,zn(b)); float g=smoothstep(.2,.5,m.b+.25*clamp(m.a,0.,1.))*(1.-smoothstep(.1,.4,m.g))*grow(aO.z*.9+.05,zf)*(1.-smoothstep(uL*.42,uL*.5,d))*step(0.,m.a+.01); ${empty} float s=(.8+.5*aO.w)*uMeadow*smoothstep(.02,.3,g)*smoothstep(.6,2.2,distance(vec3(b.x,m.r+.45,b.y),cameraPosition)); s*=1.-.94*uFlat.w*smoothstep(uFlat.z*1.15,uFlat.z*.85,distance(b,uFlat.xy)); vec2 sd; float hc=seeCap(vec3(b.x,m.r,b.y),sd)*(.9+.2*aO.w),H=${top(geo)},f=clamp(hc/max(H*s,.01),0.,1.); s*=sqrt(f); float sink=max(0.,H*s-hc);
         float a=aO.z*40.; vec3 q=position*s; q.y=max(q.y-sink,-.3); q.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*q.xz; float gust=gustAt(b); vec2 aw=b-uPlayer.xz; float pd=length(aw); float k=q.y*q.y*${z === 'pampas' ? '.62' : '.9'}+q.y*.12; q.xz+=(vec2(.92,.36)*(gust*1.25-.25)*min(uWind,1.4)*.8+vec2(sin(uTime*2.2+b.x*1.7),cos(uTime*1.8+b.y*1.3))*.09+aw/max(pd,.05)*smoothstep(1.1,.1,pd)*1.2+sd*(1.-f)*.6)*k; q.y-=k*gust*.22;
-        transformed=vec3(b.x,m.r-.02,b.y)+q; if(g<=.02) transformed=vec3(0.,-500.,0.); }`, frag: `diffuseColor.rgb*=${z === 'pampas' ? 'vec3(1.25,1.08,.86)' : z === 'canola' ? 'vec3(.98,.95,.9)' : 'vec3(1.05)'};` }) }));
+        transformed=vec3(b.x,m.r-.02,b.y)+q; }`, frag: `diffuseColor.rgb*=${z === 'pampas' ? 'vec3(1.25,1.08,.86)' : z === 'canola' ? 'vec3(.98,.95,.9)' : 'vec3(1.05)'};` }) }));
   }
   build(ng, nFlower, L, near, far) {
     for (const m of this.sets) { this.scene.remove(m); m.geometry.dispose(); } this.sets = []; this.uL.value = L; const R = rng(77); [near, L, far].forEach((l, i) => this.rings[i].uL.value = l);
-    const mk = (geo, mat, n, zone) => { const g = new THREE.InstancedBufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); const a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = R(); g.setAttribute('aO', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n; const m = mesh(g, mat, false, true); m.frustumCulled = false; m.userData.zone = zone; this.scene.add(m); this.sets.push(m); };
-    this.rings.forEach((r, i) => { if (ng[i]) mk(r.geo, r.mat, ng[i]); }); for (const f of this.flowers) mk(f.geo, f.mat, Math.round(nFlower * f.dens)); for (const f of this.fields) mk(f.geo, f.mat, Math.round(nFlower * f.dens), f.zone);
+    const mk = (geo, mat, n, zone, wild) => { const g = new THREE.InstancedBufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); const a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = R(); g.setAttribute('aO', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n; const m = mesh(g, mat, false, true); m.frustumCulled = false; m.userData.zone = zone; m.userData.wild = wild; this.scene.add(m); this.sets.push(m); };
+    this.rings.forEach((r, i) => { if (ng[i]) mk(r.geo, r.mat, ng[i]); }); for (const f of this.flowers) mk(f.geo, f.mat, Math.round(nFlower * f.dens), null, f.uw); for (const f of this.fields) mk(f.geo, f.mat, Math.round(nFlower * f.dens), f.zone);
   }
   stage(f, wild, waving) { this.zf = f; wild.forEach((w, i) => this.uw[i].value = w); this.waving = waving; }
-  update(cam, foc) { const d = new THREE.Vector3(); cam.getWorldDirection(d); d.y = 0; d.normalize(); const c = cam.position; for (const r of [...this.rings, this]) r.uC.value.set(c.x + d.x * r.uL.value * .36, c.z + d.z * r.uL.value * .36); const vis = c.y - heightAt(c.x, c.z) < 60; for (const m of this.sets) { const z = m.userData.zone; m.visible = vis && (!z || this.zf?.[z] !== 0 && ZONES[z].some(q => hyp((c.x - q[0]) / (q[2] + this.uL.value * .9), (c.z - q[1]) / (q[3] + this.uL.value * .9)) < 1)); } }
+  update(cam, anchor) {
+    const c = cam.position;
+    // Fade to the terrain's painted field colours instead of hiding every
+    // tuft at once when an aerial shot passes the old height limit.
+    this.uMeadow.value = smooth(60, 40, c.y - heightAt(c.x, c.z));
+    if (!this.uMeadow.value) {
+      for (const m of this.sets) m.visible = false;
+      return;
+    }
+    const d = this.forward;
+    if (!anchor) cam.getWorldDirection(d);
+    const dx = anchor ? anchor.x - c.x : d.x, dz = anchor ? anchor.z - c.z : d.z;
+    const dist = hyp(dx, dz);
+    for (const ring of this.tiles) {
+      // Keep each ring still around the subject where its extent permits.
+      // Long tracks keep near coverage and overhead views have no yaw flip.
+      const reach = ring.uL.value * .36;
+      const t = anchor ? Math.min(1, reach / Math.max(dist, .001)) : reach / Math.max(dist, .35);
+      ring.uC.value.set(c.x + dx * t, c.z + dz * t);
+    }
+    const centre = this.uC.value, radius = this.uL.value * .5;
+    for (const m of this.sets) {
+      const { zone: z, wild } = m.userData;
+      // Even an inactive flower can bloom in a wave or near Tansy.
+      if (wild?.value === 0 && !U.uWave.value.z && !U.uJoy.value.x) {
+        m.visible = false;
+        continue;
+      }
+      // Bound the actual flower tile, including the full noisy zone rim
+      // (1.12 + .25). Cull only when the two cannot overlap.
+      m.visible = !z || this.zf?.[z] !== 0 && ZONES[z].some(([x, y, rx, ry]) => {
+        const dx = Math.max(0, Math.abs(centre.x - x) - 1.37 * rx);
+        const dy = Math.max(0, Math.abs(centre.y - y) - 1.37 * ry);
+        return dx * dx + dy * dy < radius * radius;
+      });
+    }
+  }
 }

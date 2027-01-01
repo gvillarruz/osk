@@ -6,7 +6,6 @@ import { U, GLSL } from './gfx.js';
 import { V, clamp, lerp, smooth, hyp, ease, damp, dampAng, rng } from './util.js';
 import { fwd } from './player.js';
 import { Gusts, Brambles } from './firstmoth.js';
-import { hold } from './embrace.js';
 
 // Out over the sea, inland across the whole valley, back to the edge of the clouds, down through them, in and out along the water, up again, and home by the long way
 const R0 = [[150, 128, -372], [212, 124, -404], [256, 118, -470], [240, 122, -545], [172, 130, -592], [92, 134, -596], [10, 130, -572], [-66, 126, -530], [-122, 120, -462], [-136, 114, -388], [-150, 112, -310], [-184, 112, -228], [-192, 112, -144], [-144, 114, -72], [-58, 116, -42], [32, 114, -66], [100, 112, -128], [148, 110, -204], [198, 111, -284], [240, 112, -358], [264, 106, -428],
@@ -133,26 +132,45 @@ async function reach(g, FM) {
   await g.scene_(async () => {
     // High over the water, where there is nothing in the way for a long time
     const y = Math.PI / 2, d = fwd(y), s = V(-d.z, 0, d.x), C = V(170, 139, -446), Q = V(), H = V(), W = { pose: 'glide', bank: 0, droop: .3, pitch: .04 }; let t = 0, k = 0, lean = 0, away = 0, puls = 0, lamp = 0, slide = 0; const brace = V(); o.pos.copy(C); o.yaw = y; osk.root.rotation.set(0, y, 0); osk.root.position.copy(C); osk.root.updateMatrixWorld(true); osk.seat.getWorldPosition(Q); FM.root.position.copy(Q).addScaledVector(d, 9).add(V(0, -9, 0)); FM.root.rotation.y = y; FM.first = true; const v0 = FM.root.position.clone();
+    const together = dt => {
+      // The two seats are on different bones. Follow Tansy's seat through
+      // the wing beat, leaving room for both heads as Tansy turns.
+      slide = damp(slide, 1, 3, dt);
+      brace.copy(pl.pos).addScaledVector(d, -.40).addScaledVector(s, -.025);
+      brace.y -= .147;
+      juni.pos.lerp(brace, slide);
+    };
     const fly = g.each(dt => {
       t += dt; k = Math.min(1, k + dt / 1.9); C.addScaledVector(d, 19 * dt); o.pos.copy(C).add(V(0, Math.sin(g.t * 1.1) * .22, 0)).addScaledVector(s, -away * 3); o.vel.copy(d).multiplyScalar(19); osk.root.rotation.set(0, y, 0); osk.root.position.copy(o.pos); osk.update(dt, { pose: 'fly', flap: .15, bank: -.06 * lean + away * .5, pitch: 0 }); osk.root.updateMatrixWorld(true); osk.seat.getWorldPosition(Q);
       // It is just underneath them, with all its wings spread, and the light is in the middle of its back
-      H.copy(Q).addScaledVector(s, 2.5).addScaledVector(d, .9).add(V(0, -4.3 - away * 9, 0)).addScaledVector(s, away * 7); const r = FM.root, T = V(H.x, H.y - .2, H.z).addScaledVector(d, 2.2); r.position.lerpVectors(v0.addScaledVector(d, 19 * dt), T, ease.io(k)); r.rotation.y = dampAng(r.rotation.y, y, 4, dt); puls += dt * lerp(4.6, 9, away); const b = Math.pow(.5 + .5 * Math.sin(puls), 3); FM.core = .95 + .45 * b; FM.update(dt, W); g.dread = .10; pl.seat(dt);
-      // The two seats are on different bones. Follow Tansy's seat through
-      // the wing beat so Juniper can keep both hands at her waist.
-      slide = damp(slide, 1, 3, dt);
-      brace.copy(pl.pos).addScaledVector(d, -.313).addScaledVector(s, .015);
-      brace.y -= .145;
-      juni.pos.lerp(brace, slide);
+      H.copy(Q).addScaledVector(s, 2.5).addScaledVector(d, .9).add(V(0, -4.3 - away * 9, 0)).addScaledVector(s, away * 7); const r = FM.root, T = V(H.x, H.y - .2, H.z).addScaledVector(d, 2.2); r.position.lerpVectors(v0.addScaledVector(d, 19 * dt), T, ease.io(k)); r.rotation.y = dampAng(r.rotation.y, y, 4, dt); puls += dt * lerp(4.6, 9, away); const b = Math.pow(.5 + .5 * Math.sin(puls), 3); FM.core = .95 + .45 * b; FM.update(dt, W); g.dread = .10; pl.seat(dt, together);
       lamp = damp(lamp, away ? 0 : 1, 2, dt); U.uLamp.value.set(Q.x + s.x * 1.9 + d.x * .7, Q.y - .9, Q.z + s.z * 1.9 + d.z * .7, lamp * (.75 + .35 * b));
       // Warm specks coming up off it, past her hand
       if (!away && Math.random() < dt * 26) g.fx.add(V(H.x, H.y + .6, H.z).addScaledVector(s, (Math.random() - .5) * 2.4).addScaledVector(d, (Math.random() - .5) * 2.4), V(d.x * 19, 1.1 + Math.random() * 1.3, d.z * 19), 2.2, .035 + Math.random() * .05, [2.2, 1.45, .6, .9], 0, .02); });
-    // Down over his side as far as she can go, and Juniper has her by the waist
-    lean = 1; pl.st = { over: { sx: .30, sz: -.34, nx: .10, hz: -.08 } }; juni.st = { over: { sx: .30, nx: -.12 } }; hold(juni.p, P, { L: [-1.08, .42, 0, -.47], R: [1.08, .42, 0, -.47], fromBehind: true, rate: 6, up: -.55 }); P.setFace('wow'); juni.p.setFace('worry'); P.reach('R', () => V(Q.x, Q.y - .50, Q.z).addScaledVector(s, .95).addScaledVector(d, .30), { rate: 2.2, n: V(0, 1, 0), f: V(s.x, -.55, s.z).addScaledVector(d, .3) }); P.gaze = () => V(Q.x, Q.y - .55, Q.z).addScaledVector(s, 2.6).addScaledVector(d, 1.9); juni.p.gaze = () => P.J.head.getWorldPosition(V());
+    // Tansy reaches over his side. Juniper stays upright behind her,
+    // bringing her forearms around the cape to steady both upper arms.
+    lean = 1;
+    pl.st = { over: { hx: .24, sx: .38, off: .014, sz: -.34, nx: -.57, hz: -.08 } };
+    juni.st = { over: { hx: .13, sx: .20, nx: -.47, sz: .02 } };
+    // The outside of the cape can be a hand's width beyond the ribs.
+    // Follow its posed fabric just behind each shoulder, one row lower
+    // on the far side. Her elbows open out while she moves forward.
+    const cape = P.limbs.cape;
+    for (const [side, sign, column, row] of [['R', 1, 1, 4], ['L', -1, Math.round(cape.NA / 2) - 1, 5]]) {
+      const n = V(), f = V(), p = V(), i = (row * cape.NA + column) * 3;
+      juni.p.reach(side, () => {
+        P.g.localToWorld(p.fromArray(cape.P, i));
+        n.fromArray(cape.Nm, i).transformDirection(P.g.matrixWorld);
+        f.set(-sign * .10, -.22, -1).transformDirection(P.g.matrixWorld);
+        return p.addScaledVector(n, .007 + .09 * (1 - slide));
+      }, { n, f, rate: 7, up: .23 });
+    }
+    P.setFace('wow'); juni.p.setFace('worry'); P.reach('R', () => V(Q.x, Q.y - .50, Q.z).addScaledVector(s, .95).addScaledVector(d, .30), { rate: 2.2, n: V(0, 1, 0), f: V(s.x, -.55, s.z).addScaledVector(d, .3) }); P.gaze = () => V(Q.x, Q.y + .58, Q.z).addScaledVector(s, 2.6).addScaledVector(d, 1.9); juni.p.gaze = () => P.J.head.getWorldPosition(V());
     const rel = (c0, l0, c1, l1, T, f0, f1) => { g.camFn((p, l, e) => { const at = (q, a, b) => q.copy(Q).addScaledVector(s, lerp(a[0], b[0], e)).addScaledVector(d, lerp(a[2], b[2], e)).add(V(0, lerp(a[1], b[1], e), 0)); at(p, c0, c1); at(l, l0, l1); }, T, f0, f1); g.cam.shot.low = 1; };
     g.audio.level(.18, 1); if (tall) rel([-15, 17, -17], [1.2, -2.6, 1.5], [-10, 12, -12], [1.4, -2.4, 1], 9, 54, 46); else rel([-14, 10.5, -15], [2.2, -2.4, 2], [-9.5, 7.6, -10.5], [1.8, -2.0, 1.2], 9, 50, 42); await g.wait(3.1);
-    rel([2.62, .78, .50], [.26, .28, -.10], [2.36, .68, .42], [.28, .28, -.08], 9, tall ? 46 : 37, tall ? 42 : 34); await g.wait(.8); await g.say('Juniper', 'I’ve got you! Go on!', 'brave'); await g.wait(.5);
+    rel([2.62, .78, -.22], [.15, .28, -.04], [2.36, .68, -.33], [.14, .28, -.04], 9, tall ? 46 : 37, tall ? 42 : 34); await g.wait(.8); await g.say('Juniper', 'I’ve got you! Go on!', 'brave'); await g.wait(.5);
     P.gaze = () => H.clone(); if (tall) rel([.46, 1.98, -.84], [.56, -.6, .40], [.54, 1.72, -.64], [.78, -1.1, .50], 9, 62, 54); else rel([.60, 1.46, -.86], [.98, -.9, .50], [.72, 1.20, -.62], [1.16, -1.4, .62], 9, 54, 48); for (let i = 0; i < 3; i++) g.later(.3 + i * 1.05, () => g.audio.s('heart')); await g.wait(2.2); await g.say('Tansy', '…It’s warm.', 'wow'); await g.wait(.6);
-    rel([2.05, .46, .42], [.24, .32, -.10], [1.80, .42, .36], [.24, .32, -.10], 9, tall ? 44 : 35, tall ? 40 : 32); P.setFace('joy'); P.gaze = () => juni.p.J.head.getWorldPosition(V()); await g.say('Tansy', 'Juni, it’s still WARM!', 'joy'); await g.wait(.35);
+    rel([2.05, .64, -.32], [.13, .31, -.04], [1.92, .60, -.42], [.13, .31, -.04], 9, tall ? 44 : 35, tall ? 40 : 32); P.setFace('joy'); P.gaze = () => V(Q.x, Q.y + .58, Q.z).addScaledVector(s, 1.8).addScaledVector(d, .55); await g.say('Tansy', 'Juni, it’s still WARM!', 'joy'); await g.wait(.35);
     // And it feels somebody there
     FM.look = P.J.head.getWorldPosition(V()); const look = g.each(() => P.J.head.getWorldPosition(FM.look)), hd = V(); W.droop = 0; g.camFn((p, l, e) => { FM.head.getWorldPosition(hd); p.copy(hd).addScaledVector(d, lerp(7.5, 6.4, e)).addScaledVector(s, lerp(6.5, 5.4, e)).add(V(0, 1.6, 0)); l.copy(hd).add(V(0, .9, 0)); }, 9, tall ? 56 : 46, 40); g.cam.shot.low = 1; g.audio.level(0, .3); P.gaze = () => FM.head.getWorldPosition(V()); await g.wait(1.3); g.audio.s('moth', { v: 1, slow: .6 }); W.pose = 'rear'; P.setFace('wow'); juni.p.setFace('wow'); P.reach('R', () => P.J.chest.localToWorld(V(.07, .04, -.17)), { rate: 11 }); pl.st = {}; await g.wait(.55); W.pose = 'throw'; g.audio.s('beat', { v: 1.2 }); g.cam.shake = 1; const go = g.each(dt => { away = Math.min(1, away + dt / .9); }); await g.wait(.6); g.off(go); g.off(look); g.off(fly);
   }, 'lantern-reach');

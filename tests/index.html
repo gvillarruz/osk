@@ -16,7 +16,10 @@
 <script type="module">
   const status = document.getElementById('status');
   const suites = [
+    ['Lighthouse landing, glow and sound', './staging.js', 'testStaging'],
     ['Arm movement and hand clearance', './limbs.js', 'testLimbs'],
+    ['Crown and hairline coverage', './hair.js', 'testHair'],
+    ['Leaf pour and splash contact', './drench.js', 'testDrench'],
     ['Coat and leg clearance', './coat.js', 'testCoat'],
     ['Lantern, umbrella and gaze', './props.js', 'testProps'],
     ['Rescue, reunion and field swing', './embrace.js', 'testEmbrace']
@@ -31,7 +34,7 @@
       const result = await (await import(path))[fn]();
       const count = [result].flat().reduce((total, item) => total + item.frames, 0);
       frames += count;
-      label.textContent = name + ' passed · ' + count + ' frames';
+      label.textContent = name + ' passed' + (count ? ' · ' + count + ' frames' : '');
       report.textContent = JSON.stringify(result, null, 2);
     } catch (error) {
       failed++;

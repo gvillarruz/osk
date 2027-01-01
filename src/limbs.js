@@ -155,14 +155,22 @@ export class Limbs {
       this.set(A);
       moved = true;
     }
+    this.solve(moved);
+    this.net?.update(dt);
+  }
+  solve(moved, contacts) {
     for (let it = 0; it < 10; it++) {
       let any = 0; for (const k of ['L', 'R']) {
         const A = this.arm[k]; A.D.set(0, 0, 0); A.De.set(0, 0, 0); let dh = 0, df = 0; const str = smooth(.86, .97, A.W.distanceTo(A.a) / (this.L1 + this.L2));
-        for (const p of this.hp[k]) dh = Math.max(dh, this.out(T7.copy(p).applyQuaternion(A.hq).add(A.W), .006, A.D));
+        for (const p of this.hp[k]) {
+          T7.copy(p).applyQuaternion(A.hq).add(A.W);
+          dh = Math.max(dh, this.out(T7, .006, A.D));
+          if (contacts) dh = Math.max(dh, contacts.depth(T7, A.D));
+        }
         // At full extension a little elbow rotation sweeps the whole cuff
         // across the hair. Allow room for the ink and the next frame of sway.
         const cuffGap = .0015 + .0065 * str * smooth(.02, .10, A.E.y - A.a.y);
-        for (const p of this.fp[k]) { const h = clamp(-p.y / this.L2), far = smooth(.25, .70, h); T7.copy(p).applyQuaternion(A.fq).add(A.E); D2.set(0, 0, 0); const d = this.out(T7, cuffGap, D2); if (d > 0) { A.D.addScaledVector(D2, Math.max(far, .15 + .85 * str)); A.De.addScaledVector(D2, 1 - far); df = Math.max(df, d * lerp(1, 1.7, str * (1 - far))); } }
+        for (const p of this.fp[k]) { const h = clamp(-p.y / this.L2), far = smooth(.25, .70, h); T7.copy(p).applyQuaternion(A.fq).add(A.E); D2.set(0, 0, 0); let d = this.out(T7, cuffGap, D2); if (contacts) d = Math.max(d, contacts.depth(T7, D2)); if (d > 0) { A.D.addScaledVector(D2, Math.max(far, .15 + .85 * str)); A.De.addScaledVector(D2, 1 - far); df = Math.max(df, d * lerp(1, 1.7, str * (1 - far))); } }
         const d = Math.max(dh, df); if (it === 0) this.deep = Math.max(this.deep, d); any = Math.max(any, d); if (A.D.lengthSq() > 1e-16) A.W.add(A.D.setLength(Math.max(dh, df * .9))); if (A.De.lengthSq() > 1e-16) { T6.copy(A.E).add(A.De.setLength(df)); A.pole.copy(T6).sub(T5.addVectors(A.a, A.W).multiplyScalar(.5)).normalize(); } if (d > 0) { moved = true; this.set(A); }
       }
       // One arm and the other
@@ -175,7 +183,6 @@ export class Limbs {
       A.bend.subVectors(A.E, A.E0);
     }
     if (moved) { for (const k of ['L', 'R']) { const A = this.arm[k], J = this.J; q1.copy(A.sq).invert(); J['arm' + k].quaternion.copy(q1.multiply(A.aq)); q1.copy(A.aq).invert(); J['fore' + k].quaternion.copy(q1.multiply(A.fq)); q1.copy(A.fq).invert(); J['hand' + k].quaternion.copy(q1.multiply(A.hq)); } this.fk(); }
-    this.net?.update(dt);
   }
   // New elbow and wrist: turn the bones the shortest way to get there, and leave the hand facing as it was
   set(A) { this.elbow(A); T5.subVectors(A.E, A.a).normalize(); D1.set(0, -1, 0).applyQuaternion(A.aq); A.aq.premultiply(q2.setFromUnitVectors(D1, T5)); T5.subVectors(A.W, A.E).normalize(); D1.set(0, -1, 0).applyQuaternion(A.fq); A.fq.premultiply(q3.setFromUnitVectors(D1, T5)); }
@@ -232,8 +239,13 @@ class Cape {
     for (let i = 0; i < N * 3; i++) O[i] = P[i] - S[i];
     // Cloth does not turn corners in the space of one stitch
     for (let it = 0; it < 2; it++) { for (let r = 0; r < NT; r++) for (let c = 0; c < NA; c++) { const k = (r * NA + c) * 3, a = (r * NA + this.at(c + 1)) * 3, b = (r * NA + this.at(c - 1)) * 3, u = (Math.max(0, r - 1) * NA + c) * 3, d = (Math.min(NT - 1, r + 1) * NA + c) * 3; for (let j = 0; j < 3; j++) O2[k + j] = O[k + j] * .40 + (O[a + j] + O[b + j] + O[u + j] + O[d + j]) * .15; } O.set(O2); }
-    for (let i = 0; i < N * 3; i++) P[i] = S[i] + O[i]; if (down > .5) { const p = this.cp ||= V(); for (let i = NA * 2; i < N; i++) { p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); if (this.keep(p, cx, cz, .007)) { P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; } } } else if (!this.open) this.push(cx, cz, 1); const f = this.first ? 1 : 1 - Math.exp(-dt * 24); let big = 0; for (let i = 0; i < N * 3; i++) { Of[i] += (P[i] - S[i] - Of[i]) * f; P[i] = S[i] + Of[i]; big = Math.max(big, Math.abs(Of[i])); }
+    for (let i = 0; i < N * 3; i++) P[i] = S[i] + O[i]; if (down > .5) { const p = this.cp ||= V(); for (let i = NA * 2; i < N; i++) { p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); if (this.keep(p, cx, cz, .007)) { P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; } } } else if (!this.open) this.push(cx, cz, 1);
+    // React faster when the knees rise under the hem as she lands on Osk.
+    const rate = L.P.pose === 'ride' ? 52 : 24;
+    const f = this.first ? 1 : 1 - Math.exp(-dt * rate); let big = 0; for (let i = 0; i < N * 3; i++) { Of[i] += (P[i] - S[i] - Of[i]) * f; P[i] = S[i] + Of[i]; big = Math.max(big, Math.abs(Of[i])); }
     if (this.open) clearCoat(this);
+    const cloth = L.P.hands?.L?.cloth || L.P.hands?.R?.cloth;
+    if (cloth) cloth(this);
     this.first = false; if (big < 1e-5 && this.rest) return; this.rest = big < 1e-5; this.normals(P, O2); const h = THREE.DataUtils.toHalfFloat, a = this.tO.image.data, b = this.tN.image.data; for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { a[i * 4 + j] = h(Of[i * 3 + j]); b[i * 4 + j] = h(O2[i * 3 + j] - Nm[i * 3 + j]); } this.tO.needsUpdate = this.tN.needsUpdate = true; void moving;
   }
   // Cloth, hanging: held at the collar, pulled down by its own weight, as long and as wide as it was cut, and kept out of whoever is wearing it

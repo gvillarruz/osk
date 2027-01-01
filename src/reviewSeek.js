@@ -17,6 +17,7 @@ export function reviewSeek(g, chapter, target) {
   const { audio } = g;
   let track = null, disposed = false;
   replace(g, 'reviewSeeking', true);
+  replace(g, 'reviewTarget', target.id);
   g.skipping = true;
   // The mill-house chapter already supports entering after the field.
   if (chapter === 0) {
@@ -26,6 +27,7 @@ export function reviewSeek(g, chapter, target) {
   replace(g, 'until', next);
   replace(g, 'wait', next);
   replace(g, 'later', noop);
+  replace(g.sky, 'strike', noop);
   replace(g, 'say', next);
   replace(g.ui, 'card', next);
   replace(g, 'fade', value => { g.dark = value > .9; return next(); });

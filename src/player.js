@@ -1,9 +1,41 @@
 // Everyone who walks (Actor), and Tansy's full move set (Player).
 import * as THREE from 'three';
 import { U } from './gfx.js';
+import { ShotScenery } from './shot.js';
 import { V, clamp, damp, dampAng, angDiff, lerp, smooth, hyp, polyDist, TAU, ease } from './util.js';
 import { PATHS, heightAt, grassAt, inZone, ZONES } from './terrain.js';
 export const fwd = (yaw, o = V()) => o.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+// Pick a scale near each knee just once. Follow its actual skinned vertex,
+// including the wind, ruffling and rain displacement used by the leaf shader.
+function riderHands(osk, rear) {
+  const leaf = osk.hideable.find(m => m.material === osk.sc);
+  const { position, normal, sway } = leaf.geometry.attributes;
+  const grip = { tilt: new THREE.Quaternion(), up: V(), weight: 1 };
+  for (const side of ['L', 'R']) {
+    const sign = side === 'R' ? 1 : -1;
+    const at = rear ? V(sign * .15, 3.14, -.33) : V(sign * .12, 3.05, -1.93), v = V();
+    let id = 0, best = Infinity;
+    for (let i = 0; i < position.count; i++) {
+      const d = v.fromBufferAttribute(position, i).distanceToSquared(at);
+      if (d < best) { best = d; id = i; }
+    }
+    const base = V().fromBufferAttribute(position, id), out = V().fromBufferAttribute(normal, id);
+    const h = grip[side] = { p: V(), n: V(), f: V(), pole: V(), free: 0 };
+    h.update = frame => {
+      const t = U.uTime.value, wet = osk.u.uSoak.value;
+      const fluff = osk.u.uRf.value * (.7 + .3 * Math.sin(t * 11 + base.z * 3 + base.x * 5));
+      const wind = .055 * U.uWind.value * Math.sin(t * 2.3 + base.z * 1.6 + base.x * 2.1);
+      const shift = sway.getX(id) * ((1 - .6 * wet) * (fluff + wind) - .050 * wet);
+      h.p.copy(base).addScaledVector(out, shift);
+      leaf.applyBoneTransform(id, h.p).applyMatrix4(leaf.matrixWorld);
+      h.n.copy(out).transformDirection(frame);
+      h.f.set(sign * .12, 0, -1).transformDirection(frame);
+      h.pole.set(sign * .82, -.25, .45).transformDirection(frame);
+    };
+  }
+  return grip;
+}
+
 export class Actor {
   constructor(g, person, r = .28, h = 1.15) { this.g = g; this.p = person; this.pos = person.root.position; this.vel = V(); this.yaw = 0; this.r = r; this.h = h; this.grounded = true; this.stepD = 0; this.goal = null; this.pose = 'idle'; this.st = {}; }
   put(x, y, z, yaw = this.yaw) { this.pos.set(x, y ?? this.g.phys.floor(x, 200, z, 0).y, z); if (y == null) this.pos.y = this.g.phys.stand(x, z).y; this.yaw = yaw; this.vel.set(0, 0, 0); this.p.root.rotation.y = yaw; this.goal = null; this.grounded = true; return this; }
@@ -14,6 +46,9 @@ export class Actor {
   // One small habit from a list, never the same twice running
   habit(L) { let n = L[Math.random() * L.length | 0]; if (n === this.lastH) n = L[(L.indexOf(n) + 1) % L.length]; this.lastH = n; return this.p.play(n, { idle: true }); }
   update(dt) { // scripted movement
+    // Player.seat also poses Juniper. A second update here would overwrite
+    // her braced hands and advance her gestures twice in a single frame.
+    if (this === this.g.juni && this.held && this.g.jRide && this.g.t - (this.g.pl.satT ?? -9) < .12) return;
     if (this === this.g.newt?.two && this.g.pl.mode === 'newt') return; // Morrow has her: she moves when the cockpit does
     if (!this.g.cut && !this.held && this !== this.g.pl) { if (this.pose === 'idle' && !this.goal && !this.p.talk && this.grounded) { if ((this.idleT = (this.idleT ?? Math.random() * 4) - dt) < 0 && !this.p.clip) this.idleT = 5 + Math.random() * 6 + this.habit(this.g.habits(this.p.who)); } else this.idleT = 3 + Math.random() * 3; }
     let sp = 0; if (this.held) { this.p.root.rotation.y = this.yaw; this.p.update(dt, { pose: this.pose, flat: this.flat(), held: true, ...this.st }); return; }
@@ -37,7 +72,7 @@ export class Player extends Actor {
   setMode(m) { { const r = this.p.root.rotation; r.x = r.z = 0; } this.hopOn = null; this.arc = null; this.down = null; this.p.stop(); this.p.letGo(); this.mode = m; this.state = 'ground'; this.grab = null; this.vel.set(0, 0, 0); this.g.brolly.visible = false; }
   respawn(to = this.safe.clone()) { this.g.blink(() => { this.setMode('foot'); this.safe.copy(to); this.safeT = 0; this.pos.copy(to); this.pos.y += .1; this.vel.set(0, 0, 0); this.held = false; }); }
   update(dt) {
-    const g = this.g, I = g.input; if (this.arc) { this.arcing(dt); return; } if (this.mode === 'newt') { g.newt.seat(dt); return; } if (this.held || g.cut) { this.idleT = 0; this.act = null; if (this.mode === 'foot' && !this.held) { g.brolly.visible = false; super.update(dt); } else if (!this.held && g.t - (this.satT ?? -9) < .12) { /* a scene has her on Osk's back, and poses her itself */ } else { this.p.root.rotation.y = this.yaw; this.p.update(dt, { pose: this.pose, held: true, ...this.st }); } return; }
+    const g = this.g, I = g.input; if (this.arc) { this.arcing(dt); return; } if (this.mode === 'newt') { g.newt.seat(dt); return; } if (this.held || g.cut) { this.idleT = 0; this.act = null; if (this.mode === 'foot' && !this.held) { g.brolly.visible = false; super.update(dt); } else if ((this.mode === 'fly' || this.mode === 'osk') && g.t - (this.satT ?? -9) < .12) { /* a scene has her on Osk's back, and poses her itself */ } else { this.p.root.rotation.y = this.yaw; this.p.update(dt, { pose: this.pose, held: true, ...this.st }); } return; }
     this.yawT = null; if (this.mode === 'foot') this.onFoot(dt, I); else if (this.mode === 'osk') this.onOsk(dt, I); else if (this.mode === 'fly') this.onFly(dt, I);
   }
   wish(I) { const c = this.g.cam.yaw, s = Math.sin(c), k = Math.cos(c); return V(-s * I.y + k * I.x, 0, -k * I.y - s * I.x); }
@@ -125,7 +160,51 @@ export class Player extends Actor {
       } } this.bumpT = Math.max(0, (this.bumpT || 0) - dt);
   }
   // Riding -------------------------------------------------------------------------
-  seat(dt) { const g = this.g; this.satT = g.t; g.osk.root.updateMatrixWorld(true); g.osk.seat.getWorldPosition(this.pos); this.pos.y -= .52; this.yaw = g.oskA.yaw; { const q = this.hopOn; if (q) { q.t = Math.min(1, q.t + dt / .72); const u = q.t, e = u * u * (3 - 2 * u); this.pos.lerpVectors(q.a, this.pos.clone(), e); this.pos.y += Math.sin(u * Math.PI) * .85; this.yaw = q.yaw + angDiff(q.yaw, this.yaw) * smooth(.55, 1, u); this.p.root.rotation.set(0, this.yaw, 0); this.p.update(dt, { pose: u < .82 ? 'jump' : 'ride', speed: 0, wind: 3, held: true }); if (u >= 1) { this.hopOn = null; g.audio.s('land'); g.osk.play('nudge'); } return; } } this.p.root.rotation.set(0, this.yaw, 0); const f = this.fly, on = this.mode === 'fly'; this.p.update(dt, { pose: 'ride', speed: 0, fast: on ? smooth(14, 28, f.speed) : 0, bank: on ? f.bank * .6 : 0, wind: 6, ...(this.st.over ? { over: this.st.over } : null) }); if (g.jRide) { const J = g.juni; g.osk.seat2.getWorldPosition(J.pos); J.pos.y -= .62; const q = this.hopJ; if (q) { q.t = Math.min(1, q.t + dt / .8); const u = Math.max(0, q.t), e = u * u * (3 - 2 * u); J.pos.lerpVectors(q.a, J.pos.clone(), e); J.pos.y += Math.sin(u * Math.PI) * .9; J.pose = u < .82 ? 'jump' : 'ride'; if (u >= 1) this.hopJ = null; } J.yaw = this.yaw; J.p.root.rotation.y = this.yaw; } }
+  // Position is supplied by the seat or by the approach to it. Keep the
+  // same pivot for both the rider and the hands through a bank or a loop.
+  ridePose(actor, dt, weight = 1) {
+    const g = this.g, rear = actor !== this, seat = rear ? g.osk.seat2 : g.osk.seat;
+    const ride = actor.rider ||= riderHands(g.osk, rear), offset = rear ? .62 : .52;
+    if (ride.token !== g.tok) { ride.token = g.tok; ride.L.free = ride.R.free = 0; }
+    this.satT = g.t;
+    actor.p.root.rotation.set(0, actor.yaw, 0);
+    ride.tilt.copy(actor.p.root.quaternion).invert().multiply(seat.getWorldQuaternion(ride.frame ||= new THREE.Quaternion()));
+    if (weight < 1) ride.tilt.slerp(ride.identity ||= new THREE.Quaternion(), 1 - weight);
+    ride.up.set(0, 1, 0).applyQuaternion(ride.tilt).applyQuaternion(actor.p.root.quaternion);
+    actor.pos.y += offset;
+    actor.pos.addScaledVector(ride.up, -offset);
+    ride.weight = weight;
+    ride.L.update(seat.matrixWorld); ride.R.update(seat.matrixWorld);
+    const fast = this.mode === 'fly' ? smooth(14, 28, this.fly.speed) : 0;
+    actor.p.update(dt, { pose: 'ride', speed: 0, fast, wind: 6, over: actor.st.over, ride });
+  }
+  seat(dt, movePassenger) {
+    const g = this.g, J = g.juni;
+    this.satT = g.t;
+    g.osk.root.updateMatrixWorld(true);
+    const board = (actor, seat, offset, hop, duration, height) => {
+      seat.getWorldPosition(actor.pos); actor.pos.y -= offset;
+      actor.yaw = g.oskA.yaw;
+      if (actor === J && movePassenger) movePassenger(dt);
+      if (!hop) { this.ridePose(actor, dt); return; }
+      hop.t = Math.min(1, hop.t + dt / duration);
+      const u = Math.max(0, hop.t);
+      actor.pos.lerp(hop.a, 1 - smooth(0, 1, u));
+      actor.pos.y += Math.sin(u * Math.PI) * height;
+      if (hop.yaw != null) actor.yaw = hop.yaw + angDiff(hop.yaw, actor.yaw) * smooth(.55, 1, u);
+      if (u < .82) {
+        actor.p.root.rotation.set(0, actor.yaw, 0);
+        actor.p.update(dt, { pose: 'jump', speed: 0, wind: 3, held: true });
+      } else this.ridePose(actor, dt, smooth(.82, 1, u));
+    };
+    board(this, g.osk.seat, .52, this.hopOn, .72, .85);
+    if (this.hopOn?.t >= 1) { this.hopOn = null; g.audio.s('land'); g.osk.play('nudge'); }
+    if (g.jRide) {
+      board(J, g.osk.seat2, .62, this.hopJ, .80, .90);
+      if (this.hopJ?.t >= 1) this.hopJ = null;
+      J.pose = this.hopJ && this.hopJ.t < .82 ? 'jump' : 'ride';
+    }
+  }
   // Coming down in the open: he brakes with his sails, reaches for the ground and takes the weight
   settle(dt) {
     const g = this.g, o = g.oskA, L = this.down, fl = Math.max(g.phys.floor(o.pos.x, o.pos.y + 1.5, o.pos.z, 1).y, g.water.level - 1.3), h = o.pos.y - fl; L.t += dt; o.sp = damp(o.sp, h > 5 ? 9 : 3.2, 1.4, dt); L.vy = damp(L.vy, -clamp(h * .85, 1.5, 9), 3, dt); const d = fwd(o.yaw); o.vel.set(d.x * o.sp, L.vy, d.z * o.sp); o.pos.addScaledVector(o.vel, dt); this.bump(o, dt); const fr = smooth(7.5, 2.2, h); if (o.pos.y <= fl + .02 || L.t > 9) { o.pos.y = fl; this.down = null; o.vel.y = 0; o.grounded = true; g.osk.play('touch'); g.landFx(); g.osk.update(dt, { pose: 'stand', speed: o.sp }); this.seat(dt); return; }
@@ -136,7 +215,7 @@ export class Player extends Actor {
     this.bump(o, dt);
     g.osk.root.rotation.y = o.yaw; g.osk.update(dt, { pose: 'fly', speed: 0, pitch: f.pitch * .7, bank: f.bank, flap: I.b.run || f.boost ? 1 : I.b.jump ? .7 : 0 }); if (g.osk.beat > .12) g.audio.s('flap', { v: clamp(g.osk.beat * 1.7, .25, 1.1) }); g.audio.ambient('fly', smooth(8, 32, f.speed) * .22, .8 + f.speed * .03); this.spin(dt); o.safe = null; }
   // Over he goes, wing over wing, with everybody holding on
-  spin(dt) { const g = this.g, w = this.whirl, R = g.osk.root; let a = 0; if (w) { w.t = Math.min(1, w.t + dt / w.d); a = w.dir * w.n * TAU * (w.wob ? ease.out(w.t) : ease.io(w.t)); if (w.t >= 1) { this.whirl = null; a = 0; } } R.rotation.z = a; this.seat(dt); if (!a) return; for (const q of [this.p.root, g.jRide ? g.juni.p.root : null]) if (q) { const y = q.rotation.y; q.rotation.z = a; const u = V(-Math.sin(a) * Math.cos(y), Math.cos(a), Math.sin(a) * Math.sin(y)); q.position.y += .52; q.position.addScaledVector(u, -.52); } }
+  spin(dt) { const g = this.g, w = this.whirl, R = g.osk.root; let a = 0; if (w) { w.t = Math.min(1, w.t + dt / w.d); a = w.dir * w.n * TAU * (w.wob ? ease.out(w.t) : ease.io(w.t)); if (w.t >= 1) { this.whirl = null; a = 0; } } R.rotation.z = a; this.seat(dt); }
   // Quickly, to one side: he goes right over, wing over wing, and whatever it was goes through the place where he was
   dodge(dt, I, o) {
     const g = this.g; this.dgCd = Math.max(0, (this.dgCd || 0) - dt); if (g.canDodge && I.h.crouch && this.dgCd <= 0) { const s = Math.abs(I.x) > .25 ? Math.sign(I.x) : g.dodgeUntil > g.t && g.dodgeSide || (Math.random() < .5 ? 1 : -1); this.dg = { t: 0, s }; this.dgCd = .66; this.whirl = { t: 0, d: .64, n: 1, dir: -s }; g.audio.s('curl'); g.audio.s('whoosh', { pan: s * .4 }); if (Math.random() < .5) g.oskV('huff', { v: .7, soft: true }); this.onDodge?.(s); }
@@ -167,7 +246,7 @@ export class Player extends Actor {
 // Third-person camera ----------------------------------------------------------------
 // What the camera follows and how far back it sits depends on what she's riding
 export class Cam {
-  constructor(g) { this.g = g; this.c = g.gfx.cam; this.yaw = 0; this.pitch = .22; this.dist = 5; this.t = V(); this.shot = null; this.shake = 0; this.look = V(); this.fov = 50; this.off = 0; }
+  constructor(g) { this.g = g; this.c = g.gfx.cam; this.scenery = new ShotScenery(); this.yaw = 0; this.pitch = .22; this.dist = 5; this.t = V(); this.shot = null; this.shake = 0; this.look = V(); this.fov = 50; this.off = 0; }
   // Scenes are composed for a wide picture. On a tall screen, find who is in that picture, turn to put them in the middle and open the lens
   // just far enough to hold them all, instead of cutting them off at the sides
   frame(dt) {
@@ -180,14 +259,14 @@ export class Cam {
     if (this.also && !this.shot?.low) { const z = this.also(); add({ getWorldPosition: v => v.copy(z) }, .24); }
     const top = Math.max(0, ...S.map(s => s[2])), L = S.filter(s => s[2] > top * .24); let lo = -W * .46, hi = W * .46, y = 0; if (L.length) { lo = Math.min(...L.map(s => s[0])); hi = Math.max(...L.map(s => s[1])); y = L.reduce((n, s) => n + s[3], 0) / L.length; }
     const wide = c.aspect >= 1.45; if (wide) { lo = -.001; hi = .001; } else if (this.shot?.low) { lo = -W * .42; hi = W * .42; } // this one is about what they are looking at, and that is in the middle
-    const hw = Math.max((hi - lo) / 2 * 1.18 + .02, t * c.aspect * 1.04, L.length ? 0 : W * .46), v = wide ? t : clamp(hw / c.aspect, t, 1.0), cx = clamp((lo + hi) / 2, -W * .8, W * .8), F = this.fr, cut = !F || F.s !== this.shot || F.p.distanceToSquared(c.position) > 1.5; // Nobody's face may end up underneath the speech box
+    const hw = Math.max((hi - lo) / 2 * 1.18 + .02, t * c.aspect * 1.04, L.length ? 0 : W * .46), v = wide ? t : clamp(hw / c.aspect, t, 1.0), cx = clamp((lo + hi) / 2, -W * .8, W * .8), F = this.fr, cut = !F || this.scenery.cut; // Nobody's face may end up underneath the speech box
     // Preserve the authored framing inside the safe area. A push-in can
     // otherwise crop a face at the top, especially while a line is held.
     const tilt = Math.tan(Math.atan(v) * .16 * clamp((v - t) / t));
     const floor = (wide ? -.52 : -.36) * v - (low + tilt);
     const ceiling = .79 * v - (high + tilt);
     const dy = this.shot?.low ? 0 : clamp(floor > ceiling ? (floor + ceiling) * .5 : clamp(0, floor, ceiling), -.55 * v, .8 * v);
-    if (cut) this.fr = { s: this.shot, p: c.position.clone(), x: cx, v, y: dy }; else { F.p.copy(c.position); F.x = damp(F.x, cx, 1.6, dt); F.v = damp(F.v, v, 1.6, dt); F.y = damp(F.y, dy, 1.6, dt); }
+    if (cut) this.fr = { x: cx, v, y: dy }; else { F.x = damp(F.x, cx, 1.6, dt); F.v = damp(F.v, v, 1.6, dt); F.y = damp(F.y, dy, 1.6, dt); }
     const R = this.fr; c.rotateY(-Math.atan(R.x)); c.rotateX(-Math.atan(R.v) * .16 * clamp((R.v - t) / t) - Math.atan(R.y)); return Math.atan(R.v) * 360 / Math.PI;
   }
   behind(yaw = this.g.pl.yaw, pitch = .2) { this.yaw = yaw; this.pitch = pitch; this.snap = true; this.off = 0; }
@@ -213,8 +292,10 @@ export class Cam {
       let want = 0, turn = 0; const ray = (p, w = 0) => { const c1 = Math.cos(p); return g.phys.ray(this.t, V(Math.sin(this.yaw + w) * c1, Math.sin(p), Math.cos(this.yaw + w) * c1), D); }; if (m === 'foot' && !g.indoor && g.oskBody.on && g.oskSide().distanceTo(this.t) < 6.5) { let b = ray(this.pitch); for (let k = 1; k < 6 && b < 2.6; k++) { const p = Math.min(1.32, this.pitch + k * .24), r = ray(p); if (r > b + .5) { b = r; want = p - this.pitch; } } if (b < 1.7) { const s = (this.swing || 0) < 0 ? -1 : 1; for (const w of [.5 * s, -.5 * s, .9 * s, -.9 * s, 1.3 * s, -1.3 * s, 1.65 * s, -1.65 * s]) { const r = ray(Math.max(this.pitch, .25), w); if (r > b + .8) { b = r; turn = w; want = Math.max(0, .25 - this.pitch); if (r > 3) break; } } } } this.swing = Math.abs(turn - (this.swing || 0)) < .01 ? turn : damp(this.swing || 0, turn, turn ? 4 : 1.8, dt); this.lift = Math.abs(want - (this.lift || 0)) < .01 ? want : damp(this.lift || 0, want, want > (this.lift || 0) ? 7 : 1.6, dt);
       const pt = Math.min(1.36, this.pitch + this.lift + (this.seeK || 0) * .12), cp = Math.cos(pt), yw = this.yaw + this.swing, d = V(Math.sin(yw) * cp, Math.sin(pt), Math.cos(yw) * cp); const hit = g.phys.ray(this.t, d, D); this.dist = this.snap ? hit : hit < this.dist ? damp(this.dist, hit, 24, dt) : damp(this.dist, hit, 3.2, dt); c.position.copy(this.t).addScaledVector(d, this.dist); if (m === 'foot' && !P.held) { P.p.root.visible = this.dist > .85; this.hid = !P.p.root.visible; } const wl = Math.max(g.water.lv(c.position.x, c.position.z) + (g.water.sea ? 1.1 : 0), heightAt(c.position.x, c.position.z)) + .28 + (m === 'foot' && !g.indoor ? .62 * U.uTall.value.w / .5 * smooth(U.uTall.value.z, U.uTall.value.z * .62, hyp(c.position.x - U.uTall.value.x, c.position.z - U.uTall.value.y)) : 0); if (c.position.y < wl) c.position.y = wl; this.look.copy(this.t); /* Something big to keep an eye on: Osk slides down the picture a little and it comes into view over his shoulders */ { const q = m === 'fly' ? g.see?.() : null; this.seeK = damp(this.seeK || 0, q ? 1 : 0, 1.6, dt); if (q) { const a = this.look.clone().sub(c.position), l = a.length(), b = q.clone().sub(c.position).normalize(), an = Math.acos(clamp(a.divideScalar(l).dot(b), -1, 1)); if (an < 1.5) this.look.copy(c.position).addScaledVector(a.lerp(b, Math.min(.65, .27 / Math.max(an, .01)) * this.seeK * smooth(1.5, .9, an)).normalize(), l); } } c.lookAt(this.look); if (m === 'fly') c.rotateZ(-P.fly.bank * .16); if (m === 'newt') { c.rotateZ(g.newt.roll * .16); this.kick = damp(this.kick || 0, 0, 5, dt); c.position.y += Math.sin(g.t * 34) * this.kick; c.position.x += Math.cos(g.t * 29) * this.kick * .5; } this.fov = damp(this.fov, m === 'fly' ? 54 + smooth(17, 34, P.fly.speed) * 16 : m === 'newt' ? 52 + smooth(9, 22, g.newt.sp) * (g.newt.run ? 19 : 13) + (g.newt.run ? g.newt.run.view.f : 0) : 50 + (P.state === 'slide' ? 10 : 0) + (g.romp ? 8 * smooth(2, 6, hyp(P.vel.x, P.vel.z)) : 0), 3, dt); this.snap = false;
     }
+    this.scenery.update(this.shot, g.cut, c.position, this.look, dt);
+    if (this.scenery.cut) g.gfx.invalidateView();
     if (this.shake > .002) { const s = this.shake * .34, t = g.t; /* a shudder, not static: it swings through where it was */ c.position.x += s * (Math.sin(t * 43) + .6 * Math.sin(t * 67 + 1.3)); c.position.y += s * (Math.sin(t * 51 + .7) + .6 * Math.sin(t * 73)); this.shake = damp(this.shake, 0, 5, dt); }
     { const s = this.shot, on = s && !s.low ? smooth(47, 39, this.fov) * .9 : 0, d = s ? c.position.distanceTo(this.look) * (s.fk ?? 1) /* keep the faces sharp, when they are looking at something behind them */ : this.dist; this.lens = s ? on : damp(this.lens || 0, 0, 5, dt); g.gfx.focus(d, this.lens); }
-    let fv = this.fov * (c.aspect < .8 ? 1.22 : c.aspect < 1.2 ? 1.12 : 1); if (this.shot) fv = this.shot.fv ?? this.frame(dt); else this.fr = null; if (Math.abs(c.fov - fv) > .02) { c.fov = fv; c.updateProjectionMatrix(); }
+    let fv = this.fov * (c.aspect < .8 ? 1.22 : c.aspect < 1.2 ? 1.12 : 1); if (this.shot) fv = this.shot.fv ?? this.frame(dt); else this.fr = null; if (Math.abs(c.fov - fv) > (this.shot ? .0001 : .02)) { c.fov = fv; c.updateProjectionMatrix(); }
   }
 }

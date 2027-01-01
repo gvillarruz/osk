@@ -43,7 +43,7 @@ export const HP = `{ float id=floor(vLk.x*600.+.5)/600.,z=vLk.z,u=vLk.w,hy=(vHq.
     float streak=(1.-smoothstep(.022,.069,d))*smoothstep(.16,.48,z)*smoothstep(.92,.72,z);
     float glint=1.-smoothstep(.10,.38,d);
     float sun=clamp(uSunCol.r*.74+uAmb.r*.24,.20,1.);
-    diffuseColor.rgb+=sun*(.24*streak+.04*glint)*(diffuseColor.rgb*vec3(1.6,1.05,.65)+vec3(.07,.033,.025));
+    diffuseColor.rgb+=sun*smoothstep(.08,.28,u)*(.24*streak+.04*glint)*(diffuseColor.rgb*vec3(1.6,1.05,.65)+vec3(.07,.033,.025));
   }
   diffuseColor.rgb*=mix(vec3(.72,.61,.67),vec3(1.04,1.02,1.),smoothstep(-1.10,.12,hy)); }`;
 
@@ -53,7 +53,17 @@ export class Hair {
   rr(a, b) { return a + (b - a) * this.R(); }
   H(x, y, z) { return V(x * this.HR, this.HY + y * this.HR, z * this.HR); }
   // A point round the head: az from the face (0) to her left (+), el down from the crown; below the ears hair hangs straight
-  at(az, el, r) { const s = el < PI / 2 ? Math.sin(el) : 1 - this.taper * (el - PI / 2), y = el < PI / 2 ? Math.cos(el) : -(el - PI / 2) * .92; return this.H(Math.sin(az) * s * r, y * (el < PI / 2 ? r * 1.03 : 1), -Math.cos(az) * s * r * (.99 - .02 * Math.cos(az))); }
+  at(az, el, r) {
+    // Keep the roots close to the skull. Release volume towards the back
+    // so the bob can lift in the wind and the braid still meets the nape.
+    const front = smooth(-.85, .72, Math.cos(az));
+    const fit = smooth(.10, .77, el) * (1 - smooth(1.45, 2.3, el));
+    r -= Math.max(0, r - 1.055) * fit * lerp(.13, .40, front);
+    const top = el < PI / 2;
+    const s = top ? Math.sin(el) : 1 - this.taper * (el - PI / 2);
+    const y = top ? Math.cos(el) * r * 1.03 : -(el - PI / 2) * .92;
+    return this.H(Math.sin(az) * s * r, y, -Math.cos(az) * s * r * (.99 - .02 * Math.cos(az)));
+  }
   // Straight away from the head: round over the top, level below the ears
   away(p, v) { if (this.ctr) return v.copy(p).sub(this.ctr).normalize(); const y = p.y - this.HY; return v.set(p.x, y > 0 ? y : y * .22, p.z - this.zc).normalize(); }
   push(P, C, L, ix, nb) {
@@ -70,17 +80,17 @@ export class Hair {
     for (let i = 0; i <= S; i++) {
       const u = i / S; c.getPointAt(u, a); c.getTangentAt(u, t); this.away(a, out); const rad = this.ctr ? a.distanceTo(this.ctr) : Math.max(.7 * HR, Math.hypot(a.x, a.y > this.HY ? a.y - this.HY : 0, a.z - this.zc)); out.addScaledVector(t, -out.dot(t)).normalize(); sd.crossVectors(t, out).normalize(); if (o.tw) { const q = o.tw * smooth(.2, 1, u); sd.applyAxisAngle(t, q); out.applyAxisAngle(t, q); }
       const pr = prof(u), W = w * pr + .00040, H = th * (.30 + .70 * smooth(0, rt, u)) * Math.pow(pr, .7) + .00042; fr.push([a.clone(), sd.clone(), out.clone(), W, H]);
-      for (let j = 0; j < N; j++) { const q = j / N * TAU, cs = Math.cos(q), sn = Math.sin(q), x = cs * W, y = (sn > 0 ? H * Math.pow(sn, .85) : H * .45 * sn) - x * x / (2 * rad) * wr; P.push(a.x + sd.x * x + out.x * y, a.y + sd.y * x + out.y * y, a.z + sd.z * x + out.z * y); k.copy(k1).lerp(k2, clamp((o.v0 ?? .30) + u * (o.v1 ?? .42) + tone + sn * .07)); k.multiplyScalar(sn < -.25 ? .60 : 1 - .16 * smooth(.80, 1, Math.abs(cs)) * (1 - smooth(.8, 1, u))); C.push(k.r, k.g, k.b); L.push(id, (o.y0 || 0) + u * (o.sw ?? .5), cs * .5 + .5, u); }
+      for (let j = 0; j < N; j++) { const q = j / N * TAU, cs = Math.cos(q), sn = Math.sin(q), x = cs * W, y = (sn > 0 ? H * Math.pow(sn, .85) : H * .45 * sn) - x * x / (2 * rad) * wr; P.push(a.x + sd.x * x + out.x * y, a.y + sd.y * x + out.y * y, a.z + sd.z * x + out.z * y); k.copy(k1).lerp(k2, clamp((o.v0 ?? .30) + u * (o.v1 ?? .42) + tone + sn * .07)); k.multiplyScalar(sn < -.25 ? .60 : 1 - .16 * smooth(.80, 1, Math.abs(cs)) * (1 - smooth(.8, 1, u))); C.push(k.r, k.g, k.b); L.push(id, (o.y0 || 0) + u * smooth(.04, .38, u) * (o.sw ?? .5), cs * .5 + .5, u); }
     }
     for (let i = 0; i < S; i++) for (let j = 0; j < N; j++) { const A = i * N + j, B = i * N + (j + 1) % N; ix.push(A, A + N, B, B, A + N, B + N); }
-    { const A = S * N; for (let j = 1; j < N - 1; j++) ix.push(A, A + j + 1, A + j); } this.push(P, C, L, ix, o.nb ?? .70);
+    { const A = S * N; for (let j = 1; j < N - 1; j++) ix.push(0, j, j + 1, A, A + j + 1, A + j); } this.push(P, C, L, ix, o.nb ?? .70);
     for (const [side, u0, len, spread, wf, lift] of o.fk || []) { const q = [], sp = f => { const x = clamp(f) * S, i = Math.min(S - 1, x | 0), e = x - i; return [0, 1, 2].map(n => fr[i][n].clone().lerp(fr[i + 1][n], e)).concat(lerp(fr[i][3], fr[i + 1][3], e)); }; const w0 = sp(u0)[3]; for (let i = 0; i <= 5; i++) { const v = i / 5, e = sp(u0 + v * (1 - u0) * Math.min(1, len)); q.push(e[0].addScaledVector(e[1], side * (Math.min(e[3], w0) * .42 + spread * HR * Math.pow(v, 1.7))).addScaledVector(e[2], (lift ?? .02) * HR * (.4 + v)).addScaledVector(e[1], 0)); if (i === 5 && len > 1) q[5].addScaledVector(q[5].clone().sub(q[4]), len - 1); } this.piece(q, w / HR * (wf || .5), th / HR * .8, { ...o, fk: null, rt: .2, r0: .5, m: .34, s: 14, n: 10, v0: (o.v0 ?? .30) + u0 * (o.v1 ?? .42), v1: (o.v1 ?? .42) * (1 - u0), y0: (o.y0 || 0) + u0 * (o.sw ?? .5), sw: (o.sw ?? .5) * (1 - u0) }); }
     return this;
   }
   // A smooth skin of hair under the pieces. f(c, u) gives a point: c runs round the head, u from the crown down
   skin(f, o = {}) {
     const { HR, k1, k2 } = this, W = o.w || 48, M = o.m || 18, P = [], C = [], L = [], ix = [], a = V(), out = V(), k = new THREE.Color(), th = (o.th ?? .10) * HR;
-    for (const inn of [0, 1]) for (let i = 0; i <= W; i++) for (let j = 0; j <= M; j++) { const u = j / M, c = i / W; a.copy(f(c, u)); this.away(a, out); const e = o.loop ? 1 : smooth(0, .06, c) * smooth(1, .94, c); a.addScaledVector(out, -th * (inn ? 1 : 1 - e) * .9); P.push(a.x, a.y, a.z); k.copy(k1).lerp(k2, clamp((o.v0 ?? .22) + u * (o.v1 ?? .30))).multiplyScalar(inn ? .5 : 1); C.push(k.r, k.g, k.b); L.push(-1, u * (o.sw ?? .4), c, u); }
+    for (const inn of [0, 1]) for (let i = 0; i <= W; i++) for (let j = 0; j <= M; j++) { const u = j / M, c = i / W; a.copy(f(c, u)); this.away(a, out); const e = o.loop ? 1 : smooth(0, .06, c) * smooth(1, .94, c); a.addScaledVector(out, -th * (inn ? 1 : 1 - e) * .9); P.push(a.x, a.y, a.z); k.copy(k1).lerp(k2, clamp((o.v0 ?? .22) + u * (o.v1 ?? .30))).multiplyScalar(inn ? .5 : 1); C.push(k.r, k.g, k.b); L.push(-1, u * smooth(.06, .43, u) * (o.sw ?? .4), c, u); }
     const R = M + 1, B = (W + 1) * R, F = (a, b, c, d) => o.flip ? ix.push(a, b, c, b, d, c) : ix.push(a, c, b, b, c, d); for (let i = 0; i < W; i++) { for (let j = 0; j < M; j++) { const A = i * R + j; F(A, A + 1, A + R, A + R + 1); F(B + A, B + A + R, B + A + 1, B + A + R + 1); } const A = i * R + M; F(A, B + A, A + R, B + A + R); }
     this.push(P, C, L, ix, o.nb ?? .75); return this;
   }
@@ -93,7 +103,7 @@ export class Hair {
 // Tansy: a big soft bob that sweeps back off her face, tucks behind the ears and flicks out at the ends
 export function tansyHair(h) {
   const A = (...p) => p.map(q => h.at(...q));
-  h.skin((c, u) => { const s = c < .5 ? 1 : -1, d = Math.min(c, 1 - c) * 2, e = u * 2.42, az0 = lerp(1.05, 1.96, smooth(.55, 1.45, e)), az = lerp(az0, PI, d) * s; return h.at(az, .02 + e, lerp(1.16, 1.44, smooth(0, .95, e)) + .06 * smooth(.9, 1.6, e) * d - .26 * smooth(1.75, 2.42, e)); }, { w: 56, m: 20, sw: .42, v0: .04, v1: .10 });
+  h.skin((c, u) => { const s = c < .5 ? 1 : -1, d = Math.min(c, 1 - c) * 2, e = u * 2.42, az0 = lerp(1.05, 1.96, smooth(.55, 1.45, e)), az = lerp(az0, PI, d) * s; return h.at(az, .02 + e, lerp(1.16, 1.44, smooth(0, .95, e)) + .06 * smooth(.9, 1.6, e) * d - .26 * smooth(1.75, 2.42, e)); }, { w: 48, m: 17, sw: .42, v0: .04, v1: .10 });
   for (const s of [1, -1]) {
     // Under the ear and round the nape, curling in
     for (const [a, a2, e, r2, w] of [[1.92, 1.58, 2.58, 1.08, .25], [2.28, 1.98, 2.70, 1.24, .30], [2.72, 2.46, 2.64, 1.32, .32]]) h.piece(A([s * a, .9, 1.34], [s * a, 1.4, 1.40], [s * a, 1.95, 1.38], [s * lerp(a, a2, .6), 2.35, 1.31], [s * a2, e, r2]), w, .09, { v0: .0, v1: .22, sw: .68, fk: a > 2 ? [[s, .48, 1, .20, .55]] : null });
@@ -107,9 +117,9 @@ export function tansyHair(h) {
         width, .13, { v0: .22, sw: .92, m: .56, p: 1.55, s: 32, fk: [[s, .46, .91, .16, .47]] });
     }
     // Drawn from the temple over the top of the ear and away behind it
-    h.piece(A([s * .80, .30, 1.22], [s * 1.10, .66, 1.37], [s * 1.46, .98, 1.42], [s * 1.88, 1.32, 1.43], [s * 2.05, 1.82, 1.52], [s * 1.92, 2.27, 1.40], [s * 1.67, 2.48, 1.12]), .27, .10, { v0: .20, sw: .69, m: .5 });
+    h.piece(A([s * .80, .30, 1.17], [s * 1.10, .66, 1.37], [s * 1.46, .98, 1.42], [s * 1.88, 1.32, 1.43], [s * 2.05, 1.82, 1.52], [s * 1.92, 2.27, 1.40], [s * 1.67, 2.48, 1.12]), .27, .10, { v0: .20, sw: .69, m: .5 });
     // A wavy lock before the ear, down to the jaw
-    h.piece(A([s * .74, .40, 1.18], [s * .98, .82, 1.29], [s * 1.14, 1.22, 1.25], [s * 1.20, 1.60, 1.11], [s * 1.14, 1.86, 1.055], [s * 1.22, 2.06, 1.06]), .120, .050, { v0: .24, sw: .34, m: .40, fk: [[-s, .46, .80, .11, .55]] });
+    h.piece(A([s * .74, .40, 1.18], [s * .98, .82, 1.29], [s * 1.14, 1.22, 1.25], [s * 1.20, 1.60, 1.11], [s * 1.17, 1.84, 1.055], [s * 1.25, 1.98 + s * .06, 1.06]), .120, .050, { v0: .24, sw: .34, m: .40, fk: [[-s, .46, .80, .11, .55]] });
   }
   h.piece(A([PI, .10, 1.18], [PI + .05, .50, 1.38], [PI + .02, 1.0, 1.52], [PI - .05, 1.5, 1.66], [PI + .04, 1.98, 1.68], [PI + .16, 2.36, 1.56], [PI + .24, 2.55, 1.28]), .40, .12, { v0: .24, sw: .96, m: .5, p: 2.1, fk: [[-1, .48, 1, .34, .55]] });
   // Shorter pieces that lift away higher up, one above the other
@@ -121,18 +131,26 @@ export function tansyHair(h) {
       .060, .032, { sw: .9, n: 8, s: 20, v0: .4, v1: .5, m: .27, p: 1.65 });
   }
   // The fringe falls both ways from just off the middle
-  for (const [a0, a, a2, e, r, w, v, f] of [[-.10, -.98, -1.20, 1.66, 1.17, .22, .22, 0], [.10, -.62, -.86, 1.47, 1.155, .26, .28, 1], [.16, -.23, -.41, 1.34, 1.10, .26, .24, 0], [.28, .12, -.05, 1.33, 1.105, .18, .32, 0], [.32, .50, .54, 1.24, 1.12, .235, .26, 1], [.30, .70, .92, 1.46, 1.155, .26, .22, 0], [.40, 1.04, 1.24, 1.64, 1.17, .22, .28, 0]]) h.piece(A([a0, .16, 1.20], [lerp(a0, a, .55), .48, 1.335], [lerp(a0, a, .92), .84, 1.345], [lerp(a, a2, .50), lerp(.84, e, .68), 1.25], [a2, e, r]), w, .075, { v0: v, v1: .34, sw: .20, m: .42, p: 1.8, rt: .42, fk: f ? [[f, .50, .86, .12, .5, .0]] : null });
+  for (const [a0, a, a2, e, r, w, v, f] of [[-.10, -.98, -1.24, 1.70, 1.17, .19, .22, 0], [.10, -.62, -.86, 1.47, 1.155, .26, .28, 1], [.16, -.23, -.45, 1.30, 1.10, .25, .24, 0], [.28, .12, -.07, 1.27, 1.105, .16, .32, 0], [.32, .50, .59, 1.19, 1.12, .23, .26, 1], [.30, .70, .92, 1.46, 1.155, .26, .22, 0], [.40, 1.04, 1.24, 1.64, 1.17, .22, .28, 0]]) h.piece(A([a0, .12, 1.155], [lerp(a0, a, .52), .46, 1.30], [lerp(a0, a, .91), .82, 1.32], [lerp(a, a2, .46), lerp(.84, e, .68), 1.22], [a2, e, r]), w, .065, { v0: v, v1: .34, sw: .23, m: .38, p: 1.52, rt: .42, fk: f ? [[f, .50, .86, .12, .5, .0]] : null });
   // The strand that never lies down, and the little ones round it
   h.piece([[.00, 1.16, .06], [.01, 1.42, .17], [.10, 1.61, .08], [.18, 1.67, -.16], [.24, 1.62, -.44], [.27, 1.51, -.64], [.29, 1.39, -.76]].map(p => h.H(...p)), .089, .046, { v0: .34, v1: .5, sw: .56, m: .10, p: 1.15, q: 1.15, rt: .12, r0: .8, wr: 0, s: 30 });
   for (const [P, w] of [[[[-.04, 1.18, .02], [-.12, 1.34, -.18], [-.20, 1.36, -.52], [-.25, 1.24, -.84], [-.27, 1.04, -1.06]], .05], [[[.06, 1.18, .0], [.16, 1.32, -.16], [.30, 1.31, -.48], [.40, 1.18, -.74]], .042], [[[-.05, 1.16, .14], [-.14, 1.32, .38], [-.26, 1.36, .66], [-.36, 1.50, .90]], .044]]) h.piece(P.map(p => h.H(...p)), w, w * .6, { v0: .38, v1: .5, sw: .34, s: 20, n: 8, m: .15, p: 1.2, q: 1.1, wr: 0 });
   // Two fine flicks that lift off the back of her head
-  for (const [a, e, l, w] of [[2.80, .56, .57, .052], [-2.66, .84, .48, .048]]) h.piece(A([a, e - .30, 1.33], [a, e, 1.49], [a, e + l * .62, 1.64], [a, e + l * 1.02, 1.82], [a - .02, e + l * 1.06, 2.00], [a - .04, e + l * .80, 2.14]), w, w * .6, { v0: .40, v1: .45, sw: .72, s: 24, n: 8, m: .2, p: 1.2, q: 1.1, wr: 0 });
+  for (const [a, e, l, w] of [[2.80, .56, .57, .052], [-2.66, .84, .48, .048]]) h.piece(A([a, e - .30, 1.33], [a, e, 1.49], [a, e + l * .62, 1.64], [a, e + l * 1.02, 1.82], [a - .02, e + l * 1.11, 1.93], [a - .04, e + l * 1.03, 2.02]), w, w * .6, { v0: .40, v1: .45, sw: .72, s: 24, n: 8, m: .2, p: 1.2, q: 1.1, wr: 0 });
+  // Vary the spacing of the fringe and tuck a short strand over each ear.
+  h.piece(A([.23,.58,1.19], [.18,.87,1.25], [.22,1.08,1.18], [.31,1.19,1.095]),
+    .102, .032, { v0: .19, sw: .19, n: 8, s: 12, m: .32, p: 1.2 });
+  for (const s of [-1,1]) {
+    h.piece(A([s*1.14,.88,1.22], [s*1.37,1.19,1.27], [s*1.35,1.38,1.16],
+      [s*1.29,1.55,1.095], [s*1.31,1.70 + .06*s,1.085]),
+      .091, .041, { v0: .16, sw: .20, n: 8, s: 14, m: .26, p: 1.55 });
+  }
 }
 
 // Juniper: parted to one side, swept in long waves over the ears and gathered at the nape into her braid
 export function juniperHair(h) {
   const A = (...p) => p.map(q => Array.isArray(q) ? h.at(...q) : q), N = (x, y = -.80, z = 1.02) => h.H(x, y, z), p0 = .30;
-  h.skin((c, u) => { const s = c < .5 ? 1 : -1, d = Math.min(c, 1 - c) * 2, e = u * 2.36, az0 = lerp(1.00, 1.90, smooth(.50, 1.40, e)), az = lerp(az0, PI, Math.pow(d, .9)) * s, p = h.at(az, .02 + e, lerp(1.205, 1.36, smooth(.1, .95, e)) + .08 * smooth(.6, 1.5, e) * d); return p.lerp(h.H(Math.sin(az) * .24, -.78, .98 + .20 * smooth(.4, 1, d)), smooth(1.40, 2.34, e) * .96); }, { w: 56, m: 22, sw: .10, v0: .02, v1: .12 });
+  h.skin((c, u) => { const s = c < .5 ? 1 : -1, d = Math.min(c, 1 - c) * 2, e = u * 2.36, az0 = lerp(1.00, 1.90, smooth(.50, 1.40, e)), az = lerp(az0, PI, Math.pow(d, .9)) * s, p = h.at(az, .02 + e, lerp(1.205, 1.36, smooth(.1, .95, e)) + .08 * smooth(.6, 1.5, e) * d); return p.lerp(h.H(Math.sin(az) * .24, -.78, .98 + .20 * smooth(.4, 1, d)), smooth(1.40, 2.34, e) * .96); }, { w: 46, m: 17, sw: .10, v0: .02, v1: .12 });
   for (const s of [1, -1]) {
     // Long waves from the parting, one under the other, over the ear and down to the braid
     for (const [P, nx, ny, w, v] of [
@@ -143,20 +161,35 @@ export function juniperHair(h) {
     h.piece(A([s * 1.46, 1.02, 1.32], [s * 1.80, 1.42, 1.40], [s * 1.94, 1.90, 1.36], [s * 1.80, 2.30, 1.22], [s * 1.62, 2.62, 1.14], [s * 1.70, 2.88, 1.26]), .19, .08, { v0: .16, sw: .50, m: .40, fk: [[s, .46, .92, .15, .55]] });
     { const q = s > 0 ? 1 : .55; h.piece(A([s * 2.10, .70, 1.38], [s * 2.36, 1.14, 1.50], [s * 2.46, 1.62, 1.55], [s * 2.40, 2.06, 1.54], [s * 2.24, 2.40, 1.56 + .06 * q], [s * 2.08, 2.56, 1.62 + .12 * q], [s * 1.98, 2.54, 1.70 + .16 * q]), .22, .08, { v0: .26, sw: .60, m: .40, p: 1.9, s: 28, fk: [[-s, .48, .90, .16, .5]] }); }
     // The long lock beside her face, turning out at the jaw
-    h.piece(A([s * .58 + .06, .30, 1.17], [s * .98, .74, 1.32], [s * 1.17, 1.22, 1.33], [s * 1.28, 1.68, 1.15], [s * 1.34, 2.08, 1.06], [s * 1.46, 2.35, 1.10], [s * 1.65, 2.42, 1.23]), .142, .064, { v0: .18, sw: .52, m: .42, p: 1.7, s: 30, fk: [[-s, .44, .84, .13, .5], [s, .56, .92, .12, .4]] });
+    h.piece(A([s * .58 + .06, .30, 1.17], [s * .98, .74, 1.32], [s * 1.17, 1.22, 1.33], [s * 1.28, 1.68, 1.15], [s * 1.34, 1.98, 1.06], [s * 1.46, 2.18 + s * .06, 1.10], [s * 1.67, 2.28 + s * .06, 1.19]), .122, .056, { v0: .18, sw: .52, m: .37, p: 1.45, s: 30, fk: [[-s, .44, .76, .095, .44], [s, .56, .85, .09, .30]] });
     // A little one before the ear
     h.piece(A([s * .92, .60, 1.16], [s * 1.20, 1.02, 1.25], [s * 1.30, 1.40, 1.17], [s * 1.27, 1.74, 1.08], [s * 1.34, 2.02, 1.08]), .095, .045, { v0: .10, sw: .16, m: .35 });
   }
   // Down the back
   for (const [a, w, v, q] of [[PI - .40, .38, .16, 0], [PI + .40, .38, .22, 0], [PI, .46, .26, .03]]) h.piece(A([a * (q ? 0 : 1), q ? .16 : .03, 1.20 + q], ...(q ? [[PI, .10, 1.27]] : []), [a, .46, 1.41 + q], [a, 1.02, 1.51 + q], [a, 1.52, 1.54], [lerp(a, PI, .5), 2.00, 1.44], N((a - PI) * .3, -.72, 1.14), N(0, -.90, 1.08)), w, .11, { v0: v, v1: .24, sw: .10, m: .58, p: 2.4, r0: .6 });
   // The fringe, swept both ways from the parting in broad curves
-  for (const [a, k, e, r, w, v, f] of [[-1.00, -.20, 1.86, 1.15, .23, .16, 0], [-.66, -.26, 1.60, 1.155, .27, .24, 1], [-.28, -.46, 1.42, 1.11, .31, .18, 0], [.02, -.30, 1.26, 1.11, .24, .28, 0], [.92, .20, 1.72, 1.155, .24, .16, 0], [.53, .23, 1.37, 1.13, .29, .24, -1]]) { const d = a - p0; h.piece(A([p0 + d * .06, .15, 1.15], [p0 + d * .46, .44, 1.285], [p0 + d * .84, .82, 1.310], [p0 + d * 1.0, lerp(.82, e, .60), 1.235], [a + k * .55, lerp(.82, e, .86), 1.165], [a + k, e, r + .02]), w, .075, { v0: v, v1: .32, sw: .26, m: .42, p: 1.8, rt: .40, fk: f ? [[f, .48, .86, .13, .5, 0]] : null }); }
+  for (const [a, k, e, r, w, v, f] of [[-1.00, -.20, 1.86, 1.15, .23, .16, 0], [-.66, -.26, 1.60, 1.155, .27, .24, 1], [-.28, -.46, 1.36, 1.11, .29, .18, 0], [.02, -.30, 1.26, 1.11, .24, .28, 0], [.92, .20, 1.72, 1.155, .24, .16, 0], [.53, .23, 1.28, 1.13, .26, .24, -1]]) { const d = a - p0; h.piece(A([p0 + d * .06, .15, 1.15], [p0 + d * .46, .44, 1.285], [p0 + d * .84, .82, 1.310], [p0 + d * 1.0, lerp(.82, e, .60), 1.235], [a + k * .55, lerp(.82, e, .86), 1.165], [a + k, e, r + .02]), w, .068, { v0: v, v1: .32, sw: .26, m: .38, p: 1.55, rt: .40, fk: f ? [[f, .48, .86, .13, .5, 0]] : null }); }
   // An inner sweep from the part, covering the hard edge of the hairline.
   h.piece(A([.4,.28,1.17], [.25,.62,1.22], [.12,.86,1.19], [-.14,1.06,1.18], [-.55,1.24,1.12]),
     .25, .064, { v0: .14, v1: .24, sw: .14, m: .55, rt: .2 });
   // Strands the wind has got hold of
   h.piece([[.06, 1.10, .04], [.05, 1.34, .14], [-.04, 1.48, .06], [-.16, 1.46, -.14], [-.24, 1.32, -.30]].map(p => h.H(...p)), .062, .034, { v0: .30, v1: .45, sw: .36, m: .15, p: 1.2, q: 1.1, wr: 0, s: 24, n: 8 });
   for (const [P, w] of [[[[.10, 1.10, -.02], [.22, 1.28, -.16], [.40, 1.27, -.44], [.56, 1.12, -.66], [.70, 1.10, -.84]], .044], [[[.0, 1.12, .20], [-.14, 1.30, .50], [-.30, 1.26, .86], [-.40, 1.30, 1.14], [-.44, 1.42, 1.32]], .050], [[[.10, 1.08, .24], [.26, 1.24, .56], [.46, 1.12, .96], [.56, 1.16, 1.26]], .044]]) h.piece(P.map(p => h.H(...p)), w, w * .6, { v0: .30, v1: .45, sw: .5, s: 22, n: 8, m: .15, p: 1.2, q: 1.1, wr: 0 });
+  // Overlap the part and the waves at the back. These short locks stay
+  // close to the roots, with their ends buried under the gathered hair.
+  for (const s of [-1, 1]) {
+    h.piece(A([s*1.64,.08,1.14], [s*1.89,.25,1.265], [s*2.10,.48,1.36],
+      [s*2.31,.74,1.43], [s*2.50,1.05,1.44], [s*2.69,1.39,1.30]),
+      .21, .07, { v0: .18, v1: .17, sw: .05, m: .64, rt: .31, p: 1.85, n: 10, s: 18 });
+  }
+  // Fine tapered pieces split away from the thicker swept fringe.
+  for (const s of [-1,1]) {
+    h.piece(A([s*.82,.70,1.19], [s*1.08,1.07,1.33], [s*1.11,1.32,1.26],
+      [s*1.04,1.56,1.16], [s*1.12,1.76 + s*.06,1.12]),
+      .069, .035, { v0: .22, sw: .29, m: .25, p: 1.2, n: 8, s: 16 });
+  }
+  h.piece(A([.25,.55,1.19], [.12,.78,1.24], [-.01,1.03,1.25], [-.28,1.17,1.15], [-.37,1.26,1.09]),
+    .094, .043, { v0: .21, sw: .16, n: 8, s: 16, m: .30, p: 1.45 });
 }
 
 // Gran: great soft waves drawn up off the forehead and round the sides into a knot
@@ -165,12 +198,12 @@ export function granHair(h) {
   // closer to the ears as they spiral towards the bun.
   const around = (az, el, radius) => {
     const q = h.at(az, el, radius), side = smooth(.48, 1.55, el);
-    q.x *= 1 - .135 * side;
+    q.x *= 1 - .104 * side;
     q.y += h.HR * .052 * Math.sin(az * 2 + el) * side;
     return q;
   };
   const A = (...p) => p.map(q => around(...q)), hl = f => { const a = Math.acos(clamp(f, -1, 1)); return a < 1.30 ? 1.10 + .72 * Math.pow(a / 1.30, 2.1) : lerp(1.82, 2.24, smooth(1.30, 2.3, a)); };
-  h.skin((c, u) => { const az = c * TAU - PI, cf = Math.cos(az), e = hl(cf) + .05 * Math.exp(-((az / .22) ** 2)); return around(az, .02 + e * u, u < .64 ? lerp(1.12, 1.29 + .04 * smooth(-.4, .9, cf), Math.sin(u / .64 * PI / 2) ** .8) : lerp(1.29 + .04 * smooth(-.4, .9, cf), .955, Math.pow((u - .64) / .36, 1.15))); }, { loop: 1, w: 72, m: 26, sw: .05, v0: .30, v1: .20 });
+  h.skin((c, u) => { const az = c * TAU - PI, cf = Math.cos(az), e = hl(cf) + .05 * Math.exp(-((az / .22) ** 2)); return around(az, .02 + e * u, u < .64 ? lerp(1.12, 1.29 + .04 * smooth(-.4, .9, cf), Math.sin(u / .64 * PI / 2) ** .8) : lerp(1.29 + .04 * smooth(-.4, .9, cf), .955, Math.pow((u - .64) / .36, 1.15))); }, { loop: 1, w: 60, m: 22, sw: .05, v0: .30, v1: .20 });
   for (const s of [1, -1]) {
     for (const [P, w, v] of [
       [[[s * .04 - .06, 1.13, .955], [s * .08 - .05, .96, 1.16], [s * .26, .72, 1.40], [s * .66, .50, 1.49], [s * 1.26, .40, 1.42], [s * 2.1, .26, 1.22]], .25, .60],
@@ -193,4 +226,12 @@ export function granHair(h) {
   for (let k = 0; k < 9; k++) { const f = k / 9 * TAU, r = HR * (.49 + .035 * Math.sin(k * 2.1)); h.piece([.12, .45, .95, 1.5, 2.05, 2.55, 2.95].map((t, i) => on(f + .10 * i, t, r * (i === 0 ? .86 : i === 6 ? .9 : 1))), .205, .085, { v0: k % 2 ? .56 : .42, v1: .08, sw: .04, m: .62, p: 2.6, rt: .30, r0: .4, s: 22, nb: .55, wr: .8 }); }
   for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + .5, r = HR * .50, q = (x, y, w) => V(bc.x + Math.cos(a + x) * r * w, bc.y + y * r, bc.z + Math.sin(a + x) * r * w); h.piece([q(0, .35, .88), q(.20, .82, 1.02), q(.55, .84, 1.26), q(.95, .46, 1.40), q(1.25, .04, 1.34), q(1.4, -.20, 1.22)], .022, .016, { v0: .75, v1: .2, sw: .6, s: 20, n: 7, m: .1, p: 1.1, wr: 0 }); }
   h.ctr = null;
+  // Wisps follow the hairline beside the glasses and turn back to the bun.
+  for (const s of [-1, 1]) {
+    h.piece(A([s*1.62,1.04,1.28], [s*1.13,1.15,1.36], [s*1.04,1.37,1.27],
+      [s*1.13,1.50,1.19], [s*1.21,1.65 + s*.06,1.15]),
+      .095, .04, { v0: .29, sw: .09, n: 8, s: 16, m: .28, p: 1.35 });
+    h.piece(A([s*.80,.65,1.29], [s*.65,.91,1.36], [s*.58,1.08,1.17], [s*.65,1.16 + s*.035,1.085]),
+      .066, .032, { v0: .34, sw: .07, n: 8, s: 14, m: .28, p: 1.36 });
+  }
 }

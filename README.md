@@ -47,12 +47,26 @@ The page runs the character rigs independently of story progress. Expand each
 result for the frame count and contact measurements. Test distances are in
 millimetres. The checks compare animated vertices with the rigs' collision
 surfaces, so also watch the silhouettes, hair and fabric in the game.
+The tests cover the hairline, arm motion, a deliberately obstructed reach,
+embraces, bowls, rainwater and props. The lighthouse checks also compare
+the shared edges and grain on each landing, inspect the glow texture and
+render the new effects in an offline stereo mix.
 
 To check every scene entry, open a fresh [scene list](http://localhost:8000/?scene=all)
-and run the following in the browser console. It checks the first half-second
-of each scene, then verifies that the original save is restored on exit.
+and run the following in the browser console. It checks the opening of each
+scene and verifies that the original save is restored on exit. It also
+checks the mill house approach, the shared daisy grip, the claps, both
+palms on Osk’s nose and the lotus takeoff. Later checks include hull
+clearance, the five bell strikes, the seated lean and the ferry lights.
 
     await (await import('./tests/review.js')).testReview()
+
+For the longer scenery test, run the following on a fresh review page.
+It advances each scene through the last camera move without rendering
+the intermediate frames. It also checks shot transitions, shadow positions,
+and the handover from fixed views to long flights.
+
+    await (await import('./tests/review.js')).testReview({ full: true })
 
 ## Controls
 

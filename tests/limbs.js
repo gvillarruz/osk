@@ -2,6 +2,7 @@
 // await (await import('./tests/limbs.js')).testLimbs()
 import { Person } from '../src/people.js';
 import { V } from '../src/util.js';
+import { Matrix4 } from 'three';
 
 // Independent of the sparse points chosen by the solver. Use all vertices
 // bound rigidly to either hand, including the fingers in their current curl.
@@ -24,6 +25,42 @@ function handDepth(person) {
     }
     return depth * person.s * 1000;
   };
+}
+
+// Measure cloth and held palms in the moving bowl's coordinates. Include
+// the drop of the fringe below Gran's last row of shawl stitches.
+async function checkBowl(p) {
+  const { bowl, SEAT } = await import('../src/home.js');
+  const who = p.who, actor = { p }, dt = 1 / 24;
+  const seated = { pose: 'sit', held: true, seat: SEAT + .03 };
+  p.inScene = true;
+  for (let i = 0; i < 20; i++) p.update(dt, seated);
+  let tick;
+  const g = { add() {}, drop() {}, each(f) { return tick = f; }, off() {} };
+  if (who === 'gran') g.gran = actor;
+  const dish = bowl(g, actor), net = p.limbs.net, local = new Matrix4(), v = V();
+  const bowlFrames = 108;
+  let gap = Infinity, error = 0;
+  for (let frame = 0; frame < bowlFrames; frame++) {
+    if (frame === 18 && who === 'tansy') dish.sip();
+    if (frame === 45 && who === 'gran') { dish.lap('L'); seated.lean = -.55; }
+    p.look = V(2 * Math.sin(frame * .05), .1, p.root.position.z - 1.3);
+    p.update(dt, seated);
+    tick(dt);
+    dish.o.updateMatrixWorld();
+    local.copy(dish.o.matrixWorld).invert().multiply(p.g.matrixWorld);
+    for (let i = 0; i < net.N; i++) {
+      v.fromArray(net.P, i * 3).applyMatrix4(local);
+      const drop = who === 'gran' && i >= net.N - net.NA ? .045 : 0;
+      const radius = v.y < .018 ? .058 : v.y < .04 ? .088 : v.y < .068 ? .106 : .113;
+      gap = Math.min(gap, Math.max(Math.hypot(v.x, v.z) - radius, v.y - drop - .096, -v.y));
+    }
+    for (const side of ['L', 'R']) if (p.hands[side])
+      error = Math.max(error, p.palm(side).distanceTo(p.hands[side].p()));
+  }
+  dish.off();
+  if (!(gap > .004 && error < .009)) throw Error(who + ' bowl clearance or grip: ' + [gap, error]);
+  return { bowlFrames, minBowlGapMm: gap * dish.o.scale.x * 1000, maxGripErrorMm: error * 1000 };
 }
 
 export async function testLimbs() {
@@ -59,9 +96,24 @@ export async function testLimbs() {
     p.play('wipe');
     check('wipe', {}, 72, 30);
     check('sit', { pose: 'sit', flat: true, curl: 1 }, 54, 30);
+    // Raising and lowering a free arm should bend the elbow en route.
+    // Releasing the wave used to discard the whole forearm roll in one tick.
+    p.stop();
+    check('upright', { pose: 'idle' }, 60);
+    let bend = 0, speed = 0, prior = p.palm('R');
+    for (const pose of ['wave', 'idle']) for (let i = 0; i < 60; i++) {
+      check(pose, { pose }, 1);
+      const palm = p.palm('R');
+      speed = Math.max(speed, prior.distanceTo(palm) * 60);
+      bend = Math.max(bend, p.cur.fR);
+      prior = palm;
+    }
+    if (!(bend > .48 && speed < 6)) throw Error(who + ' stiff or abrupt wave: ' + [bend, speed]);
     if (peak > 2) throw Error(`${who} ${worst}: hand penetrated a body shell by ${peak.toFixed(2)} mm`);
     if (step > .012) throw Error(`${who} folded arms jumped by ${(step * 1000).toFixed(2)} mm`);
-    report.push({ who, frames, maxDepthMm: peak, maxFoldStepMm: step * 1000 });
+    const bowlStats = await checkBowl(p);
+    frames += bowlStats.bowlFrames;
+    report.push({ who, frames, maxDepthMm: peak, maxFoldStepMm: step * 1000, ...bowlStats });
     await new Promise(resolve => setTimeout(resolve, 0));
   }
   return report;

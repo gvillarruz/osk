@@ -83,10 +83,57 @@ function headBall() {
   for (let i = 0; i <= rows; i++) for (let j = 0; j <= NC; j++) uv.push(j / NC, 1 - i / rows); for (let i = 0; i < rows; i++) for (let j = 0; j < NC; j++) { const a = i * (NC + 1) + j, b = a + NC + 1; if (i) ix.push(a, b, a + 1); if (i < rows - 1) ix.push(a + 1, b, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); const n = g.attributes.normal; for (let i = 0; i <= rows; i++) { const a = i * (NC + 1), b = a + NC, x = V(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, x.x, x.y, x.z); n.setXYZ(b, x.x, x.y, x.z); } return g;
 }
+// Paint the nostril hollows and the two wet glints directly on the nose.
+// The old separate balls poked out in profile and through the palms.
+const NOSE = `varying vec3 vSnout;
+vec3 snout(vec3 p){
+  float aa=max(.001,fwidth(p.x)+fwidth(p.y));
+  float d=abs(p.x);
+  vec3 c=mix(vec3(.17,.018,.024),vec3(.63,.078,.067),smoothstep(-.13,.03,p.y));
+  c=mix(c,vec3(.97,.30,.22),smoothstep(.006,.15,p.y)*.86);
+  c*=.92+.13*vn(p.xy*112.+p.z*41.);
+  vec2 n=vec2(d-.094,p.y+.037);
+  n.y+=n.x*(.34+n.x*6.);
+  float r=length(n*vec2(.70,1.));
+  float k=1.-smoothstep(-.09,-.045,p.z);
+  c=mix(c,vec3(.94,.29,.19),.36*k*(1.-smoothstep(.018,.047,r)));
+  c=mix(c,mix(vec3(.065,.007,.012),vec3(.24,.023,.028),smoothstep(-.016,.01,n.y)),
+    k*(1.-smoothstep(.021-aa,.021+aa,r)));
+  c*=1.-.28*k*(1.-smoothstep(.001,.006+aa,d))*(1.-smoothstep(-.10,-.055,p.y));
+  vec2 a=p.xy-vec2(-.056,.085);
+  a.y+=a.x*(a.x*4.-.19);
+  float light=1.-smoothstep(.011-aa*.6,.015+aa*.6,length(a*vec2(.38,1.)));
+  float dew=1.-smoothstep(.006-aa*.5,.011+aa*.5,length(p.xy-vec2(-.108,.056)));
+  return mix(c,vec3(1.43,1.15,.89),max(light,dew*.85)*k);
+}`;
+// Soft, swept markings follow the face, clear of the stretch band at the lips.
+const CHEEK = `
+  vec2 cheek=vec2(q.z,q.y);
+  float guard=smoothstep(.34,.56,ax);
+  float plume=almond(cheek,vec2(-.44,-.070),1.13,vec2(.029,.119));
+  plume=max(plume,almond(cheek,vec2(-.395,-.146),1.38,vec2(.022,.084)));
+  plume=max(plume,almond(cheek,vec2(-.383,-.207),1.63,vec2(.017,.054)));
+  c=mix(c,vec3(.70,.31,.11),plume*.59*guard);
+  vec2 muzzle=vec2(-q.z-.99,q.y+.147);
+  float freckles=min(length(muzzle),min(length(muzzle-vec2(.09,.025)),length(muzzle-vec2(.046,-.048))));
+  c=mix(c,vec3(.39,.16,.064),.62*(1.-smoothstep(.011-aa,.016+aa,freckles)));
+`;
+// A chased band of tiny leaves, echoing his forehead, around the brass cap.
+const BELL = `{
+  float t = atan(vBell.x, vBell.z) * 1.90986;
+  float y = (vBell.y + .128) * 12.;
+  vec2 p = vec2(fract(t) - .5, y);
+  float leaf = abs(p.x - .19*p.y) + .68*p.y*p.y;
+  float aa = max(fwidth(y), .015);
+  float band = 1. - smoothstep(.54, .84, abs(y));
+  float shade = 1. - smoothstep(.17-aa*.4,.21+aa*.4,leaf);
+  float glint = 1. - smoothstep(.01,.04+aa*.4,abs(leaf-.24));
+  diffuseColor.rgb *= 1. + (.32*glint - .34*shade)*band*(1.-smoothstep(.28,1.2,aa));
+}`;
 // Head paint: blush, nose bridge and a mouth line that curls or opens
 const HEADF = TICK + `float almond(vec2 p,vec2 c,float a,vec2 r){ p-=c; p=vec2(cos(a)*p.x-sin(a)*p.y,sin(a)*p.x+cos(a)*p.y)/r; float w=1.-p.y*p.y; float aa=.12; return smoothstep(w+aa,w-aa,abs(p.x))*step(abs(p.y),1.); }
 varying vec3 vHP;uniform vec4 uM;uniform float uJ;varying float vJw;float ln(float d,float w,float a){return smoothstep(w+a,w-a,d);}
-vec3 headCol(vec3 q,vec3 b){ vec3 c=b; float ax=abs(q.x),aa=max(fwidth(q.y),fwidth(q.z))*1.2+.002; float f=vn(vec2(atan(q.x,q.y+.2)*22.,q.z*9.))*.6+vn(q.xy*24.+q.z*13.)*.4; c*=.90+.18*f; { float an=atan(ax,q.y+.25); float tk=tick(vec2(an*6.5,q.z*5.2+an*.6)); c=mix(c,c*vec3(.80,.62,.47),tk*.55*smoothstep(-1.5,-1.15,q.z)); vec2 m=(vec2(ax,q.y)-vec2(.52,.16))/vec2(.34,.36); c=mix(c,vec3(.86,.60,.38),exp(-dot(m,m)*1.6)*.42*step(q.z,-.1)); c=mix(c,vec3(.93,.70,.48),smoothstep(-.95,-1.5,q.z)*.45); if(q.y>.0){ vec2 p=vec2(q.x,q.z+.02); float lf=almond(p,vec2(0.,-.70),0.,vec2(.060,.20)); vec2 pa=vec2(ax,p.y); lf=max(lf,almond(pa,vec2(.150,-.60),.55,vec2(.050,.165))); lf=max(lf,almond(pa,vec2(.250,-.44),1.0,vec2(.038,.12))); c=mix(c,mix(vec3(.30,.47,.17),vec3(.62,.70,.24),smoothstep(-.95,-.35,q.z)),lf*.80); } float fk=step(.62,h21(floor(vec2(an*15.,q.z*15.))))*smoothstep(.30,.16,length(fract(vec2(an*15.,q.z*15.))-.5)); c=mix(c,vec3(.62,.36,.20),fk*.45*smoothstep(.16,.0,abs(q.z+1.02))*step(q.y,.08)*step(-.32,q.y)); } vec3 k=(vec3(ax,q.y,q.z)-vec3(.60,-.20,-.62))/vec3(.22,.17,.24); c=mix(c,vec3(.96,.38,.30),exp(-dot(k,k))*(.34+.34*uM.z)); float u=(-q.z-.66)/.86; float ym=-.345+.03*u+uM.x*.17*pow(1.-clamp(u,0.,1.),2.)-uM.x*.02; float o=uM.y*.20*sin(3.14159*clamp(u*.92+.06,0.,1.)); float r=step(0.,u)*step(u,1.12); float in2=smoothstep(-aa,aa,ym-q.y)*smoothstep(-aa,aa,q.y-(ym-o))*r*step(.02,uM.y); vec3 mo=mix(vec3(.33,.05,.06),vec3(.92,.42,.38),smoothstep(ym-o*.45,ym-o,q.y)); c=mix(c,mo,in2); c=mix(c,vec3(.26,.10,.07),ln(min(abs(q.y-ym),uM.y>.02?abs(q.y-ym+o):9.),.0135,aa)*r); vec2 cn=vec2(q.z+.66,q.y-(-.345+uM.x*.15)); c=mix(c,vec3(.72,.36,.24),exp(-dot(cn,cn)*340.)*.7); c=mix(c,vec3(.26,.10,.07),ln(ax,.011,aa)*step(q.z,-1.4)*step(ym-.01,q.y)*step(q.y,-.16)); if(uJ>.004&&u>-.2){ float w=vJw,e=fwidth(w)+.01,k=smoothstep(.02,.02+e,w)*smoothstep(.985,.985-e,w)*smoothstep(-.18,.02,u); vec3 pal=mix(vec3(.80,.36,.33),vec3(.20,.03,.05),smoothstep(.03,.40,w)),bed=mix(vec3(.24,.04,.06),vec3(.86,.38,.37),smoothstep(.55,.97,w)); c=mix(c,mix(pal,bed,smoothstep(.42,.58,w)),k*smoothstep(.004,.05,uJ)); } return c; }`;
+vec3 headCol(vec3 q,vec3 b){ vec3 c=b; float ax=abs(q.x),aa=max(fwidth(q.y),fwidth(q.z))*1.2+.002; float f=vn(vec2(atan(q.x,q.y+.2)*22.,q.z*9.))*.6+vn(q.xy*24.+q.z*13.)*.4; c*=.90+.18*f; { float an=atan(ax,q.y+.25); float tk=tick(vec2(an*6.5,q.z*5.2+an*.6)); c=mix(c,c*vec3(.80,.62,.47),tk*.55*smoothstep(-1.5,-1.15,q.z)); vec2 m=(vec2(ax,q.y)-vec2(.52,.16))/vec2(.34,.36); c=mix(c,vec3(.86,.60,.38),exp(-dot(m,m)*1.6)*.42*step(q.z,-.1)); c=mix(c,vec3(.93,.70,.48),smoothstep(-.95,-1.5,q.z)*.45); if(q.y>.0){ vec2 p=vec2(q.x,q.z+.02); float lf=almond(p,vec2(0.,-.70),0.,vec2(.060,.20)); vec2 pa=vec2(ax,p.y); lf=max(lf,almond(pa,vec2(.150,-.60),.55,vec2(.050,.165))); lf=max(lf,almond(pa,vec2(.250,-.44),1.0,vec2(.038,.12))); c=mix(c,mix(vec3(.30,.47,.17),vec3(.62,.70,.24),smoothstep(-.95,-.35,q.z)),lf*.80); } float fk=step(.62,h21(floor(vec2(an*15.,q.z*15.))))*smoothstep(.30,.16,length(fract(vec2(an*15.,q.z*15.))-.5)); c=mix(c,vec3(.62,.36,.20),fk*.45*smoothstep(.16,.0,abs(q.z+1.02))*step(q.y,.08)*step(-.32,q.y)); } vec3 k=(vec3(ax,q.y,q.z)-vec3(.60,-.20,-.62))/vec3(.22,.17,.24); c=mix(c,vec3(.96,.38,.30),exp(-dot(k,k))*(.34+.34*uM.z)); ${CHEEK} float u=(-q.z-.66)/.86; float ym=-.345+.03*u+uM.x*.17*pow(1.-clamp(u,0.,1.),2.)-uM.x*.02; float o=uM.y*.20*sin(3.14159*clamp(u*.92+.06,0.,1.)); float r=step(0.,u)*step(u,1.12); float in2=smoothstep(-aa,aa,ym-q.y)*smoothstep(-aa,aa,q.y-(ym-o))*r*step(.02,uM.y); vec3 mo=mix(vec3(.33,.05,.06),vec3(.92,.42,.38),smoothstep(ym-o*.45,ym-o,q.y)); c=mix(c,mo,in2); c=mix(c,vec3(.26,.10,.07),ln(min(abs(q.y-ym),uM.y>.02?abs(q.y-ym+o):9.),.0135,aa)*r); vec2 cn=vec2(q.z+.66,q.y-(-.345+uM.x*.15)); c=mix(c,vec3(.72,.36,.24),exp(-dot(cn,cn)*340.)*.7); c=mix(c,vec3(.26,.10,.07),ln(ax,.011,aa)*step(q.z,-1.4)*step(ym-.01,q.y)*step(q.y,-.16)); if(uJ>.004&&u>-.2){ float w=vJw,e=fwidth(w)+.01,k=smoothstep(.02,.02+e,w)*smoothstep(.985,.985-e,w)*smoothstep(-.18,.02,u); vec3 pal=mix(vec3(.80,.36,.33),vec3(.20,.03,.05),smoothstep(.03,.40,w)),bed=mix(vec3(.24,.04,.06),vec3(.86,.38,.37),smoothstep(.55,.97,w)); c=mix(c,mix(pal,bed,smoothstep(.42,.58,w)),k*smoothstep(.004,.05,uJ)); } return c; }`;
 const sculpt = (x, y, z) => { const f = Math.max(0, -z), k = smooth(.22, 1, f), ax = Math.abs(x), ck = Math.exp(-((ax - .72) ** 2) / .06 - ((y + .28) ** 2) / .08 - ((z + .45) ** 2) / .16); return V(x * .83 * (1 - .49 * k) + Math.sign(x) * ck * .10, y * .77 * (1 - .47 * k) - .17 * k + .05 * Math.exp(-((z + .9) ** 2) / .03), z * .82 - k * .80 - ck * .03); };
 // Moods: eye open, smile in the eyes, brow slant (+ worried), pupil, mouth curl, mouth open, blush, ears (+ up, - drooped), leaf ruffle, wet eyes
 const MOOD = { yawn: [0, .55, .5, 1, .4, 0, .7, -.55, .30, .15], ouch: [0, .25, 1.2, 1, -.6, .30, .2, -.8, .28, .3], calm: [1.0, .04, .08, 1.08, .5, 0, .2, 0, 0, 0], happy: [.0, 1, .1, 1, 1.15, .35, 1, .5, .32, 0], glad: [1.02, .20, .16, 1.18, 1, .25, .8, .4, .15, 0], wow: [1.1, 0, .35, 1.22, .3, .55, .4, .85, .4, 0], sad: [.62, .06, 1.1, 1.18, -.75, 0, .15, -1, -.02, .85], worry: [.94, 0, .95, 1.18, -.3, 0, .1, -.45, .1, .2], sleep: [0, 0, 0, 1, .55, 0, .45, -.25, 0, 0], brave: [.88, 0, -.7, .95, .3, 0, .2, .55, .3, 0], tender: [0, .95, .35, 1.1, .95, 0, .8, -.1, .08, .35] };
@@ -115,6 +162,20 @@ export class Osk {
       z += s * .455; row++; }
     // Shoulder and haunch leaves ride on the legs
     for (const [n, s, x, z, up] of [['FL', -1, -.8, -1.6, 'chest'], ['FR', 1, .8, -1.6, 'chest'], ['BL', -1, -.8, 1.5, 'hip'], ['BR', 1, .8, 1.5, 'hip']]) for (let i = -2; i < 5; i++) for (let k = 0; k < 6 - (i > 2); k++) { const y = 1.62 - i * .215, h = ((k + (i % 2) * .5) / 5 * 2 - 1) * 1.45, r0 = lerp(.49, .40, clamp(i / 4)) * (i < 0 ? 1 + i * .02 : 1) * (n[0] === 'B' ? 1.08 : 1); if (Math.abs(h) > 1.5) continue; const N = V(s * Math.cos(h), .12, Math.sin(h)), P = V(x * 1.03 + s * Math.cos(h) * r0 * .92, y, z + Math.sin(h) * r0 * 1.12), tone = rr(-1, 1), e = R(); const a = smooth(1.55, 1.15, y); L.add(P, N, V(0, -1, .28), .40 * rr(.9, 1.1), [[B[up], 1 - a], [B['leg' + n], a]], (c, t, q) => tint(c, e < .5 ? 'emerald' : 'fresh', 'gold', e > .85 ? .6 : 0, t, q, tone), .2); }
+    // Shallow hollows where the riders sit. Compress the scale tips over
+    // the flanks, leaving the raised row in front for their palms.
+    for (let i = 0; i < L.wy.length; i++) {
+      const j = 3 * i, x = Math.abs(L.p[j]), y = L.p[j+1], z = L.p[j+2];
+      if (y < 2.80 || x >= .66) continue;
+      const front = z < -.95, dz = z - (front ? -1.65 : -.055);
+      const seat = (1 - smooth(.12, .45, Math.abs(dz))) * (1 - smooth(.34, .66, x));
+      if (seat <= 0) continue;
+      const [rx, ry, cy] = prof(z);
+      const skinY = cy + ry * Math.sqrt(Math.max(0, 1 - x*x/(rx*rx)));
+      const pad = seat * smooth(.11, .30, dz + .27 + .75*Math.max(0, x-.18));
+      L.p[j+1] -= .61 * pad * Math.max(0, y - skinY - .023);
+      L.wy[i] *= 1 - .77 * pad;
+    }
     skin(L, sc, 0);
     // Ginkgo fan at the tail tip, flank sails for flight
     this.fan = []; for (let i = 0; i < 9; i++) { const a = (i - 4) / 4, w = new THREE.Group(); w.add(mesh(this.leafWing(1.75 - Math.abs(a) * .25, .5, '#d9932c', '#ffe892', '#b8542a'), scP)); w.position.y = -.015 * Math.abs(i - 4); J.fan.add(w); this.fan.push([w, a]); }
@@ -131,24 +192,70 @@ export class Osk {
     const hm = mesh(g, skinned({ key: 'oskhead', soak: this.u.uSoak, wsc: 6, wdk: .20, wgl: .40, vc: true, rim: .45, uniforms: u, vhead: 'varying vec3 vHP;' + JAW, vert: 'vHP=position;transformed=jaw(transformed);', fhead: HEADF, frag: 'diffuseColor.rgb=headCol(vHP,diffuseColor.rgb);', post: lit })); J.head.add(hm); this.hideable.push(hm); ink(hm, .015, { key: 'oskh', uniforms: u, vhead: JAW, vert: 'transformed=jaw(transformed);' });
     // Tongue: long, pink, and with a mind of its own
     { const T = this.tongue = new THREE.Group(), q = new THREE.SphereGeometry(1, 20, 14), w = q.attributes.position; for (let i = 0; i < w.count; i++) { const x = w.getX(i), y = w.getY(i), z = w.getZ(i), t = (1 - z) / 2; w.setXYZ(i, x * (.150 - .035 * t), y * .036 + .34 * Math.pow(Math.max(0, t - .45), 2) * 1.5 - .012 * (1 - Math.min(1, Math.abs(x) * 3)) * (y > 0 ? 1 : 0), -t * .86); } q.computeVertexNormals(); T.add(mesh(paint(q, '#e8707a', (c, x, y, z) => c.lerp(TMPC.set('#f6a0a0'), smooth(-.4, -.8, z) * .6)), sc)); outline(T.children[0], .010, 0x5a1a22); T.position.set(0, -.36, -.62); T.visible = false; J.head.add(T); }
-    // Nose: soft and rosy, with a little shine
-    const ns = new THREE.SphereGeometry(1, 24, 18), np = ns.attributes.position; for (let i = 0; i < np.count; i++) { const x = np.getX(i), y = np.getY(i), z = np.getZ(i); np.setXYZ(i, x * .215 * (1 + .22 * y), y * .15 + .02 * Math.abs(x), z * .15); } ns.computeVertexNormals(); paint(ns, '#c9524c', (c, x, y) => c.lerp(TMPC.set('#f0948a'), smooth(.02, .13, y) * .75).lerp(TMPC.set('#7c2a30'), smooth(-.03, -.13, y) * .6)); this.nose = new THREE.Group(); this.nose.position.set(0, -.115, -1.6); this.nose.add(mesh(ns, sc)); for (const s of [-1, 1]) this.nose.add(mesh(place(ball(.035, '#5c1f26', 10, 8), s * .085, -.035, -.128, 0, s * .4, 0, 1, .75, .5), sc)); const sh = mesh(place(ball(.032, '#fff', 10, 8), -.06, .085, -.115, 0, 0, .3, 1.6, .7, .5), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 1.15, 1.1) }), false, false); sh.material.fog = false; this.nose.add(sh); outline(this.nose.children[0], .016, 0x3a1a1c); J.head.add(this.nose);
+    // Keep the snout surface shared with the two hand targets in First Touch.
+    const ns = new THREE.SphereGeometry(1, 24, 18), np = ns.attributes.position;
+    for (let i = 0; i < np.count; i++) {
+      const x = np.getX(i), y = np.getY(i), z = np.getZ(i);
+      np.setXYZ(i, x * .215 * (1 + .22 * y), y * .15 + .02 * Math.abs(x), z * .15);
+    }
+    ns.computeVertexNormals();
+    this.nose = new THREE.Group();
+    this.nose.position.set(0, -.115, -1.6);
+    const nose = mesh(ns, skinned({
+      key: 'oskNose', rim: .22, soak: this.u.uSoak, wsc: 6, wgl: .35, wdk: .14,
+      vhead: 'varying vec3 vSnout;', vert: 'vSnout=position;', fhead: NOSE,
+      frag: 'diffuseColor.rgb=snout(vSnout);', post: lit
+    }));
+    this.nose.add(nose);
+    outline(nose, .016, 0x3a1a1c);
+    J.head.add(this.nose);
     // Eyes
     this.eyes = [-1, 1].map(s => { const e = new THREE.Group(); e.position.set(s * .475, .175, -.70); e.rotation.set(-.06, s * -.62, s * -.04); const q = mesh(new THREE.SphereGeometry(1, 40, 30), skinned({ key: 'oskeye', rim: .15, uniforms: { ...u, ...eyeU('#efdcbc', '#fbf2dd', '#ffce62', '#b56a22'), uSide: { value: s } }, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: EYE, frag: 'diffuseColor.rgb=eyeCol(vHP);', post: 'outgoingLight=mix(outgoingLight,diffuseColor.rgb*(uAmb*.5+uSunCol*.25+.22),.5);' })); q.scale.set(.262, .262, .215); e.add(q); J.head.add(e); return e; });
     // Leaf brows: two leaves that rise, slant and worry
-    this.brows = [-1, 1].map(s => { const b = new THREE.Group(); b.position.set(s * .43, .475, -.70); const l = leafGeo(4, 7, .36, .3); place(l, 0, 0, 0, 0, 0, 0, .34, .4, .42); l.rotateX(-.3); l.rotateY(s * 1.95 + (s > 0 ? 0 : 0)); const uv = l.attributes.uv, C = new THREE.Color(), a = new Float32Array(uv.count * 3); for (let i = 0; i < uv.count; i++) { tint(C, 'fresh', 'gold', .25, uv.getY(i), uv.getX(i), .2); a.set([C.r, C.g, C.b], i * 3); } l.setAttribute('color', new THREE.BufferAttribute(a, 3)); b.add(mesh(l, lf)); J.head.add(b); return b; });
+    this.brows = [-1, 1].map(s => {
+      const b = new THREE.Group();
+      b.position.set(s * .43, .475, -.70);
+      const l = leafGeo(6, 9, .37, .28), uv = l.attributes.uv, pos = l.attributes.position;
+      place(l, 0, 0, 0, 0, 0, 0, .34, .4, .42);
+      l.rotateX(-.3);
+      l.rotateY(s * 1.95);
+      // Curl the stem down into the forehead even at the highest brow pose.
+      for (let i = 0; i < pos.count; i++) {
+        const t = uv.getY(i), base = 1 - smooth(0, .4, t);
+        pos.setXYZ(i, pos.getX(i) - s * .044 * base,
+          pos.getY(i) - .132 * base + .015 * Math.sin(t * PI), pos.getZ(i) + .10 * base);
+      }
+      l.computeVertexNormals();
+      fixN(l);
+      paint(l, '#8da34b', (c, x, y, z, i) => {
+        tint(c, 'fresh', 'gold', .25, uv.getY(i), uv.getX(i), .2);
+        c.lerp(TMPC.set('#eed975'), .3 * (1 - smooth(.0, .32, Math.abs(uv.getX(i)))));
+      });
+      b.add(mesh(l, lf));
+      J.head.add(b);
+      return b;
+    });
     // Crown of autumn leaves sweeping back over the skull
     const cr = [], C = new THREE.Color(); for (let i = 0; i < 6; i++) for (let k = 0; k < 8; k++) { const ph = -.30 + i * .37 + rr(-.03, .03), h = ((k + (i % 2) * .5) / 7.5 * 2 - 1) * (i < 1 ? .85 : 1.45); if (Math.abs(h) > 1.5) continue; const d = V(Math.sin(h) * Math.cos(ph), Math.cos(h) * Math.cos(ph), Math.sin(ph)), P = sculpt(d.x, d.y, d.z).multiplyScalar(.98), N = V(d.x / .83, d.y / .77, d.z / .9).normalize(), Z = V(0, .15, 1).addScaledVector(N, -V(0, .15, 1).dot(N)).normalize().addScaledVector(N, .34 + (i < 1 ? .3 : 0)).normalize(), X = V().crossVectors(N, Z).normalize(), Y = V().crossVectors(Z, X), s = (i < 1 ? .36 : .42) * rr(.9, 1.15), l = LEAF.clone(), uv = l.attributes.uv, a = new Float32Array(uv.count * 3), tone = rr(-1, 1), mid = Math.abs(h) < .5, e = R(); for (let q = 0; q < uv.count; q++) { tint(C, mid ? 'rust' : e < .5 ? 'fresh' : 'emerald', 'gold', mid ? .25 * e : e * .4, uv.getY(q), uv.getX(q), tone); a.set([C.r, C.g, C.b], q * 3); } l.setAttribute('color', new THREE.BufferAttribute(a, 3)); l.applyMatrix4(new THREE.Matrix4().makeBasis(X.multiplyScalar(s), Y.multiplyScalar(s), Z.multiplyScalar(s)).setPosition(P)); cr.push(l); } J.head.add(mesh(merge(cr), lf));
     // Floppy ears, pink inside
     this.ears = [-1, 1].map(s => { const e = new THREE.Group(); e.position.set(s * .66, .40, .02); e.rotation.order = 'ZYX'; const mk = (w, l, c1, c2, y) => { const q = leafGeo(8, 12, w, .55), pp = q.attributes.position; for (let i = 0; i < pp.count; i++) pp.setXYZ(i, pp.getX(i) * l, (pp.getY(i) + Math.abs(q.attributes.uv.getX(i)) ** 2 * .22) * l + y, pp.getZ(i) * l); q.computeVertexNormals(); fixN(q); return paint(q, c1, (c, x, yy, z) => c.lerp(TMPC.set(c2), clamp(z / l))); }; const m = mesh(merge([mk(.42, .74, '#d9b080', '#a9764a', 0), mk(.31, .62, '#f2a893', '#f7c7a8', .022)]), lf); m.rotation.y = s * PI / 2; e.add(m); J.head.add(e); return e; });
     // Cheek, chin and chest fluff
     const hm2 = skinned({ key: 'oskfluff', soak: this.u.uSoak, wsc: 8, wdk: .38, wgl: .45, vc: true, soft: true, uniforms: u, vhead: 'attribute vec3 lk;uniform vec3 uSwH;uniform float uFl;varying vec3 vLk;varying vec3 vHq;', vert: HAIRV, fhead: 'varying vec3 vLk;varying vec3 vHq;', frag: '{ float st=vn(vec2(vLk.z*7.+vLk.x*61.,vLk.y*3.)); diffuseColor.rgb*=mix(.86,1.06,st); }', post: HAIRF.replace('*ring*', '*ring*.35*') + lit, rim: .4, back: .35 }); const tuft = (P, D, l, w, o) => lock([P, P.clone().addScaledVector(D, l * .45).add(V(0, l * .06, 0)), P.clone().addScaledVector(D, l).add(V(0, -l * .22, 0))], w, w * .5, { c1: '#efcfa2', c2: '#fffaec', o, s: 5, sw: .7, st: .1, nb: .6 }); const fl = []; for (const s of [-1, 1]) for (let i = 0; i < 16; i++) { const a = i / 15, P = sculpt(s * Math.cos(-.55 + a * .75) * .93, Math.sin(-.95 + a * 1.2) * .72, -.26 + .34 * rr(0, 1)); fl.push(tuft(P.multiplyScalar(.95), V(s * .75, -.38 + .5 * a, .72).normalize(), rr(.26, .40), .085, V(0, 0, 0))); } for (let i = 0; i < 9; i++) { const x = (i - 4) / 4; fl.push(tuft(V(x * .30, -.50 + .06 * Math.abs(x), -.55 + rr(-.12, .16)), V(x * .3, -.75, .6).normalize(), rr(.2, .32), .075, V(0, 0, 0))); }
+    // Stagger the soft cheek fringe and blend the underside into the ruff.
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const phi = -.57 + i * .185;
+        const root = sculpt(s * Math.cos(phi) * .915, Math.sin(phi), -.31);
+        fl.push(tuft(root, V(s * .38, phi * .55, 1).normalize(), .34 - .028 * (i % 3), .064, V()));
+      }
+      fl.push(tuft(V(s * .235, -.58, -.78), V(s * .46, -.32, .83), .255, .068, V()));
+    }
     this.fluffs = []; const fm = mesh(mergeLk(fl), hm2); J.head.add(fm); const ch = []; for (let i = 0; i < 74; i++) { const a = rr(-1.25, 1.25), z = rr(-.72, 1.02), wz = -2.35 + z, q = prof(wz); const P = V(Math.sin(a) * q[0] * .96, q[2] - 1.97 - Math.cos(a) * q[1] * .96, z); ch.push(tuft(P, V(Math.sin(a) * .75, -Math.cos(a) * .8, .25 + .35 * R()).normalize(), rr(.30, .52), .115, V(0, 0, z))); } J.neck.add(mesh(mergeLk(ch), hm2));
   }
   trim(J) {
     // Braided red cord, bronze bell and two tassels
-    const rope = (k, c, r) => { const pts = []; for (let i = 0; i < 90; i++) { const a = i / 90 * TAU, q = a * 13 + k * TAU / 3; pts.push(V(Math.cos(a) * (.90 + Math.cos(q) * .032), Math.sin(a) * (.90 + Math.cos(q) * .032) - .02, Math.sin(q) * .032 + .10 * -Math.sin(a))); } return paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 260, r, 7, true), c); }; const cm = toon({ key: 'plain', vc: true, side: THREE.DoubleSide }), cd = mesh(merge([rope(0, '#d8382f', .042), rope(1, '#b8262a', .042), rope(2, '#f0b84a', .026)]), cm); cd.position.z = -.30; J.neck.add(cd);
-    this.bell = new THREE.Group(); this.bell.position.set(0, -.93, -.38); const bp = [[0, -.21], [.09, -.205], [.165, -.16], [.205, -.08], [.213, 0], [.19, .10], [.13, .17], [.06, .20], [.045, .235], [0, .24]].map(q => new THREE.Vector2(...q)); this.bell.add(mesh(merge([paint(place(new THREE.LatheGeometry(bp, 32), 0, -.20, 0), '#e8ab38', (c, x, y) => c.lerp(TMPC.set('#fff0a8'), smooth(-.2, 0, y) * .5)), paint(place(new THREE.TorusGeometry(.214, .017, 8, 34), 0, -.20, 0, PI / 2), '#c98524'), paint(place(new THREE.TorusGeometry(.212, .012, 8, 34), 0, -.225, 0, PI / 2), '#ffdf7a'), place(cyl(.030, .030, .02, 12, '#3b2412'), 0, -.29, -.19, PI / 2 - .4), paint(place(new THREE.BoxGeometry(.030, .02, .20), 0, -.385, -.09, .5), '#3b2412'), ...[-1, 1].flatMap(s => [paint(place(new THREE.SphereGeometry(1, 16, 12), s * .14, .045, 0, 0, 0, s * .45, .135, .075, .06), '#e23f36'), paint(place(new THREE.CapsuleGeometry(.028, .22, 4, 8), s * .10, -.10, .03, 0, 0, s * .42), '#c42d2c')]), paint(place(new THREE.SphereGeometry(.055, 14, 10), 0, .045, -.015), '#b8262a')]), toon({ key: 'bell', vc: true, rim: 1.2 }))); J.neck.add(this.bell);
+    const rope = (k, c, r) => { const pts = []; for (let i = 0; i < 90; i++) { const a = i / 90 * TAU, q = a * 13 + k * TAU / 3; pts.push(V(Math.cos(a) * (.90 + Math.cos(q) * .032), Math.sin(a) * (.90 + Math.cos(q) * .032) - .02, Math.sin(q) * .032 + .10 * -Math.sin(a))); } return paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 260, r, 7, true), c); }; const cm = toon({ key: 'oskCord', vc: true, side: THREE.DoubleSide }), cd = mesh(merge([rope(0, '#d8382f', .042), rope(1, '#b8262a', .042), rope(2, '#f0b84a', .026)]), cm); cd.position.z = -.30; J.neck.add(cd);
+    this.bell = new THREE.Group(); this.bell.position.set(0, -.93, -.38); const bp = [[0, -.21], [.09, -.205], [.165, -.16], [.205, -.08], [.213, 0], [.19, .10], [.13, .17], [.06, .20], [.045, .235], [0, .24]].map(q => new THREE.Vector2(...q)); this.bell.add(mesh(merge([paint(place(new THREE.LatheGeometry(bp, 32), 0, -.20, 0), '#e8ab38', (c, x, y) => c.lerp(TMPC.set('#fff0a8'), smooth(-.2, 0, y) * .5)), paint(place(new THREE.TorusGeometry(.214, .017, 8, 34), 0, -.20, 0, PI / 2), '#c98524'), paint(place(new THREE.TorusGeometry(.212, .012, 8, 34), 0, -.225, 0, PI / 2), '#ffdf7a'), place(cyl(.030, .030, .02, 12, '#3b2412'), 0, -.29, -.19, PI / 2 - .4), paint(place(new THREE.BoxGeometry(.030, .02, .20), 0, -.385, -.09, .5), '#3b2412'), ...[-1, 1].flatMap(s => [paint(place(new THREE.SphereGeometry(1, 16, 12), s * .14, .045, 0, 0, 0, s * .45, .135, .075, .06), '#e23f36'), paint(place(new THREE.CapsuleGeometry(.028, .22, 4, 8), s * .10, -.10, .03, 0, 0, s * .42), '#c42d2c')]), paint(place(new THREE.SphereGeometry(.055, 14, 10), 0, .045, -.015), '#b8262a')]), toon({ key: 'oskBell', vc: true, rim: 1.2, vhead: 'varying vec3 vBell;', vert: 'vBell=position;', fhead: 'varying vec3 vBell;', frag: BELL }))); J.neck.add(this.bell);
   }
   garden(J) {
     // A small garden lives on his back: ferns, moss flowers and toadstools, all low and leafy
@@ -212,7 +319,7 @@ export class Osk {
     let mood = MOOD[s.mood || this.mood] || (pose === 'sleep' ? MOOD.sleep : MOOD.calm); if (this.happy > 0) { this.happy -= dt; mood = MOOD.happy; A.hz += Math.sin(t * 8) * .13; A.ty += Math.sin(t * 8) * .24; A.by += Math.abs(Math.sin(t * 8)) * .06 * still; } Object.assign(A, s.over || {});
     const K0 = this.cur, rise = this.riseT = pose === 'tall' ? (this.riseT || 0) + dt : 0, k = 1 - Math.exp(-dt * (pose === 'tall' ? 2.9 * smooth(-.1, .9, rise) : (K0.pl || 0) > .15 ? 3.2 : s.rate || 5)); for (const n in A) { const K = K0; K[n] = K[n] === undefined ? A[n] : K[n] + (A[n] - K[n]) * (pose === 'stand' && mv > .2 && /^k?[FB][LR]$/.test(n) ? 1 - Math.exp(-dt * 22) : k); }
     let K = K0; if (this.act) { const q = this.act; q.t += dt; const u = Math.min(1, q.t / q.d); K = { ...K0 }; OACT[q.n][1](K, u, q.k, t); if (K.lid !== undefined) mood = MOOD[K.lid] || mood; if (u >= 1) { this.act = null; const D = q.done; D?.(); } }
-    this.hill(dt, pose); if (this.scent > .01 || Math.abs(this.gd.h) > .004) { const c = this.scent || 0, w = Math.min(1, asp * .3), q = Math.sin(this.swp = (this.swp || 0) + dt * (1.7 + w * .7)) * .26 + (this.cast || 0), sf = this.snf = damp(this.snf || 0, Math.max(0, Math.sin(this.swp * 2.4)) ** 2, 9, dt); /* a slow sweep, and a soft little dip of the nose for each sniff */ if (K === K0) K = { ...K0 }; const cl = clamp(1 - this.gd.h * 1.6, .15, 1); add(K, { nx: -.60 * cl, hx: (-.26 - sf * .055) * cl, ny: q * .62, hy: q * .50, chx: -.07, by: -.11, tx: -.10, ty: -q * .25, fan: .25 }, c); K.nx += this.gd.h * .62; K.hx += this.gd.h * .30; }
+    this.hill(dt, s.afloat ? 'swim' : pose); if (this.scent > .01 || Math.abs(this.gd.h) > .004) { const c = this.scent || 0, w = Math.min(1, asp * .3), q = Math.sin(this.swp = (this.swp || 0) + dt * (1.7 + w * .7)) * .26 + (this.cast || 0), sf = this.snf = damp(this.snf || 0, Math.max(0, Math.sin(this.swp * 2.4)) ** 2, 9, dt); /* a slow sweep, and a soft little dip of the nose for each sniff */ if (K === K0) K = { ...K0 }; const cl = clamp(1 - this.gd.h * 1.6, .15, 1); add(K, { nx: -.60 * cl, hx: (-.26 - sf * .055) * cl, ny: q * .62, hy: q * .50, chx: -.07, by: -.11, tx: -.10, ty: -q * .25, fan: .25 }, c); K.nx += this.gd.h * .62; K.hx += this.gd.h * .30; }
     const e = this.md, mk = 1 - Math.exp(-dt * 7); for (let i = 0; i < 10; i++) e[i] += (mood[i] - e[i]) * mk;
     // On his hind legs the back feet stay exactly where they stood, and everything else is worked out from them
     let by = K.by, pz = 0; if (K.pl > .002) { const f = K.bx + K.hpx, foot = n => { const a = f + K[n], c = a + K['k' + n]; return [.85 * Math.cos(a) + .55 * Math.cos(c) + Math.max(.32 * Math.sin(c), -.60 * Math.sin(c)), -.85 * Math.sin(a) - .55 * Math.sin(c)]; }, L = foot('BL'), Q = foot('BR'); by = lerp(by, Math.sin(K.bx) + .45 * Math.cos(f) + .5 * Math.sin(f) + Math.max(L[0], Q[0]), K.pl); pz = K.pl * (1.5 - (Math.cos(K.bx) - .45 * Math.sin(f) + .5 * Math.cos(f) + (L[1] + Q[1]) / 2)); }

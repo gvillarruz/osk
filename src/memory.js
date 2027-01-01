@@ -69,6 +69,7 @@ function shoot(g, list, o, a, pts, R, s, soft, faces = []) {
 }
 // Either kind of picture, unpacked: the small early ones from before they learned to move, and these
 function open(m) {
+  if (m.illustration) return m.illustration;
   const n = m.n, pos = new Float32Array(n * 3), cl = new Float32Array(n * 3), sz = new Float32Array(n).fill(1), put = (i, v) => { const g0 = (v[0] + v[1] + v[2]) / 3; for (let k = 0; k < 3; k++) cl[i * 3 + k] = Math.max(0, g0 + (v[k] - g0) * 1.25) + [.060, .052, .085][k]; };
   if (m.d) { const D = new DataView(un64(m.d).buffer), b = m.b; for (let i = 0; i < n; i++) { const w = D.getUint32(i * 7), c = D.getUint16(i * 7 + 4); pos[i * 3] = b[0] + (w >>> 21) / 2047 * b[3]; pos[i * 3 + 1] = b[1] + (w >>> 10 & 2047) / 2047 * b[4]; pos[i * 3 + 2] = b[2] + (w & 1023) / 1023 * b[5]; put(i, [(c >> 11) / 31, (c >> 5 & 63) / 63, (c & 31) / 31].map(q => q ** 2.2)); sz[i] = D.getUint8(i * 7 + 6) / 100; } }
   else { const q = new Int16Array(un64(m.p).buffer), c = un64(m.k); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = q[i * 3 + k] / SC; put(i, [0, 1, 2].map(k => (c[i * 3 + k] / 255) ** 2.2)); } }
