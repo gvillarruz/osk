@@ -49,8 +49,9 @@ millimetres. The checks compare animated vertices with the rigs' collision
 surfaces, so also watch the silhouettes, hair and fabric in the game.
 
 To check every scene entry, open a fresh [scene list](http://localhost:8000/?scene=all)
-and run the following in the browser console. It checks the first half-second
-of each scene, then verifies that the original save is restored on exit.
+and run the following in the browser console. It checks the opening of each
+scene, watches for detail changes during the mill house approach, checks both
+hands on the daisy, and verifies that the original save is restored on exit.
 
     await (await import('./tests/review.js')).testReview()
 

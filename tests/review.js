@@ -2,6 +2,50 @@
 // await (await import('./tests/review.js')).testReview()
 // The viewer runs the chapter scripts with no GPU render between jumps.
 import { REVIEW_SCENES as scenes } from '../src/reviewCatalog.js';
+import { V } from '../src/util.js';
+import { U } from '../src/gfx.js';
+
+async function checkApproach(g) {
+  const { flora, sky, cam } = g;
+  const start = flora.at.clone(), shadow = sky.sun.target.position.clone();
+  const shot = cam.shot, from = g.gfx.cam.position.clone();
+  for (let i = 0; i < 145 && cam.shot === shot; i++) {
+    if (!flora.at.equals(start) || !sky.sun.target.position.equals(shadow) || !U.uFloraLock.value.w) {
+      throw Error('Mill house detail or shadows changed during the approach.');
+    }
+    g.step(.05);
+    await Promise.resolve();
+  }
+  if (shot === cam.shot || from.distanceTo(g.gfx.cam.position) < 20) throw Error('No mill house push-in.');
+  g.step(.05);
+  await Promise.resolve();
+  if (flora.locked || U.uFloraLock.value.w) throw Error('Foliage still locked after the cut.');
+}
+
+async function checkFlower(g) {
+  const fl = g.scope.o.find(o => o.name === 'daisy');
+  const P = g.pl.p, J = g.juni.p, cam = g.gfx.cam;
+  const held = (person, side, local) => person.digits.poses[side].amount > .9 &&
+    person.palm(side).distanceTo(fl.localToWorld(local)) < .02;
+  let together = 0, received = false;
+  for (let i = 0; i < 70; i++) {
+    g.step(.05);
+    await Promise.resolve();
+    if (!fl?.visible || fl.parent !== g.scene) throw Error('Daisy missing during handoff.');
+    cam.updateMatrixWorld();
+    const visible = p => {
+      const { x, y, z } = p.project(cam);
+      return Math.abs(x) < .92 && Math.abs(y) < .8 && Math.abs(z) < 1;
+    };
+    if (!visible(fl.localToWorld(V(0, .31, .01)))) throw Error('Daisy out of shot.');
+    if (P.palm('R').distanceTo(J.palm('L')) < .075) throw Error('Hands overlap during the offer.');
+    const giving = held(P, 'R', V(.007, .070, 0));
+    const taking = held(J, 'L', V(.012, .165, 0));
+    if (giving && taking && visible(P.palm('R')) && visible(J.palm('L'))) together++;
+    if (together && !P.hands.R && taking) received = true;
+  }
+  if (together < 4 || !received) throw Error('Missing shared grip or release in flower handoff.');
+}
 
 export async function testReview() {
   const g = window.__game;
@@ -38,6 +82,8 @@ export async function testReview() {
           if (!Number.isFinite(v.lengthSq())) throw Error(scene.id + ' invalid position');
         }
       }
+      if (scene.id === 'mill-house') await checkApproach(g);
+      if (scene.id === 'flower') await checkFlower(g);
       if (viewer.error || g.bad?.size) throw Error(scene.id + ' ' + [...(g.bad || [])].join(', '));
       report.push(scene.id);
     }

@@ -10,6 +10,7 @@ import { clamp } from './util.js';
 
 const u = v => ({ value: v });
 export const U = { uSea: { value: 0 },
+  uFloraLock: u(new THREE.Vector4(0, 0, 0, 0)),
   uTime: u(0), uWind: u(1), uPush: u(new THREE.Vector4()), uSunDir: u(new THREE.Vector3(.4, .7, .3)), uSunCol: u(new THREE.Color(1, 1, 1)),
   uFogCol: u(new THREE.Color(.7, .8, .9)), uFogSun: u(new THREE.Color(1, .9, .7)), uFogDen: u(.004), uClear: u(1), uFogBase: u(0), uFogFall: u(.012),
   uCloudSh: u(.4), uRimCol: u(new THREE.Color(1, 1, 1)), uPlayer: u(new THREE.Vector3()), uAmb: u(new THREE.Color(.5, .5, .5)),
@@ -92,7 +93,7 @@ const LODV = `
   #ifdef USE_INSTANCING
   vLd=distance(instanceMatrix[3].xyz,cameraPosition);
   #endif
-`, LODF = `{ float n=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); if(smoothstep(uLod.x-3.,uLod.x+3.,vLd)<=n||smoothstep(uLod.y-3.,uLod.y+3.,vLd)>n) discard; }
+`, LODF = `if (uFloraLock.w == 0.) { float n=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); if(smoothstep(uLod.x-3.,uLod.x+3.,vLd)<=n||smoothstep(uLod.y-3.,uLod.y+3.,vLd)>n) discard; }
 `;
 // Wet through. Cloth and hair go dark first in blotches and then all over; then there is a skin of water on top that throws back the sky in
 // hard little lights, with threads of it running down whatever is upright. vSk is where on the thing we are, so the threads stay put on it
@@ -115,7 +116,7 @@ export function toon(o = {}) {
     alphaTest: o.alphaTest || 0, transparent: !!o.transparent, opacity: o.opacity ?? 1, emissive: o.emissive ?? 0, emissiveIntensity: o.ei ?? 1, emissiveMap: o.emissiveMap || null,
     depthWrite: o.depthWrite ?? true
   });
-  m.fog = false; m.userData.def = o; const rel = o.relief ?? (o.map && o.map.rel ? o.map : null); const lod = o.lod ? 'uniform vec2 uLod;varying float vLd;' : '';
+  m.fog = false; m.userData.def = o; const rel = o.relief ?? (o.map && o.map.rel ? o.map : null); const lod = o.lod ? 'uniform vec2 uLod;uniform vec4 uFloraLock;varying float vLd;' : '';
   const rim = (o.rim ?? .35).toFixed(3), back = (o.back ?? 0).toFixed(3);
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, o.uniforms || {}); if (rel) { s.uniforms.tRel = { value: rel.rel }; s.uniforms.uDep = { value: rel.dep * (o.deep ?? 1) }; } if (o.lod) s.uniforms.uLod = o.lod; if (o.soak) s.uniforms.uSoak = o.soak; const wsub = t => t.replace(/WSC/g, (o.wsc ?? 21).toFixed(2)).replace(/WDK/g, (o.wdk ?? .3).toFixed(3)).replace(/WGL/g, (o.wgl ?? 1).toFixed(3));

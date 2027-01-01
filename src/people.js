@@ -715,8 +715,8 @@ export class Person {
     }
     if (R.visible) {
       const curl = pose === 'idle' && !this.clip ? .62 * run * (1 - Math.max(this.pw || 0, this.bw || 0, this.kw || 0)) : 0;
-      curlHand(this, 'L', curl * (1 - clamp(this.hw.L)), dt);
-      curlHand(this, 'R', prop ? 1 : curl * (1 - clamp(this.hw.R)), dt);
+      curlHand(this, 'L', this.hands.L?.curl ?? curl * (1 - clamp(this.hw.L)), dt);
+      curlHand(this, 'R', prop ? 1 : this.hands.R?.curl ?? curl * (1 - clamp(this.hw.R)), dt);
       this.limbs.update(dt);
       if (prop) carry(this, prop, dt);
       else this.lampYaw = null;

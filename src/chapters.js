@@ -53,7 +53,12 @@ async function newHome(g) {
   const note = g.add(mesh(place(merge([box(.24, .006, .32, '#fff8e4'), ...[-.115, -.085, -.060, -.035, -.010, .015, .040, .065, .105].map((z, i) => place(box([.09, .18, .17, .18, .15, .18, .17, .11, .08][i], .002, .007, '#5a4a78'), [-.05, 0, -.005, 0, -.015, 0, -.005, -.035, .05][i], .0036, z)), place(ball(.012, '#e0604f', 8, 6), -.075, .003, .115, 0, 0, 0, 1, .3, 1)]), 3.28, 13.166, -.86, 0, 1.35), plainMat)); const s0 = g.sprouts[0];
   await g.intro(0, 'A New Home', 'Sunny afternoon'); g.fade(0, 1.6);
   await g.scene_(async () => {
-    g.shot(V(58, 38, 62), V(0, 14, 0), V(26, 21, 29), V(0, 14.5, 2), 7); await g.wait(6.2);
+    g.shot(V(58, 38, 62), V(0, 14, 0), V(26, 21, 29), V(0, 14.5, 2), 7);
+    // Keep the avenue and all three garden cherries in 3D from the first frame.
+    // The next camera cut replaces the shot and releases the fixed detail.
+    const approach = g.cam.shot;
+    approach.floraAnchor = approach.p1.clone().lerp(approach.l1, .5);
+    await g.wait(6.2);
     await g.shot(V(-3.6, 13.6, 14.4), V(.3, 12.9, 10.4), V(-2.6, 13.4, 13.7), V(.4, 13, 10.4), 1.2); juni.pose = 'point';
     juni.p.setFace('mask'); await g.say('Juniper', 'There it is. Gran’s mill house. The wheel still turns.', 'happy'); juni.pose = 'idle'; juni.face(pl.pos); pl.face(juni.pos);
     await g.say('Tansy', 'And we get to STAY! Not just the summer. The autumn, and the snow, and EVERYTHING!', 'joy'); await g.say('Juniper', 'And everything.', 'mask'); await g.say('Tansy', 'Is Gran in?', 'happy');
