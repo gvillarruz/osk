@@ -83,6 +83,7 @@ export const REVIEW_SCENES = [
   { chapter: 6, id: 'lanterns', title: 'A sky full of lanterns' },
   { chapter: 6, id: 'feeling', title: 'Some days it will come back' },
   { chapter: 6, id: 'farewell', title: 'The last light goes home' },
+  { chapter: 6, id: 'daybreak', title: 'The valley wakes up' },
   { chapter: 6, id: 'home-again', title: 'Home again with Gran' },
   { chapter: 6, id: 'tuesday', title: 'One wet Tuesday' },
   { chapter: 6, id: 'quilt', title: 'At the edge of the quilt' },

@@ -90,7 +90,7 @@ export async function withering(g, FM, gal, d, s2) {
 
 // What is left ----------------------------------------------------------------------------------------------------------------------------------------
 // They go after it, and the way there is over the valley. From the air there is nothing to see but one speck of green, no bigger than a hat.
-const TREE = [-45, -99], SPOT = [-38.4, -92.6];
+export const TREE = [-45, -99], SPOT = [-38.4, -92.6];
 // The last daisy, in the last bit of grass. It stands exactly where two people always sit down
 export function lastDaisy(g, o = {}) { const p = g.at(...SPOT); const d = new Daisy(g, p, { h: .25, s: 1.5, seed: 11, lean: .62, lit: 1.55, ...o }); d.o.rotation.y = Math.atan2(SPOT[0] - TREE[0], SPOT[1] - TREE[1]) - .25; return d; }
 export async function greyHill(g) {

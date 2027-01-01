@@ -18,6 +18,7 @@ import { nextAutumn } from './field.js';
 import { soar } from './soar.js';
 import { dragged } from './drag.js';
 import { greyHill } from './barren.js';
+import { daybreak } from './daybreak.js';
 
 // Round and round over the sea, because it does not know where to go
 const RING = Array.from({ length: 10 }, (_, i) => { const a = i / 10 * TAU + 1.9; return V(40 + Math.cos(a) * 128, 52 + Math.sin(a * 2) * 7, -505 - Math.sin(a) * 104); });
@@ -103,7 +104,7 @@ export async function firstMoth(g) {
     osk.lookAt = false; await dragged(g, C, d, rt, () => g.off(f)); g.oskScript = false;
   }, 'folded-wings');
   g.off(kn); g.off(drive); knots.forEach(k => k.q.visible = false); free.u.amt.value = 0;
-  pl.unball(); await inside(g); await opened(g, FM, C); await finale(g, FM); await homeAgain(g); g.ui.goal(); await wetTuesday(g); await nextAutumn(g, async () => { await g.fade(1, 1.6); }); await theEnd(g);
+  pl.unball(); await inside(g); await opened(g, FM, C); await finale(g, FM); await daybreak(g); await homeAgain(g); g.ui.goal(); await wetTuesday(g); await nextAutumn(g, async () => { await g.fade(1, 1.6); }); await theEnd(g);
 }
 
 // The last thing: round the whole valley with their arms out, and then wherever you like
