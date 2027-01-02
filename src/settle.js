@@ -1,4 +1,4 @@
-import { V, clamp, lerp, angDiff, ease } from './util.js';
+import { V, clamp, lerp, angDiff, ease, smooth } from './util.js';
 import { fwd } from './player.js';
 import { onGround } from './people.js';
 const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
@@ -21,7 +21,13 @@ const shape = (o, kid) => { const low = -(o.hip - o.th - .073), lap = { aL: .5, 
 const bump = (u, a, b) => { const k = clamp((u - a) / (b - a)); return Math.sin(k * Math.PI) ** 2; };
 // Somebody going from one shape to the next. Where they are and which way they face go along with it
 export function limber(g, a, from = 'stand') {
-  const P = a.p, S = shape(P.o, P.who === 'tansy'), now = { ...S[from] }; a.held = true; a.goal = null; a.pose = 'sit'; a.st = { flat: true, free: true, over: now };
+  const P = a.p, S = shape(P.o, P.who === 'tansy');
+  if (P.bf && P.who === 'tansy') {
+    // Her knees and stocking toes meet the boards without the red soles.
+    S.half.off -= .011;
+    S.kneel.off -= .011;
+  }
+  const now = { ...S[from] }; a.held = true; a.goal = null; a.pose = 'sit'; a.st = { flat: true, free: true, over: now };
   return {
     S, async go(name, sec, { pos, yaw, e = ease.io, add, up = 0 } = {}) {
       const A = { ...now }, B = S[name], p0 = a.pos.clone(), y0 = a.yaw, dy = yaw == null ? 0 : angDiff(y0, yaw); let t = 0, end = false; a.pose = 'sit'; a.st = { flat: true, free: true, over: now };
@@ -58,6 +64,61 @@ export async function curl(g, a, L, o) {
   } });
   L.done(o);
   await g.wait(.5);
+}
+
+// Swing dangling boots clear of the ledge before turning. From a floor
+// sit, first unfold the knees. Finish with the hips over planted soles.
+export async function riseFromSeat(g, actor, to, yaw, duration) {
+  const { p, pos } = actor, { o } = p, from = pos.clone(), start = actor.yaw;
+  const turn = angDiff(start, yaw), side = turn > 0 ? 1 : -1;
+  const seated = { ...REST, ...p.cur }, over = {}, span = o.th + o.sh;
+  const plant = to.clone().addScaledVector(fwd(yaw), -.26 * span * p.s);
+  const hip = o.hip + seated.off, foot = o.h > 1.45 ? .080 : .056;
+  const rim = actor.st.rim;
+  actor.held = true;
+  actor.st = { flat: !rim, free: true, over };
+  let time = 0;
+  const step = dt => {
+    if (g.skipping) return;
+    const u = clamp((time += dt) / duration);
+    const clear = smooth(0, rim ? .25 : .42, u), turnIn = smooth(.16, .58, u);
+    const tuck = smooth(.24, .58, u), stand = smooth(.56, .96, u);
+    const push = bump(u, .16, .95), shift = smooth(.17, .61, u);
+    const knee = .27 + (rim ? .42 : .20) * (1 - tuck) - .26 * stand;
+    // Lift the hips while bringing the heels underneath. Folding over
+    // both knees first traps the front of the cape between them.
+    const y = hip + .15 * (rim ? bump(u, .02, .95) : push) + stand * (o.hip - hip);
+    // Solve the legs below the actual hip, then restore that height.
+    // Both feet leave the rim while she pivots on her seat.
+    const lift = (rim ? .083 : .022) * bump(u, .07, .65) + .007 * bump(u, .28, 1.14);
+    const legs = onGround(o, 1, {
+      up: y - foot - .008 - lift,
+      fL: knee + .07 * side * push, fR: knee - .07 * side * push,
+      tL: (rim ? .36 : .08) * (1 - tuck), tR: (rim ? .32 : .10) * (1 - tuck), hx: .14 * push
+    });
+    legs.off += lift;
+    for (const key in legs) over[key] = lerp(seated[key], legs[key], clear);
+    over.lLz = -.08 + .06 * stand; over.lRz = -over.lLz;
+    over.sx = .06 + .39 * push; over.nx = -.22 * push;
+    over.sz = -.13 * side * push;
+    const balance = bump(u, .30, 1);
+    for (const k of ['L', 'R']) {
+      const outer = (k === 'R' ? 1 : -1) === side;
+      over['a' + k] = lerp(seated['a' + k], .05, clear) - .40 * push + (outer ? .78 : .30) * balance;
+      over['a' + k + 'z'] = (k === 'R' ? 1 : -1) * (.15 + (outer ? .55 : .36) * push);
+      over['f' + k] = lerp(.62, .2, clear) + .24 * balance;
+    }
+    pos.lerpVectors(from, plant, shift).lerp(to, stand);
+    actor.yaw = start + turn * turnIn;
+  };
+  const update = g.each(step);
+  await g.wait(duration);
+  g.off(update);
+  pos.copy(to);
+  actor.yaw = actor.yawT = yaw;
+  actor.pose = 'idle';
+  actor.st = {};
+  actor.held = false;
 }
 
 // Halfway between the two of them, at the height of their eyes

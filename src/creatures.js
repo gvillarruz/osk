@@ -277,7 +277,20 @@ export class Sprout {
   }
   update(dt, floor) {
     this.t += dt; const t = this.t; let mv = false; if (this.target) { const dx = this.target.x - this.pos.x, dz = this.target.z - this.pos.z, d = hyp(dx, dz); if (d > .25) { mv = true; const s = Math.min(d, this.speed * dt); this.pos.x += dx / d * s; this.pos.z += dz / d * s; const ty = Math.atan2(-dx, -dz); this.root.rotation.y += Math.atan2(Math.sin(ty - this.root.rotation.y), Math.cos(ty - this.root.rotation.y)) * (1 - Math.exp(-14 * dt)); } else { this.target = null; this.onArrive?.(); } }
-    const joy = mv ? .8 : this.joy || 0, pv = this.ph; this.ph += dt * (mv ? 2.9 : joy > .5 ? 1.7 : 0); const hp = mv || joy > .5, k = this.ph % 1, h = hp ? Math.sin(Math.PI * k) * (mv ? .24 : .13) : Math.max(0, Math.sin(t * 2.2)) * .012; if (hp && Math.floor(pv) !== Math.floor(this.ph)) this.sv -= 2.6; if (floor) this.pos.y = floor(this.pos.x, this.pos.y + 1, this.pos.z); this.b.position.y = h; this.sv += (-this.sq * 210 - this.sv * 13) * Math.min(dt, .03); this.sq += this.sv * Math.min(dt, .03); const q = 1 + clamp(this.sq + (hp ? Math.sin(Math.PI * k) * .10 : 0), -.35, .3) + (hp ? 0 : Math.sin(t * 2.6) * .025); this.b.scale.set(2 - q, q, 2 - q); this.rk = damp(this.rk || 0, hp ? 1 : 0, 9, dt); this.rP = (this.rP || 0) + dt * (mv ? 9 : 1.4); this.lP = (this.lP || 0) + dt * lerp(2.6, 11, this.rk); this.b.rotation.z = Math.sin(this.rP) * lerp(.04, mv ? .10 : .04, this.rk) + (hp ? 0 : smooth(.6, .95, Math.sin(t * .41)) * .16); this.b.rotation.x = damp(this.b.rotation.x, mv ? -.16 + .24 * k : 0, 14, dt); this.b.rotation.y = damp(this.b.rotation.y, hp ? 0 : Math.sin(t * .37) * .5 * smooth(-.2, .5, Math.sin(t * .83)), 6, dt);
+    // Finish each hop at the height it was launched. Reaching a target or
+    // changing from a dance to a run shouldn't snap a sprout to the ground.
+    const joy = mv ? .8 : this.joy || 0, want = mv ? .24 : joy > .5 ? .13 : 0;
+    if (!this.hop) this.hop = want;
+    const pv = this.ph;
+    this.ph += dt * (this.hop === .24 ? 2.9 : this.hop ? 1.7 : 0);
+    if (Math.floor(pv) !== Math.floor(this.ph)) {
+      this.sv -= 2.6;
+      this.hop = want;
+      if (!want) this.ph = Math.floor(this.ph);
+    }
+    const hp = this.hop > 0, k = this.ph % 1;
+    const h = hp ? Math.sin(Math.PI * k) * this.hop : Math.max(0, Math.sin(t * 2.2)) * .012;
+    if (floor) this.pos.y = floor(this.pos.x, this.pos.y + 1, this.pos.z); this.b.position.y = h; this.sv += (-this.sq * 210 - this.sv * 13) * Math.min(dt, .03); this.sq += this.sv * Math.min(dt, .03); const q = 1 + clamp(this.sq + (hp ? Math.sin(Math.PI * k) * .10 : 0), -.35, .3) + (hp ? 0 : Math.sin(t * 2.6) * .025); this.b.scale.set(2 - q, q, 2 - q); this.rk = damp(this.rk || 0, hp ? 1 : 0, 9, dt); this.rP = (this.rP || 0) + dt * (mv ? 9 : 1.4); this.lP = (this.lP || 0) + dt * lerp(2.6, 11, this.rk); this.b.rotation.z = Math.sin(this.rP) * lerp(.04, mv ? .10 : .04, this.rk) + (hp ? 0 : smooth(.6, .95, Math.sin(t * .41)) * .16); this.b.rotation.x = damp(this.b.rotation.x, mv ? -.16 + .24 * k : 0, 14, dt); this.b.rotation.y = damp(this.b.rotation.y, hp ? 0 : Math.sin(t * .37) * .5 * smooth(-.2, .5, Math.sin(t * .83)), 6, dt);
     this.lv.forEach((l, i) => { const s = i ? 1 : -1; l.rotation.z = s * (Math.sin(this.lP) * lerp(.12, .26, this.rk) - this.sq * 1.6); }); this.ar.forEach((l, i) => l.rotation.z = (i ? 1 : -1) * (joy * 1.5 + Math.sin(this.lP * 1.27) * lerp(.08, .35, this.rk)));
     if ((this.blT -= dt) < 0) { this.bl += dt / .18; if (this.bl >= 1) { this.bl = 0; this.blT = 1.5 + Math.random() * 4; } } const s = this.u.uS.value; s.x = damp(s.x, (this.joy || 0) > .9 ? .1 : 1, 10, dt) * (1 - Math.sin(this.bl * Math.PI) * .95); s.y = damp(s.y, .3 + joy * .7, 8, dt); s.z = damp(s.z, joy > .5 ? 1 : 0, 8, dt);
   }

@@ -182,7 +182,11 @@ export function reassureJuniper(gran, juni) {
     fingers.copy(across).addScaledVector(axis, .25).normalize().negate();
     frame.makeBasis(normal, fingers, side.crossVectors(normal, fingers));
     turn.setFromRotationMatrix(frame).slerp(grip, 1 - t);
-    J.foreL.localToWorld(target.set(0, -.052, 0)).addScaledVector(normal, .046);
+    // A single reassuring stroke along the sleeve, then settle. Continue
+    // following the forearm while Juniper shifts her weight on the bench.
+    const elapsed = gran.t - start;
+    const stroke = smooth(.94, 1.58, elapsed) * smooth(2.37, 1.58, elapsed);
+    J.foreL.localToWorld(target.set(0, -.048 - .016 * stroke, 0)).addScaledVector(normal, .046);
     target.lerp(from, 1 - t);
     target.y += .068 * 4 * t * (1 - t);
     normal.set(1, 0, 0).applyQuaternion(turn);

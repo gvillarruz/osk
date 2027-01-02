@@ -2,6 +2,51 @@ import { Line3, Quaternion } from 'three';
 import { Person, brolly, furled, handLantern } from '../src/people.js';
 import { V } from '../src/util.js';
 
+// Play the wardrobe scene against the mill's raised boards. Check the
+// rolled rim and the narrow slot at the corner using the actual vertices.
+async function testButton(fps) {
+  const { Sprout } = await import('../src/creatures.js');
+  const { peep } = await import('../src/peep.js');
+  const s = new Sprout(), dt = 1 / fps, floor = 12.67, pt = V(), prev = V();
+  let button, tick, frames = 0, floating = 0, clearance = Infinity, speed = 0;
+  s.root.scale.setScalar(1.3); // tallest sprout, longest drop if a hop snaps
+  const g = {
+    t: 0, gfx: { cam: { aspect: 1.78 } }, cam: { shot: {} }, audio: { s() {} },
+    phys: { floor: () => ({ y: floor }) }, later() {}, shot() {},
+    add(o) { return button = o; }, drop() {}, each(f) { return tick = f; }, off() { tick = null; },
+    wait(seconds) { this.until(() => (seconds -= dt) <= 0); },
+    until(done) {
+      for (;;) {
+        if (++frames > 10 * fps) throw Error('Sprout stuck at wardrobe');
+        this.t += dt;
+        tick(dt);
+        const end = done();
+        s.update(dt, () => floor);
+        if (button.visible) {
+          button.updateMatrixWorld();
+          const p = button.geometry.attributes.position;
+          let bottom = Infinity;
+          for (let j = 0; j < p.count; j++) {
+            pt.fromBufferAttribute(p, j).applyMatrix4(button.matrixWorld);
+            bottom = Math.min(bottom, pt.y);
+            if (pt.x < -5 && pt.z > -2.325) clearance = Math.min(clearance, -5.82 - pt.x, pt.x + 5.89);
+          }
+          floating = Math.max(floating, floor - bottom, this.t < 1.85 ? bottom - floor : 0);
+          if (frames > 1) speed = Math.max(speed, button.position.distanceTo(prev) / dt);
+          prev.copy(button.position);
+        }
+        if (end) return;
+      }
+    }
+  };
+  await peep(g, s, 12.6);
+  const result = { scene: 15, fps, frames, floating, clearance, speed };
+  if (tick || button.visible || !(floating < .002 && clearance > .01 && clearance < .035 && speed < 6)) {
+    throw Error('Wardrobe button ' + JSON.stringify(result));
+  }
+  return result;
+}
+
 // The folded umbrella moves independently of both hands during pickup.
 // Include the turn toward Juniper as the supporting hand comes in.
 async function testPickup() {
@@ -90,5 +135,6 @@ export async function testProps() {
     }
   }
   results.push(await testPickup());
+  for (const fps of [20, 30, 60]) results.push(await testButton(fps));
   return results;
 }

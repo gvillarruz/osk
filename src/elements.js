@@ -46,6 +46,25 @@ export function saltGlass(g) {
     fragmentShader: GLSL + `uniform float uFr;varying vec2 vU;varying vec3 vW;void main(){ vec2 q=vec2(vU.x*70.,vU.y*4.); float run=vn(vec2(q.x*.55,3.))*.20+vn(vec2(q.x*1.7,8.))*.06, fr=uFr-run, wet=smoothstep(fr-.02,fr+.02,vU.y), salt=clamp(.04+1.05*pow(fb(vec2(q.x*.5,q.y*.8)),1.5)+.34*pow(vn(vec2(q.x*2.4,q.y*.5)),2.)+.30*smoothstep(.35,0.,vU.y),0.,1.)*(1.-wet);
       float edge=bump((vU.y-fr)/.035), rill=smoothstep(.62,.95,vn(vec2(q.x*1.9,q.y*2.2+uTime*3.4)))*wet*smoothstep(-.6,.2,uFr)*step(uFr,1.1); vec3 c=mix(vec3(.42,.43,.50)*(.4+.6*uAmb),vec3(.62,.86,1.20),clamp(edge+rill,0.,1.)); float o=clamp(salt*1.15+edge*.62+rill*.34,0.,.86); if(o<.01) discard; gl_FragColor=vec4(safe3(fogged(c,vW)),o); }` })); m.position.set(x, y + 24.4 + H / 2, z); m.renderOrder = 2; g.add(m); return { m, fr };
 }
+// The last bead falls into the open hand. Work in the rig’s right-handed
+// frame, independent of which side of the tower the camera is on.
+export function catchRaindrop(P, forward, right) {
+  const start = P.t, target = V(), down = V(0, -1, 0), fingers = V();
+  P.reach('R', () => {
+    const t = P.t - start, lift = smooth(0, .78, t);
+    const yieldToDrop = smooth(1.06, 1.18, t) * smooth(1.55, 1.18, t);
+    const release = smooth(1.48, 2.25, t);
+    down.copy(right).multiplyScalar((1 - lift) * .75).setY(-1);
+    fingers.copy(forward).addScaledVector(right, -.18);
+    fingers.y = .18 * lift - .38 * (1 - lift) - .18 * release;
+    P.J.chest.getWorldPosition(target);
+    target.addScaledVector(right, .19 + .03 * Math.sin(lift * Math.PI))
+      .addScaledVector(forward, .16 + .116 * lift - .09 * release);
+    target.y += -.12 + .218 * lift - .021 * yieldToDrop - .217 * release;
+    return target;
+  }, { n: down, f: fingers, rate: 5, back: 4.4, up: -.74 });
+}
+
 async function rain(g, P, L, out, K) {
   const { pl } = g, [x, z, y] = PLACES.head, tall = g.gfx.cam.aspect < .8, side = V(-out.z, 0, out.x), N = 120, c0 = P.localToWorld(V(0, 0, 0)), M4 = new THREE.Matrix4(), T = V(), S = g.salt || saltGlass(g), sky = g.sky;
   const im = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), new THREE.ShaderMaterial({ uniforms: { ...U }, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vN,vE;void main(){ vec4 m=modelViewMatrix*instanceMatrix*vec4(position,1.); vN=normalize(normalMatrix*mat3(instanceMatrix)*normal); vE=normalize(-m.xyz); gl_Position=projectionMatrix*m; }', fragmentShader: GLSL + 'varying vec3 vN,vE;void main(){ vec3 n=normalize(vN); float f=pow(1.-max(dot(n,normalize(vE)),0.),2.2),s=pow(max(dot(n,normalize(vec3(-.45,.72,.55))),0.),42.),b=pow(max(dot(n,normalize(vec3(.4,-.65,.5))),0.),5.); gl_FragColor=vec4(safe3(vec3(.25,.55,.95)*.55+vec3(.85,1.10,1.45)*f+vec3(2.6)*s+vec3(.55,.75,1.25)*b),clamp(.34+f*.7+s+b*.4,0.,1.)); }' }), N); im.frustumCulled = false; im.renderOrder = 5; g.add(im);
@@ -53,17 +72,77 @@ async function rain(g, P, L, out, K) {
   // Moonlight, bent. It stands across the whole valley, with its back to the moon
   const mdir = U.uSunDir.value.clone().negate(), D = 880, bow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), new THREE.ShaderMaterial({ uniforms: { ...U, uK: { value: 0 }, uG: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'varying vec2 q;varying vec3 wd;void main(){ q=position.xy; wd=(modelMatrix*vec4(position,1.)).xyz-cameraPosition; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: GLSL + `uniform float uK,uG;varying vec2 q;varying vec3 wd;vec3 hue(float h){ return clamp(abs(mod(h*6.+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.); }
     void main(){ float r=length(q),a=atan(q.x,q.y); float u=(r-.80)/.085; float g=smoothstep(uG*3.7,uG*3.7-.6,a+1.6); vec3 c=vec3(0.); if(u>0.&&u<1.) c=mix(hue(.78-u*.80),vec3(.8,.9,1.),.16)*sin(u*3.1416)*.85; float v=(r-.965)/.10; if(v>0.&&v<1.) c+=mix(hue(v*.80),vec3(.8,.9,1.),.4)*sin(v*3.1416)*.15; c+=vec3(.34,.42,.66)*smoothstep(.80,.55,r)*smoothstep(0.,.8,r)*.10; g*=smoothstep(-.02,.13,normalize(wd).y); /* and it goes into the haze before it gets to the ground */ gl_FragColor=vec4(safe3(c*g*uK*vec3(.95,1.,1.12)),1.); }` })); bow.scale.setScalar(D * Math.tan(.73) / .84); bow.renderOrder = 1; bow.frustumCulled = false; g.add(g.bowM = bow); const bk = bow.material.uniforms;
+  const centre = V(), last = V();
+  let caughtAt = Infinity;
   const f = g.each(dt => { t += dt; for (let i = 0; i < 3; i++) K.st[i] = lerp(st0[i], 0, smooth(.2 + i * .2, 1.5 + i * .2, t));
     // Drop by drop: out over the rim, up, round, a moment to think about it, and then all together
-    const go = Math.max(0, t - 2.0); B.forEach((b, i) => { const u = clamp((t - b.e) / 1.1), e = ease.out(u); T.set((b.i - 1) * .82 + Math.sin(b.a + t * b.w) * b.r * e * .55, lerp(-.05, .45 + b.h, e) + Math.sin(t * 2.2 + b.a) * .04, .22 + e * b.d * .55); P.localToWorld(T); if (go > 0) { const k = Math.max(0, go - b.d * .35), a0 = Math.atan2(T.z - z, T.x - x), r0 = Math.hypot(T.x - x, T.z - z), a = a0 + k * k * 1.1, r = r0 + smooth(0, 1, k) * .7; T.set(x + Math.cos(a) * r, T.y + k * k * 6.5, z + Math.sin(a) * r); } const s = t < b.e ? 0 : b.s * smooth(0, .3, u) * (1 + .12 * Math.sin(t * 9 + b.a)); M4.makeScale(s, s * (1 + go * .5), s).setPosition(T.x, T.y, T.z); im.setMatrixAt(i, M4); }); im.instanceMatrix.needsUpdate = true; im.visible = t < 5.4;
+    if (t < 5.4) {
+      const go = Math.max(0, t - 2.0); centre.set(0, 0, 0); B.forEach((b, i) => { const u = clamp((t - b.e) / 1.1), e = ease.out(u); T.set((b.i - 1) * .82 + Math.sin(b.a + t * b.w) * b.r * e * .55, lerp(-.05, .45 + b.h, e) + Math.sin(t * 2.2 + b.a) * .04, .22 + e * b.d * .55); P.localToWorld(T); if (go > 0) { const k = Math.max(0, go - b.d * .35), a0 = Math.atan2(T.z - z, T.x - x), r0 = Math.hypot(T.x - x, T.z - z), a = a0 + k * k * 1.1, r = r0 + smooth(0, 1, k) * .7; T.set(x + Math.cos(a) * r, T.y + k * k * 6.5, z + Math.sin(a) * r); } centre.add(T); const s = t < b.e ? 0 : b.s * smooth(0, .3, u) * (1 + .12 * Math.sin(t * 9 + b.a)); M4.makeScale(s, s * (1 + go * .5), s).setPosition(T.x, T.y, T.z); im.setMatrixAt(i, M4); });
+      centre.multiplyScalar(1 / N);
+      im.instanceMatrix.needsUpdate = true;
+    } else if (t >= caughtAt && t < caughtAt + 1.32) {
+      // Reuse one of the droplets. Its lower edge meets the animated palm
+      // on impact, then spreads out as the fingers give under it.
+      const elapsed = t - caughtAt, fall = clamp((elapsed - .46) / .64);
+      const squash = smooth(1.08, 1.19, elapsed);
+      const radius = .028 * smooth(.32, .56, elapsed) * smooth(1.32, 1.16, elapsed);
+      const h = radius * lerp(1.28, .38, squash), w = radius * (1 + .62 * squash);
+      pl.p.palm('R', last);
+      last.y += h + .005 + .73 * (1 - fall * fall);
+      im.visible = true;
+      im.count = 1;
+      im.setMatrixAt(0, M4.makeScale(w, h, w).setPosition(last));
+      im.instanceMatrix.needsUpdate = true;
+    } else im.visible = false;
     S.fr.value = t < 3.0 ? 1.2 : lerp(1.2, -.45, clamp((t - 3.0) / 2.5)); wet = smooth(3.2, 4.6, t) * .42; sky.rainU.amt.value = Math.max(sky.cur.rain, wet); sky.rain.visible = sky.rainU.amt.value > .01;
     bow.position.copy(g.gfx.cam.position).addScaledVector(mdir, D); bow.lookAt(g.gfx.cam.position); bk.uK.value = smooth(5.5, 6.6, t); bk.uG.value = smooth(5.5, 7.8, t); });
-  g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 2.4)), d = Math.max(2.5, 1.46 / (g.gfx.cam.aspect * .554)); p.copy(c0).addScaledVector(out, lerp(d, d + .35, e)).addScaledVector(side, lerp(0, tall ? -.35 : -.8, e)).add(V(0, lerp(.1, -.15, e), 0)); l.copy(c0).add(V(0, lerp(0, .28, e) + 2.6 * smooth(2.2, 3.1, tt) ** 2, 0)); }, 60, tall ? 58 : 44, tall ? 60 : 50); g.cam.shot.low = 1; await g.wait(3.0);
+  g.camFn((p, l, k, tt) => {
+    const e = ease.io(clamp(tt / 2.4)), d = Math.max(2.5, 1.46 / (g.gfx.cam.aspect * .554));
+    const turn = smooth(2.08, 3.25, tt);
+    p.copy(c0).addScaledVector(out, d + .35 * e)
+      .addScaledVector(side, (tall ? .32 : .66) * e + 2.2 * turn);
+    p.y += lerp(.1, -.15, e) + 1.35 * turn;
+    l.copy(c0);
+    l.y += .28 * e;
+    l.lerp(centre, smooth(1.9, 2.58, tt));
+  }, 60, tall ? 58 : 44, tall ? 60 : 50);
+  g.cam.shot.low = 1;
+  await g.wait(3.0);
   // The great windows, washed
   g.audio.s('bigsplash', { v: .22 }); pl.p.root.visible = true; { const o = V(-.72, 0, .69); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 2.7)); p.set(x + o.x * lerp(8.4, 7.4, e) * (tall ? 1.3 : 1), y + lerp(27.4, 26.6, e), z + o.z * lerp(8.4, 7.4, e) * (tall ? 1.3 : 1)); l.set(x, y + 26.0, z); }, 60, tall ? 58 : 48, tall ? 54 : 44); g.cam.shot.low = 1; } await g.wait(2.5);
   // One drop, in the palm of her hand; and over the valley, a bow
-  const q = L.p.clone(), b0 = V(mdir.x, 0, mdir.z).normalize(), b1 = V(-b0.z, 0, b0.x), s0 = Math.sign(b1.dot(out)) || 1, at = (a, r, h) => q.clone().addScaledVector(b0, a).addScaledVector(b1, r * s0).add(V(0, h, 0)); pl.pos.copy(at(0, .62, 0)); pl.yaw = pl.yawT = yawTo(q, at(3, .5, 0)); pl.held = true; pl.p.setFace('wow'); pl.p.reach('R', () => pl.p.J.head.getWorldPosition(V()).addScaledVector(b0, .30).addScaledVector(b1, .12 * s0).add(V(0, -.12, 0)), { n: V(0, -1, 0), rate: 4 }); pl.p.gaze = at(30, 5, 16);
-  g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 4.6)); p.copy(at(lerp(-1.9, -2.7, e) * (tall ? 1.1 : 1), lerp(.12, .20, e), lerp(1.05, 1.32, e))); l.copy(at(6, tall ? .35 : .15, lerp(1.7, 2.7, e))); }, 60, tall ? 72 : 62, tall ? 80 : 68); g.cam.shot.low = 1; await g.wait(1.1); g.audio.s('ting', { n: 5 }); g.fx.burst(pl.p.palm('R', V()), 8, [1, 1.4, 2], .8, .03); pl.p.setFace('joy'); await g.wait(3.9); pl.p.letGo(); pl.p.gaze = null;
+  const q = L.p.clone(), b0 = V(mdir.x, 0, mdir.z).normalize(), b1 = V(-b0.z, 0, b0.x), s0 = Math.sign(b1.dot(out)) || 1, at = (a, r, h) => q.clone().addScaledVector(b0, a).addScaledVector(b1, r * s0).add(V(0, h, 0)); pl.pos.copy(q); pl.yaw = pl.yawT = yawTo(q, at(3, .5, 0)); pl.held = true; pl.p.setFace('wow');
+  caughtAt = t;
+  last.copy(pl.pos).addScaledVector(b0, .28).addScaledVector(b1, .19);
+  last.y += 1.55;
+  catchRaindrop(pl.p, b0, b1);
+  pl.p.gaze = () => last;
+  // Hold the palm in profile until the splash, then match her eyeline
+  // in the wide shot as the bow reaches across the valley.
+  g.camFn((p, l, k, tt) => {
+    const e = smooth(0, 1.75, tt);
+    // Stay inside the handrail, including the wider portrait framing.
+    p.copy(at((tall ? .88 : .56) - .18 * e, .82, 1.14 - .04 * e));
+    l.copy(at(.14, .10, .93 - .035 * e));
+  }, 60, tall ? 58 : 43, tall ? 54 : 40);
+  g.cam.shot.low = 1;
+  await g.wait(1.1);
+  g.audio.s('ting', { n: 5 });
+  g.fx.burst(pl.p.palm('R', V()), 8, [1, 1.4, 2], .8, .03);
+  pl.p.setFace('joy');
+  await g.wait(.36);
+  pl.p.gaze = at(30, 5, 16);
+  await g.wait(.4);
+  g.camFn((p, l, k, tt) => {
+    const e = ease.io(clamp(tt / 3.2));
+    p.copy(at(lerp(-1.9, -2.7, e) * (tall ? 1.1 : 1), lerp(.12, .20, e), lerp(1.05, 1.32, e)));
+    l.copy(at(6, tall ? .35 : .15, lerp(1.7, 2.7, e)));
+  }, 60, tall ? 72 : 62, tall ? 80 : 68);
+  g.cam.shot.low = 1;
+  await g.wait(.3);
+  pl.p.letGo('R');
+  await g.wait(2.84);
+  pl.p.gaze = null;
   return () => { K.st.splice(0, 3, ...st0); S.fr.value = -.8; S.m.visible = false; im.visible = false; g.off(f); let k = 1; const fade = g.each(dt => { k -= dt / 14; wet = Math.max(0, wet - dt * .06); sky.rainU.amt.value = Math.max(sky.cur.rain, wet); sky.rain.visible = sky.rainU.amt.value > .01; bk.uK.value = Math.max(0, k); bk.uG.value = 1; bow.position.copy(g.gfx.cam.position).addScaledVector(mdir, D); bow.lookAt(g.gfx.cam.position); if (k <= 0 && wet <= 0) { bow.visible = false; g.off(fade); } }); };
 }
 
@@ -91,7 +170,7 @@ async function sky(g, P, L, out) {
     S.m.position.copy(g.gfx.cam.position); u.star.value = lerp(s0, s0 + .22, smooth(2.6, 5.4, t)); });
   g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 2.4)), d = Math.max(2.5, 1.46 / (g.gfx.cam.aspect * .554)); p.copy(c0).addScaledVector(out, lerp(d, d + .7, e)).addScaledVector(side, lerp(0, tall ? .4 : .9, e)).add(V(0, lerp(.1, .3, e), 0)); l.copy(c0).add(V(0, lerp(0, .12, e), 0)); }, 60, tall ? 58 : 44, tall ? 60 : 50); g.cam.shot.low = 1; await g.wait(2.1);
   // Off they go, past the end of her nose
-  const q = L.p.clone(), at = (a, r, h) => q.clone().addScaledVector(out, a).addScaledVector(side, r).add(V(0, h, 0)); pl.p.root.visible = true; pl.held = true; pl.pos.copy(at(.45, 0, 0)); pl.yaw = pl.yawT = yawTo(q, at(1.5, 1.8, 0)); pl.p.setFace('wow'); pl.p.gaze = pearls[1].o.position; up = t - .15; g.audio.s('whoosh'); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 1.8)); p.copy(at(lerp(.75, .6, e), lerp(2.0, 1.75, e), lerp(.92, .74, e))); l.copy(at(.42, 0, lerp(.98, 1.14, e))); }, 60, tall ? 54 : 46, tall ? 50 : 42); g.cam.shot.low = 1; await g.wait(1.7);
+  const q = L.p.clone(), at = (a, r, h) => q.clone().addScaledVector(out, a).addScaledVector(side, r).add(V(0, h, 0)); pl.p.root.visible = true; pl.held = true; pl.pos.copy(at(.45, 0, 0)); pl.yaw = pl.yawT = yawTo(q, at(1.5, 1.8, 0)); pl.p.setFace('wow'); pl.p.gaze = pearls[1].o.position; up = t - .15; g.audio.s('whoosh'); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 1.8)); p.copy(at(lerp(.31, .24, e), lerp(1.65, 1.39, e), lerp(.96, .86, e))); l.copy(at(.32, 0, lerp(.96, 1.12, e))); }, 60, tall ? 54 : 46, tall ? 50 : 42); g.cam.shot.low = 1; await g.wait(1.7);
   // …and every one of them knows exactly where it belongs
   pl.p.gaze = at(-30, 6, 34); pl.yawT = Math.atan2(out.x, out.z) - .5; g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 6)); p.copy(at(lerp(6.4, 8.4, e) * (tall ? 1.1 : 1), tall ? 1.2 : lerp(3.4, 3.0, e), lerp(-.8, -1.9, e))); l.copy(at(-6, tall ? 1.6 : lerp(6.0, 8.4, e), lerp(5.2, tall ? 10.8 : 9.4, e))); }, 60, tall ? 74 : 62, tall ? 80 : 68); g.cam.shot.low = 1; const T0 = t; S.T.value = 0; const dr = g.each(dt => { S.T.value += dt; }); let n = 0; const tw = g.each(() => { if (t - T0 > .15 + n * .26 && n < 15) { g.audio.s('ting', { n: [0, 2, 4, 5, 7][n % 5] + (n / 5 | 0) }); n++; } });
   // And a few more, only passing through
