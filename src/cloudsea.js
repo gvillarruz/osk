@@ -85,13 +85,13 @@ export class CloudSea {
   on(v) { this.m.visible = this.puffs.m.visible = v; this.live = v; if (!v) this.puffs.clear(); }
   top(x, z) { const { h, lo } = this.B, D = this.u.drift.value, I = this.u.isle.value, sh = I.w <= 0 ? 1 : smooth(I.w + 3, I.w + 62, hyp(x - I.x, z - I.y)), a = x + D.x, b = z + D.y, c = x + D.x * 1.6, d = z + D.y * 1.6; return this.y0 + (pick(h, N, a / LA, b / LA) * HA + pick(h, N, (c * CA - d * SA) / LB + .37, (c * SA + d * CA) / LB + .37) * HB) * sh + pick(this.B.lo, 16, (x + D.x * .4) / LC + .21, (z + D.y * .4) / LC + .21) * HC; }
   // Nobody can see the ground from up here, so there is no need to paint it
-  world(v) {
-    // The review picker can remove the sea before the dive restores the landscape.
+  world(v, airborne = []) {
+    // The review picker can remove the sea while the player is still above the clouds.
     if (!v && !this.restoreLandscape) {
       this.restoreLandscape = () => this.world(true);
       this.m.addEventListener('removed', this.restoreLandscape);
     }
-    if (v) { for (const [m, k] of this.hid || []) m.layers.mask = k; this.hid = null; return; } if (this.hid) return; const L = this.hid = [], s = new THREE.Sphere(), keep = new Set([this.m, this.puffs.m, this.g.sky.dome]); this.g.scene.updateMatrixWorld();
+    if (v) { for (const [m, k] of this.hid || []) m.layers.mask = k; this.hid = null; return; } if (this.hid) return; const L = this.hid = [], s = new THREE.Sphere(), keep = new Set([this.m, this.puffs.m, this.g.sky.dome, ...airborne]); this.g.scene.updateMatrixWorld();
     for (const c of this.g.scene.children) { if (keep.has(c) || c.isLight) continue; let top = -1e9, wide = 0; c.traverse(m => { if (!m.geometry) return; if (m.isInstancedMesh) { if (!m.boundingSphere) m.computeBoundingSphere(); s.copy(m.boundingSphere); } else { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); s.copy(m.geometry.boundingSphere); } s.applyMatrix4(m.matrixWorld); const t = s.center.y + s.radius; if (t > top) top = t; if (s.radius > wide) wide = s.radius; }); if (top < this.y0 - 8 && top > -1e8 || wide > 380 || c === this.g.ter?.group) c.traverse(m => { L.push([m, m.layers.mask]); m.layers.mask = 0; }); }
   }
   // Who is swimming through it just now: where, which way, how wide, how deep, and how hard they are turning

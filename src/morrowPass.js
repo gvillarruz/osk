@@ -2,25 +2,28 @@
 // frame. Neither the collision report nor the previous greeting pose
 // steers either animal toward or away from the other.
 import { V, smooth, lerp, clamp, damp, angDiff } from './util.js';
-import { morrowTip, noseContact } from './ferryContact.js';
 
 const CROSS = 142, SPAN = 43, LEFT = -8, RIGHT = 9;
-const CREST = 1.32, RELEASE = 2.04, DIVE = 3.45;
-// Leave sky between the two silhouettes, even from the oblique close-up.
-const AIR_GAP = .36;
-const bow = t => smooth(CREST - .10, 1.59, t) * (1 - smooth(1.59, RELEASE, t));
+const CREST = 1.25, RELEASE = 2.58, DIVE = 3.82;
+// Meet at flying height, leaving room for Osk's leaves and Morrow's fins.
+const beside = t => smooth(0, CREST, t) * (1 - smooth(RELEASE, DIVE, t));
 
 export function morrowPass(g, flight, axes, origin) {
-  const { osk, oskA: o, newt: n, ferry } = g, { F, R } = axes;
-  const nose = V(), tip = V(), back = V(), goal = V(), look = V(), target = V();
-  let entry, glide = false, done = false, called = false, answered = false, hello, launchY;
+  const { osk, oskA: o, newt: n } = g, { F, R } = axes;
+  const goal = V(), look = V(), target = V();
+  let entry, glide = false, done = false, called = false, answered = false, hello;
   const metres = () => flight.s - origin;
   function launch() { glide = true; n.launch(18.15); }
-  function greet() { hello = 0; launchY = n.r.position.y; n.launch(14.8); }
+  function greet() {
+    hello = 0;
+    // Push off from the current swell, including the trough after landing.
+    const y = n.y;
+    n.launch(13.9);
+    n.y = y;
+  }
   function finish() {
     done = true;
     hello = undefined;
-    g.slo = null;
     n.st.greeting = 0;
     n.auto = null;
   }
@@ -36,7 +39,7 @@ export function morrowPass(g, flight, axes, origin) {
     look.y += 2;
     if (hello == null) n.local(0, 1.9, -6.6, target);
     else {
-      target.copy(o.pos).addScaledVector(F, 3.6).addScaledVector(R, 6);
+      target.copy(o.pos).addScaledVector(F, 10).addScaledVector(R, 3.4);
       target.y += 2;
     }
     return look.lerp(target, amount);
@@ -60,23 +63,19 @@ export function morrowPass(g, flight, axes, origin) {
       return;
     }
     const u = clamp((metres() - CROSS) / SPAN);
-    let yaw = o.yaw - Math.atan((RIGHT - LEFT) * 6 * u * (1 - u) / SPAN);
+    const yaw = o.yaw - Math.atan((RIGHT - LEFT) * 6 * u * (1 - u) / SPAN);
     if (hello != null) {
       const t = hello += dt;
-      // Settle the pupils on Osk through the call without feeding the
-      // gaze back into the pose or the nose separation.
-      n.st.greeting = smooth(.27, 1.04, t) * (1 - smooth(RELEASE, 2.74, t));
-      yaw += 1.69 * smooth(.04, 1.10, t) * (1 - smooth(2.15, 3.28, t));
-      k.pt = lerp(.48, .02, smooth(.4, 1.22, t)) - .045 * bow(t) - .46 * smooth(2.22, 3.1, t);
-      // Match the parabolic rise below. Gravity takes over after release.
-      if (t < RELEASE) n.vy = 14.8 * (1 - clamp(t / CREST)) + 11.2 * dt;
-      g.slo = lerp(1, .42, smooth(1, 1.25, t) * (1 - smooth(2.05, 2.4, t)));
+      // Use her normal leap, fin spread and gravity. Match Osk's heading
+      // throughout. A glance and the two calls carry the greeting.
+      k.jump = t < RELEASE && n.vy < 2.3;
+      n.st.greeting = beside(t);
     }
     n.sp = k.v = flight.v;
     k.yr = clamp(angDiff(n.yaw, yaw) * 6, -2.1, 2.1);
   }
 
-  // Wait for both animated heads, then use their current world transforms.
+  // Align the horizontal paths after the flight controller moves Osk.
   function posed() {
     const m = metres();
     if (m < 88 || done) return;
@@ -91,20 +90,8 @@ export function morrowPass(g, flight, axes, origin) {
       .addScaledVector(R, lerp(entry.r, lerp(LEFT, RIGHT, cross), enter));
     goal.y = pos.y;
     if (hello != null) {
-      const t = hello, approach = smooth(.14, CREST, t), away = smooth(RELEASE, DIVE, t);
-      osk.nose.updateWorldMatrix(true, false);
-      morrowTip(ferry, tip).sub(pos);
-      back.set(0, 0, 1).applyQuaternion(ferry.head.quaternion).applyQuaternion(n.r.quaternion);
-      noseContact(osk, back, nose);
-      // Ease to a hover and dip her muzzle as she calls. Let the surface
-      // move away slightly on the nod, then turn out into the dive.
-      const dip = bow(t);
-      const space = AIR_GAP + .07 * dip + .68 * (1 - smooth(.91, CREST, t)) + 1.15 * smooth(RELEASE, 2.58, t);
-      tip.subVectors(nose, tip).addScaledVector(back, space);
-      tip.y -= .12 * dip;
-      const y = t < RELEASE ? lerp(launchY, tip.y, 1 - (1 - clamp(t / CREST)) ** 2) : pos.y;
-      goal.lerp(tip, approach * (1 - away));
-      goal.y = y;
+      const t = hello, parallel = beside(t);
+      goal.addScaledVector(R, 2.8 * parallel).addScaledVector(F, -3 * parallel);
       if (t >= CREST && !called) {
         called = true;
         g.audio.s('morrow');
@@ -114,9 +101,8 @@ export function morrowPass(g, flight, axes, origin) {
         g.oskV?.('purr', { v: 1 });
         osk.happy = .44;
       }
-      if (t >= DIVE) { hello = undefined; done = true; g.slo = null; }
+      if (t >= DIVE) { hello = undefined; done = true; }
     }
-    n.y += goal.y - pos.y;
     pos.copy(goal);
     n.x = pos.x;
     n.z = pos.z;

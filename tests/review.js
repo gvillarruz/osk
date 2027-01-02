@@ -195,16 +195,53 @@ export async function testReview({ full = false } = {}) {
       const lamp = doorstep && g.scene.getObjectByName('tuesday-lamp');
       if (doorstep && !lamp) throw Error('Missing lamp at the door');
       const floor = lamp && g.phys.floor(1.2, 13.4, 3.4).y;
-      let placed = false, sprouts = 0, watching = 0;
+      let placed = false, sprouts = 0, watching = 0, waving = 0;
       let sweptPines = false, secondGust = false;
-      let elapsed = 0, balcony = 0;
+      let elapsed = 0, balcony = 0, ebbStart, drop = 0, braced = false, lookedUp = false;
+      let sunset = 0, turnLine = 0;
+      const turn = ['How do they all know when to turn?', 'I don’t think they do.', 'I think they just stay close.'];
       let fixed = null, last = null, walked = 0, rings = 0, settled = 0;
       const tick = async () => {
         if (g.ui.full && g.ui.ts > .5) g.input.hit.act = true;
         g.step(.05);
         elapsed += .05;
+        if (scene.id === 'breakfast' && (g.pl.whirl || Math.abs(g.osk.root.rotation.z) > .01)) {
+          throw Error('Osk rolled without player input');
+        }
+        if (scene.id === 'farewell') {
+          if (g.slo != null) throw Error('Slow motion persisted into the farewell');
+          const net = g.pl.p.limbs.net, arm = net.ex.R;
+          if (elapsed > 12 && arm.K.y > arm.a.y + .18) {
+            waving++;
+            for (let j = (net.NT - 1) * net.NA * 3 + 1; j < net.P.length; j += 3) {
+              if (net.P[j] > arm.K.y - .07) throw Error('Tansy raised the hem with her waving hand');
+            }
+          }
+        }
+        if (doorstep && elapsed < .4) {
+          const { rain, rainlow } = g.audio.wantAmb;
+          const sheltered = scene.id === 'quilt', wet = g.sky.cur.rain;
+          if (!(wet > 0 && Math.abs(rain / wet - (sheltered ? .05 : .12)) < .001 &&
+              Math.abs(rainlow / wet - (sheltered ? .088 : .16)) < .001)) {
+            throw Error('Incorrect rain mix in ' + scene.id);
+          }
+        }
         if (scene.id === 'front-step' && elapsed <= .9 && g.juni.p.ik > .01) {
           throw Error('Juniper kept a standing foot target after the cut to the step.');
+        }
+        if (scene.id === 'withering' && g.ferry.root.visible) {
+          const y = g.ferry.root.position.y;
+          ebbStart ??= y;
+          drop = Math.max(drop, ebbStart - y);
+          if (g.ferrySt.nod < -.1) braced = true;
+          if (braced && g.ferrySt.nod > .5) lookedUp = true;
+        }
+        if (scene.id === 'rays' && turnLine < turn.length && g.ui.full === turn[turnLine]) turnLine++;
+        if (scene.id === 'rays' && g.sky.name === 'afterglow' && g.cam.shot?.holdForMenu) {
+          const camera = g.gfx.cam;
+          if (g.oskA.pos.y < 163 || !g.osk.root.visible || !document.getElementById('credits').hidden)
+            throw Error('Final flight must stay above the clouds before the menu');
+          if (camera.getWorldDirection(tip).dot(U.uSunDir.value) > .94 && camera.position.distanceTo(g.oskA.pos) > 45) sunset += .05;
         }
         if (scene.id === 'withering' && g.blight.age >= 400) {
           balcony ||= elapsed;
@@ -313,10 +350,18 @@ export async function testReview({ full = false } = {}) {
       if (scene.id === 'twirl') await checkApplause(g);
       if (full || ['front-step', 'quarrel', 'storm', 'stay', 'first-touch', 'rain-dance', 'lantern-reach',
         'osk-returns', 'listening', 'morrow', 'all-aboard', 'thanks', 'rescue', 'cliff',
-        'sisters', 'crossing', 'soup', 'wind', 'withering', 'grey-valley', 'last-daisy'].includes(scene.id)) {
+        'sisters', 'crossing', 'soup', 'wind', 'withering', 'grey-valley', 'last-daisy',
+        'farewell', 'daybreak', 'breakfast', 'rays'].includes(scene.id)) {
         fixed = null;
         for (let step = 0; step < 6000 && !viewer.ended && !viewer.error; step++) await tick();
         if (!viewer.ended) throw Error(scene.id + ' did not finish');
+        if (scene.id === 'rays') {
+          if (turnLine !== turn.length) throw Error('Missed the exchange about the rays turning');
+          if (sunset < 4 || !g.cam.shot?.holdForMenu || !g.cut) throw Error('Lost the final shot before the menu');
+        }
+        if (scene.id === 'withering' && (!lookedUp || drop < 1.1 || g.ferry.root.visible)) {
+          throw Error('Morrow missed the receding lake');
+        }
         if (scene.id === 'withering' && !(balcony > 35 && balcony < 37)) {
           throw Error('Withering sequence timing changed at ' + balcony);
         }
@@ -326,6 +371,7 @@ export async function testReview({ full = false } = {}) {
         }
         if (lookout && (lookout.parent || !g.osk.root.visible)) throw Error('Missed the remount after the quarrel');
         if (lamp && !placed) throw Error('Tansy kept the lamp');
+        if (scene.id === 'farewell' && waving < 40) throw Error('Missing farewell wave');
         if (scene.id === 'daybreak' && sprouts !== 3) throw Error('Missing sprouts at sunrise');
         if (scene.id === 'day') checkMemories(g, true);
         if (scene.id === 'letting-go') checkMemories(g, false);

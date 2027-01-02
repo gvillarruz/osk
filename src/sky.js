@@ -34,8 +34,13 @@ ATMOS.outlook = { ...ATMOS.moonlit, az: 1.265, el: .203,
   zen: '#0d1042', mid: '#323b94', hor: '#e4a3a4', fog: '#665ea2', fogS: '#eca6a1',
   cl: '#b0bce8', cs: '#42408f', amt: .23, star: 1.28, shaft: .10, bloom: .42 };
 ATMOS.eclipse = { ...ATMOS.dread, az: ATMOS.outlook.az, el: ATMOS.outlook.el };
+// The last light over the cloud sea keeps the same bearing as the flight.
+ATMOS.afterglow = { ...ATMOS.glory, el: .195, zen: '#536dc1', mid: '#ffbc99',
+  hor: '#ffe4a8', sunC: '#ffca8c', fogS: '#ffcd83', fog: '#da9fb5',
+  cl: '#fff3d6', cs: '#c67d91', amt: .30, bloom: .26, shaft: .09,
+  openSun: 1, sunI: 3.45, hemi: 1.35, den: .00055, sat: 1.14 };
 const COLS = ['zen', 'mid', 'hor', 'sunC', 'hs', 'hg', 'fog', 'fogS', 'cl', 'cs', 'tint', 'water', 'shallow'];
-const parse = a => { const o = { ...a }; for (const k of COLS) o[k] = new THREE.Color(a[k]); return o; };
+const parse = a => { const o = { openSun: 0, ...a }; for (const k of COLS) o[k] = new THREE.Color(a[k]); return o; };
 
 // Summer clouds. Hundreds of soft balls are stacked into towers once, at start-up, and only their shape is kept
 // (which way each bit faces, how high it sits). The sky shader lights them live, so one set serves every hour of the day.
@@ -62,13 +67,13 @@ export class Sky {
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true;
     const s = this.sun.shadow; s.mapSize.set(2048, 2048); s.camera.near = 1; s.camera.far = 260; s.bias = -.0006; s.normalBias = .06; s.radius = 3; this.shadowSize(34);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x888866, 1.5); this.scene.add(this.sun, this.sun.target, this.hemi);
-    const uu = this.u = { ...U, zen: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, cl: { value: new THREE.Color() }, cs: { value: new THREE.Color() }, amt: { value: .5 }, star: { value: 0 }, moon: { value: 0 }, below: { value: 0 }, tCa: { value: null }, tCb: { value: null } };
+    const uu = this.u = { ...U, zen: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, cl: { value: new THREE.Color() }, cs: { value: new THREE.Color() }, amt: { value: .5 }, openSun: { value: 0 }, star: { value: 0 }, moon: { value: 0 }, below: { value: 0 }, tCa: { value: null }, tCb: { value: null } };
     uu.tCa.value = bakeClouds(gfx.r, 11, 4096, 512, rr => { const L = []; for (let x = 0; x < TAU; x += rr(.16, .42)) L.push([x, rr(.16, .4), rr(.05, .15), 46]); return L; });
     uu.tCb.value = bakeClouds(gfx.r, 29, 4096, 512, rr => [[.55, .40, .40, 210], [1.35, .26, .15, 80], [2.05, .52, .30, 200], [2.95, .30, .13, 80], [3.65, .46, .46, 240], [4.45, .30, .18, 90], [5.05, .50, .33, 200], [5.85, .26, .20, 90]].map(([x, w, h, n]) => [x + rr(-.1, .1), w, h, n]));
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1200, 48, 32), new THREE.ShaderMaterial({
       uniforms: uu, side: THREE.BackSide, depthWrite: false,
       vertexShader: 'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w*.99999;}',
-      fragmentShader: GLSL + SKYFN + `varying vec3 vD;uniform vec3 cl,cs;uniform float amt,star,moon,below;uniform sampler2D tCa,tCb;
+      fragmentShader: GLSL + SKYFN + `varying vec3 vD;uniform vec3 cl,cs;uniform float amt,star,moon,below,openSun;uniform sampler2D tCa,tCb;
         vec3 cumulus(sampler2D t,vec3 c,float az,float v,float sd,float haze,float near,float lod){ vec4 k=textureLod(t,vec2(az/6.2831853,v/0.74),lod); if(k.a<.004) return c; vec2 n=k.xy*2.-1.; float z=sqrt(max(0.,1.-dot(n,n))); float az0=az-(near>.5?1.7+uTime*.0022:uTime*.0009); float ds=atan(uSunDir.x,uSunDir.z)-az0; float sn=sin(ds); vec3 L=normalize(vec3(clamp(sn*4.,-1.,1.)*max(abs(sn),.55),.42+uSunDir.y*.7,min(.22,cos(ds)*-.75+.1))); float l=dot(vec3(n,z),L); float br=vn(vec2(az*90.,v*150.))*.5+vn(vec2(az*34.,v*60.))*.5-.5; l=l*.74+.30*k.z-.02+br*.17; vec3 q=mix(cs,mix(cs,cl,.58),smoothstep(.12,.36,l)); q=mix(q,mix(cs,cl,.88),smoothstep(.38,.52,l)); q=mix(q,cl*1.08,smoothstep(.60,.76,l)); q+=uFogSun*pow(sd,7.)*(1.-z)*.55; vec3 hz=mix(uFogCol,uFogSun,pow(sd,5.)); q=mix(q,mix(hz,hor,.35),clamp(haze+smoothstep(.16,.0,v)*.62,0.,.92)); q=mix(q,mix(mid,cs,.4),smoothstep(.7,.84,amt)*(1.-smoothstep(.86,.94,amt))*.55); q+=uFlash*(.25+.6*k.z)*vec3(.8,.85,1.2); return mix(c,q,k.a*(near>.5?1.:.9)); }
         float bil(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*(1.-abs(vn(p)*2.-1.));p=p*2.1+vec2(3.1,1.7);a*=.5;}return s;}
         float dens(float az,float el){ float H=.05+amt*.42*pow(fb(vec2(az*1.7+uTime*.0025,2.)),1.35); float n=bil(vec2(az*4.2+uTime*.006,el*6.2)); return smoothstep(.0,.16,(n*.55-.12)*amt*1.55-(el-H*.5)*2.2/(H+.25)+amt*.35-.42); }
@@ -90,6 +95,13 @@ export class Sky {
           float lod=clamp(log2(max(1.,footprint))-.34,0.,3.);
           if(el>-.03&&el<.72){
             float kk=.62+amt*.62;
+            // Lower the painted cloud banks along the final bearing.
+            // Their wind drift can continue without hiding the sun.
+            if(openSun>0.){
+              float side=abs(d.x*uSunDir.z-d.z*uSunDir.x);
+              float gap=(1.-smoothstep(.04,.46,side))*smoothstep(.3,.8,sd);
+              kk*=1.-.78*openSun*gap;
+            }
             c=cumulus(tCa,c,az+uTime*.0009,el/(kk*.9),sd,.55,.0,lod);
             c=cumulus(tCb,c,az+1.7+uTime*.0022,el/kk,sd,.16,1.,lod);
           }
@@ -165,7 +177,7 @@ export class Sky {
   clone(p) { const o = { ...p }; for (const k of COLS) o[k] = p[k].clone(); return o; }
   to(name, dur = 6) { this.name = name; this.tw = { a: this.clone(this.cur), b: this.P[name], t: 0, dur }; }
   apply(p) {
-    const u = this.u; for (const k of ['zen', 'mid', 'hor', 'cl', 'cs']) u[k].value.copy(p[k]); u.amt.value = p.amt; u.star.value = p.star; u.moon.value = p.moon;
+    const u = this.u; for (const k of ['zen', 'mid', 'hor', 'cl', 'cs']) u[k].value.copy(p[k]); u.amt.value = p.amt; u.openSun.value = p.openSun; u.star.value = p.star; u.moon.value = p.moon;
     U.uSunDir.value.set(Math.sin(p.az) * Math.cos(p.el), Math.sin(p.el), Math.cos(p.az) * Math.cos(p.el)).normalize();
     this.sun.color.copy(p.sunC); this.sun.intensity = p.sunI; this.hemi.color.copy(p.hs); this.hemi.groundColor.copy(p.hg); this.hemi.intensity = p.hemi;
     U.uSunCol.value.copy(p.sunC).multiplyScalar(p.sunI / 3.4); U.uAmb.value.copy(p.hs).multiplyScalar(p.hemi / 3.1); U.uFogCol.value.copy(p.fog); U.uFogSun.value.copy(p.fogS); U.uFogDen.value = p.den; U.uWind.value = p.wind; U.uCloudSh.value = p.csh; U.uRimCol.value.copy(p.sunC).lerp(p.hs, .4).multiplyScalar(.55); U.uWet.value = p.rain; U.uMist.value = p.mist; this.g.final.uniforms.uSunC.value.copy(p.fogS);

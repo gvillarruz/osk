@@ -2,15 +2,75 @@
 import { Group, Matrix4, PerspectiveCamera } from 'three';
 import { keptDaisy } from '../src/keptDaisy.js';
 import { Cam } from '../src/player.js';
+import { Physics } from '../src/physics.js';
 import { catchRaindrop } from '../src/elements.js';
 import { Person } from '../src/people.js';
 import { V } from '../src/util.js';
 import { cupDaisy, lastDaisy, SPOT, TREE } from '../src/barren.js';
-import { catchSunlight, lookAtSunrise, lakeProgress, sunriseWave } from '../src/daybreak.js';
+import { catchSunlight, firstSprouts, lookAtSunrise, lakeProgress, sunriseWave } from '../src/daybreak.js';
+
+function checkFirstSprouts() {
+  let frames = 0, gap = 0;
+  const ground = (x, z) => .12 * x - .19 * z;
+  const at = (f, r) => V(r, ground(r, -f), -f);
+  for (const hz of [20, 30, 60]) {
+    const roots = [], calls = [], lifts = [0, 0, 0], foot = V();
+    let step, t = 0;
+    const stop = firstSprouts({
+      each(fn) { return step = fn; }, off() { step = null; },
+      add(o) { roots.push(o); }, drop(o) { roots.splice(roots.indexOf(o), 1); },
+      audio: { s() { calls.push(t); } }
+    }, at, 0);
+    for (let i = 0; i < 4 * hz; i++) {
+      t += 1 / hz;
+      step(1 / hz);
+      roots.forEach((root, j) => {
+        if (!root.visible) return;
+        root.updateMatrixWorld();
+        for (const side of [-1, 1]) {
+          foot.set(side * .078, -.025, -.035).applyMatrix4(root.children[0].matrixWorld);
+          const lift = foot.y - ground(foot.x, foot.z);
+          lifts[j] = Math.max(lifts[j], lift);
+          if (t >= 3) gap = Math.max(gap, Math.abs(lift));
+        }
+      });
+      frames++;
+    }
+    if (calls.length !== 3 || calls[1] - calls[0] < .7 || calls[2] - calls[1] < .32)
+      throw Error('Missing or simultaneous sprouts at ' + hz);
+    if (!(lifts[2] > lifts[0] && lifts[0] > lifts[1] && lifts[1] > .025 && lifts[2] < .095 && gap < .003))
+      throw Error('Sprout hop or landing at ' + hz + ' Hz ' + [lifts, gap]);
+    stop();
+    if (roots.length || step) throw Error('Sprouts survived scene cleanup');
+  }
+  return { name: 'Sprout emergence and landing', frames, gap };
+}
+
+// The sloping sightline crosses grid cells and ends in a partial batch.
+// Place a blocker at one sample on either side of each important boundary.
+function checkCameraRays() {
+  let samples = 0;
+  const phys = new Physics(() => { samples++; return 0; });
+  const eye = V(-20, 80, -8), dir = V(.8, -.6, 0), max = 120.2, cutoff = max * .62;
+  const count = Math.ceil(max / .3);
+  const cast = until => phys.ray(eye, dir, max, .3, until);
+  if (cast(cutoff) !== max || samples > 250) throw Error('Clear framing ray ran past its cutoff');
+  for (const i of [39, 40, 41, 249, 250, count]) {
+    const t = i / count * max, p = eye.clone().addScaledVector(dir, t);
+    const obstacle = i % 2 ? phys.box(p.x, p.y, p.z, .04, .04, .04)
+      : phys.cyl(p.x, p.y - .02, p.z, .02, .04, { dyn: true });
+    const hit = t - .35;
+    if (Math.abs(cast() - hit) > 1e-8 || (cast(cutoff) < cutoff) !== (hit < cutoff))
+      throw Error('Camera obstruction at sample ' + i);
+    phys.remove(obstacle);
+  }
+  if (cast() !== max) throw Error('Stale camera obstruction');
+}
 
 // Gran is on the headland while the sisters are still on the distant hill.
 // Only subjects inside the composition should incur a terrain query.
 function checkFraming() {
+  checkCameraRays();
   const actor = (x, z) => {
     const headM = new Group();
     headM.position.set(x, 0, z);
@@ -20,14 +80,18 @@ function checkFraming() {
     const rays = [], camera = new PerspectiveCamera(42, aspect, .1, 600);
     const cam = new Cam({
       gfx: { cam: camera }, pl: actor(250, -45), juni: actor(0, 300), gran: actor(0, -4),
-      phys: { ray(origin, direction, length) { rays.push(length); return length; } }
+      moth: { root: actor(0, -300).p.root },
+      phys: { ray(origin, direction, length, pad, until) { rays.push(until); return length; } }
     });
     cam.shot = {};
     cam.frame(.05);
-    if (rays.length !== 1 || rays[0] !== 4) throw Error('Offscreen occlusion query or missing subject');
+    // The distant moth affects the horizontal framing only in portrait.
+    const expected = aspect > 1 ? [4] : [4, Math.hypot(300, .8)];
+    if (rays.length !== expected.length || expected.some((d, i) => !(Math.abs(rays[i] - d * .62) < 1e-8)))
+      throw Error('Wrong subjects or occlusion cutoff in daybreak framing');
     cam.shot.low = 1;
     cam.frame(.05);
-    if (rays.length !== 1) throw Error('Reframed a fixed composition');
+    if (rays.length !== expected.length) throw Error('Reframed a fixed composition');
   }
   return { name: 'Daybreak framing', frames: 4 };
 }
@@ -246,5 +310,5 @@ export async function testValley() {
       if (!(dy > -.003 && dy < .021)) throw Error('Petal off slope ' + dy);
     }
   }
-  return [checkFraming(), checkRainCatch(), checkSunrise(), daisy, await checkKeptDaisy(n, w), { name: 'Catch and release', frames: 225, gap, wrist, clip, motion }, gasp, { name: 'Petal landing', frames: 60 }];
+  return [checkFraming(), checkRainCatch(), checkSunrise(), checkFirstSprouts(), daisy, await checkKeptDaisy(n, w), { name: 'Catch and release', frames: 225, gap, wrist, clip, motion }, gasp, { name: 'Petal landing', frames: 60 }];
 }

@@ -43,9 +43,27 @@ export class Physics {
   }
   slope(x, z) { const e = .8, dx = this.height(x + e, z) - this.height(x - e, z), dz = this.height(x, z + e) - this.height(x, z - e); return { x: -dx / (2 * e), z: -dz / (2 * e), m: hyp(dx, dz) / (2 * e) }; }
   // Distance the camera can sit from `a` in unit direction d before it hits something.
-  ray(a, d, max, pad = .3) {
-    const n = Math.ceil(max / .3), list = [...this.near(a.x + d.x * max / 2, a.z + d.z * max / 2, max / 2 + 1)].filter(c => c.cam !== false && !c.ghost);
-    for (let i = 1; i <= n; i++) { const t = i / n * max, x = a.x + d.x * t, y = a.y + d.y * t, z = a.z + d.z * t; if (y < this.height(x, z) + pad) return Math.max(.6, t - .35); for (const c of list) if (Math.abs(y - c.y) < c.hy + pad * .6 && this.sd(c, x, z).d < pad * .6) return Math.max(.6, t - .35); }
+  // Keep the same sample positions on long sightlines, but query only
+  // the cells along the ray. A framing check can stop at its cutoff.
+  ray(a, d, max, pad = .3, until = max) {
+    const n = Math.ceil(max / .3);
+    const end = Math.min(n, Math.ceil((until + .35) / max * n));
+    const list = [];
+    for (let start = 0; start < end; start += 40) {
+      const stop = Math.min(end, start + 40);
+      const mid = (start + stop) / (2 * n) * max;
+      const r = (stop - start) / (2 * n) * max;
+      const y = a.y + d.y * mid;
+      list.length = 0;
+      for (const c of this.near(a.x + d.x * mid, a.z + d.z * mid, r + 1)) {
+        if (c.cam !== false && !c.ghost && Math.abs(y - c.y) <= c.hy + pad * .6 + Math.abs(d.y) * r) list.push(c);
+      }
+      for (let i = start + 1; i <= stop; i++) {
+        const t = i / n * max, x = a.x + d.x * t, y = a.y + d.y * t, z = a.z + d.z * t;
+        if (y < this.height(x, z) + pad) return Math.max(.6, t - .35);
+        for (const c of list) if (Math.abs(y - c.y) < c.hy + pad * .6 && this.sd(c, x, z).d < pad * .6) return Math.max(.6, t - .35);
+      }
+    }
     return max;
   }
 }

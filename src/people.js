@@ -1205,6 +1205,7 @@ export class Person {
     let catchAir = 0;
     const liftHand = pose === 'sit' && !st.restKnees && !this.hands.R && !this.clip
       ? beat * (1 - smooth(.35, .65, this.cu || 0)) : 0;
+    const prop = J.handR.children.find(o => o.visible && o.userData.grip);
     if (calm) {
       const amp = lerp(.52, 1.06, smooth(1.7, 5.4, q0)) * mv, jog = smooth(1.8, 3.4, q0);
       // By sprint speed the knee is already forward in the last quarter
@@ -1233,9 +1234,9 @@ export class Person {
       if (pw > .01) { const f = Math.sin(t * 7) * .04; A.aLz = lerp(A.aLz, -1.52 + side * 1.7 + f, pw); A.aRz = lerp(A.aRz, 1.52 + side * 1.7 - f, pw); A.aL = lerp(A.aL, -.30 + ca * .20, pw); A.aR = lerp(A.aR, .22 - ca * .20, pw); A.aLy *= 1 - pw; A.aRy *= 1 - pw; A.fL = lerp(A.fL, .10, pw); A.fR = lerp(A.fR, .10, pw); A.wL = lerp(A.wL, 0, pw); A.wR = lerp(A.wR, 0, pw); A.sy *= 1 - .75 * pw; A.hz += side * .7 * pw; A.nx -= .08 * pw; A.m = Math.max(A.m || 0, .45 * pw); }
       // Standing about: weight drifts from foot to foot
       A.px += n1 * .02 * still; A.hz += -n1 * .035 * still; A.sz += n1 * .045 * still; A.sy += n2 * .05 * still; A.uL += br * .9; A.uR += br * .9;
-      // Save the idle flourishes for free play. Otherwise the hands
-      // can suddenly go behind the back or up to the face mid-sentence.
-      const idle = talk || this.listening || this.inScene || st.scene || this.clip ? 0 : still;
+      // Idle flourishes can take a prop behind the back or up to the face
+      // even when the carrying arm has a scripted elbow angle.
+      const idle = talk || this.listening || this.inScene || st.scene || this.clip || prop ? 0 : still;
       if (kid) { A.aLz -= .05 * still; A.aRz += .05 * still; A.hx += .02 * still; const b = this.fid(t, 9.5, 0); if (idle > .9 && b > 0 && lo < .35) { A.hy += .03 * Math.abs(Math.sin(b * 9)); A.aLz -= .3 * Math.sin(b * PI); A.aRz += .3 * Math.sin(b * PI); } const hb = this.fid(t, 23, 14, 6.5), hk = smooth(0, .14, hb) * smooth(1, .86, hb) * idle * (lo < .35 ? 1 : 0); if (hk > 0 && !talk) { const r = Math.sin(hb * 24) * hk; A.aL -= .58 * hk; A.aR -= .58 * hk; A.aLy += .75 * hk; A.aRy -= .75 * hk; A.fL -= .3 * hk; A.fR -= .3 * hk; A.uL += .07 * hk; A.uR += .07 * hk; A.sy += r * .30; A.sx -= .07 * hk; A.hy += .010 * r; A.nx -= .16 * hk; A.nz += r * .10; } } else if (old) { A.hx += .1; A.nx -= .06; A.aL += .42 * still; A.aR += .42 * still; A.aLy -= .55 * still; A.aRy += .55 * still; A.fL += .95 * still; A.fR += .95 * still; } else { const b = Math.sin(clamp(this.fid(t, 13, 3)) * PI) * idle; A.aR += .25 * b; A.fR += 1.9 * b; A.aRy += .75 * b; const c = Math.sin(clamp(this.fid(t, 17, 9)) * PI) ** .5 * idle; A.aLz -= .55 * c; A.fL += 1.35 * c; A.aL -= .35 * c; A.aLy -= .7 * c; }
       // Acting: each feeling has its own gesture. It lands with the line, eases, and comes back now and then for emphasis
       {
@@ -1283,7 +1284,6 @@ export class Person {
         }
       }
     }
-    const prop = J.handR.children.find(o => o.visible && o.userData.grip);
     const waveLeft = pose === 'wave' && !!prop && !this.hands.L;
     const hipG = o.hip - .08; // how far the hips drop to sit on the ground
     switch (pose) {

@@ -11,6 +11,7 @@ import { flat } from './field.js';
 import { hold } from './embrace.js';
 import { chat } from './aloft.js';
 import { Indraft } from './drag.js';
+import { DRAFT } from './newt.js';
 const LAKE = V(20, 0, -150);
 const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
 
@@ -23,6 +24,59 @@ function leafGeo() {
   LG = new THREE.BufferGeometry(); LG.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); LG.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); LG.setIndex(I); LG.computeVertexNormals(); return LG;
 }
 const leafMat = () => LM ||= toon({ key: 'dryleaf', vc: true, side: THREE.DoubleSide, back: .8, rim: .3 });
+
+// As the lake leaves her, Morrow tries one more stroke, feels the mud
+// beneath her belly and follows the escaping light up with her eyes.
+async function morrowAtEbb(g, sound) {
+  const f = g.ferry, root = f.root, water = g.water;
+  const last = g.ferrySt, lamp = f.hl.value, power = f.hlK, level = f.lv;
+  const blink = f.bl, blinkTime = f.blT;
+  const pose = g.ferrySt = { vy: 0, lash: 0, soft: .32 };
+  // The folded feet are 17 cm below the root when resting on this bank.
+  const x = LAKE.x, z = -109.75, floor = heightAt(x, z) + .175;
+  const roll = Math.atan((heightAt(x, z + 1) - heightAt(x, z - 1)) / 2);
+  // Let us see her eyes, even in the moonlight.
+  f.hlK = f.hl.value = 0;
+  f.blT = 5; f.bl = 0;
+  root.visible = true;
+  let t = 0, called = false, paddled = false;
+  const follow = g.each(dt => {
+    t += dt;
+    const drift = smooth(0, 1.65, t), px = x - 1.14 * (1 - drift);
+    const surface = water.lv(px, z), floating = surface - DRAFT;
+    const depth = floating - floor, land = smooth(.67, -.06, depth);
+    const stroke = smooth(.16, .79, t) * (1 - land);
+    const startle = smooth(.25, .97, land), lift = smooth(1.64, 2.56, t);
+    const brace = startle * (1 - lift);
+    // Blend into contact over the last few centimetres of the descent.
+    const buoyancy = .5 * (depth + Math.hypot(depth, .09));
+    root.position.set(px, floor + buoyancy, z);
+    root.rotation.set(.034 * stroke, -Math.PI / 2, roll * land - .055 * stroke);
+    f.lv = surface;
+    pose.speed = (1.2 + 4.6 * stroke) * (1 - land);
+    pose.lash = stroke;
+    pose.shut = .95 * startle * (1 - smooth(1.64, 1.85, t));
+    pose.turn = .25 * stroke + .58 * lift;
+    pose.nod = -.17 * stroke - .24 * brace + .64 * lift - .08 * smooth(2.55, 3, t);
+    pose.ny = -.25 * brace + .42 * lift;
+    pose.tilt = -.15 * stroke + .16 * lift;
+    if (!paddled && stroke > .6) { paddled = true; sound('stroke', { v: .7 }); }
+    if (!called && lift > .24) { called = true; sound('morrow', { ask: true, v: .48 }); }
+  });
+  const tall = g.gfx.cam.aspect < .8;
+  g.camFn((p, l, k) => {
+    const e = ease.io(k);
+    p.set(x + 6.4 - e, 1.7 - 1.32 * e, z - 6.4 + 1.9 * e);
+    l.set(root.position.x + 1.15 + 1.12 * e, root.position.y + .86 + .22 * e, z);
+  }, 3.05, tall ? 61 : 41, tall ? 53 : 35);
+  g.cam.shot.low = 1;
+  await g.wait(3.05);
+  g.off(follow);
+  root.visible = false;
+  f.hl.value = lamp; f.hlK = power; f.lv = level;
+  f.bl = blink; f.blT = blinkTime;
+  g.ferrySt = last;
+}
 
 // The First Moth drinks the valley -----------------------------------------------------------------------------------------------------------------
 // It has just swallowed the lighthouse and every small moth that was following it, and it is still hungry.
@@ -80,7 +134,10 @@ export async function withering(g, FM, gal, d, s2) {
     // It opens as wide as it goes, and breathes in
     S.pose = 'maw'; S.k = 1.1; S.pitch = .9; S.neck = 1.2; sail = 0; M.position.copy(hover); B.begin(LAKE.x, LAKE.z, 4, 16); B.age = 1.2; feed = 1; pace = 1.15; sound('gale', { v: .8 }); sound('drink', { v: 1 }); g.audio.play('wither', 'B');
     { /* the moon is straight behind it */ const c1 = V(-13, 0, -76); c1.y = heightAt(c1.x, c1.z) + 2.3; face = c1; M.rotation.y = yawTo(hover, c1); g.camFn((p, l, k, tt) => { const e = ease.io(clamp((tt - 1.50) / 3.02)); p.copy(c1).add(V(tt * .22, 0, -tt * .2)); l.copy(heart).add(V(0, lerp(-5, -3, e), 0)).lerp(V(18, 1, -128), e * (tall() ? .50 : .66)); }, 60, tall() ? 66 : 52, tall() ? 72 : 58); }
-    await g.wait(5.55);
+    await g.wait(2.50);
+    // Follow the draining front to the south bank without lengthening the montage.
+    B.age = 5.55; pace = 1.2;
+    await morrowAtEbb(g, sound);
     // The hill they run down every summer. First the light goes out of it, and then it lets go of everything at once
     B.age = 5.0; pace = 1.08; { const c2 = g.at(-39, -61), l0 = V(-33, 0, -99); face = c2; l0.y = heightAt(-45, -99) + 9; g.camFn((p, l, k, tt) => { p.copy(c2).add(V(tt * .25, 2.0 + tt * .05, -tt * .35)); l.copy(l0); if (tall()) l.x += 9; }, 60, tall() ? 70 : 56, tall() ? 66 : 52); }
     sound('wither', { v: 1 }); await g.wait(2.65); sound('leaves', { v: 1.2 }); await g.wait(2.8);

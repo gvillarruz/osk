@@ -94,11 +94,8 @@ function run(osk, ferry, fps, skip = false) {
   const n = g.newt = new Newt(g), pass = morrowPass(g, s, { F, R }, 0);
   n.begin('swim', s.v);
   n.auto = pass;
-  const last = V(), lastNose = V(), nose = V(), relative = V(), toFace = new Matrix4();
-  const mesh = ferry.faceM.geometry.attributes.position;
-  const snout = osk.nose.children[0].geometry.attributes.position, point = V();
-  let front = Infinity, minAir = Infinity;
-  for (let i = 0; i < mesh.count; i++) front = Math.min(front, mesh.getZ(i));
+  const last = V(), lastNose = V(), nose = V(), relative = V();
+  let minSide = Infinity;
   let frames = 0, crossed = false, airborne = 0, held = 0, minGap = Infinity, peak = 0;
   const fail = msg => { throw Error(msg + ' at ' + fps + ' Hz, frame ' + frames); };
   while (s.s < 300 && frames < fps * 20) {
@@ -126,33 +123,24 @@ function run(osk, ferry, fps, skip = false) {
     }
     last.copy(ferry.root.position);
     lastNose.copy(nose);
-    if (s.s > 224 && g.slo != null && g.slo < .95) {
-      // Prove a separating plane between the sculpted meshes. The nearest
-      // point to the tip alone would miss a scrape along a cheek.
-      toFace.copy(ferry.faceM.matrixWorld).invert().multiply(osk.nose.matrixWorld);
-      let nearest = -Infinity;
-      for (let j = 0; j < snout.count; j++) {
-        point.fromBufferAttribute(snout, j).applyMatrix4(toFace);
-        nearest = Math.max(nearest, point.z);
-      }
-      const air = (front - nearest) * ferry.faceM.getWorldScale(point).z;
-      minAir = Math.min(minAir, air);
-      if (!(air > .30)) fail('Nose gap closed');
+    if (s.s > 224 && n.air) {
+      minSide = Math.min(minSide, side);
+      if (side < 8.95 || Math.cos(n.yaw - yaw) < .98) fail('Morrow turned in toward Osk');
+      if (g.slo != null) fail('Unexpected slow motion in parallel flight');
       if (calls) {
-        if (air < .46 && ferry.uG.value.w < .8) fail('Morrow missed the greeting');
         airborne += dt;
-        if (air < .46) held += dt;
+        if (side > 11 && n.open && Math.abs(relative.y) < 3 && Math.abs(relative.dot(F)) < 3) held += dt;
         if (skip) break;
       }
     }
     frames++;
   }
   if (!crossed || impacts || calls !== 1 || replies !== (skip ? 0 : 1) || !airborne) fail('Missing or repeated greeting');
-  if (!skip && (held < .70 || held > .85 || g.slo != null || s.s < 300)) fail('Greeting timing');
+  if (!skip && (held < 1 || held > 1.55 || g.slo != null || s.s < 300)) fail('Greeting timing');
   pass.finish();
   if (g.slo != null || n.auto || pass.gaze() || n.st.greeting) fail('Stale choreography after exit');
   if (skip) checkReport(g);
-  return { fps, skip, frames, minGap, minAir, held, peak };
+  return { fps, skip, frames, minGap, minSide, held, peak };
 }
 
 export function testFlyby() {

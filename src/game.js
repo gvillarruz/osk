@@ -136,10 +136,23 @@ export class Game {
   camFn(fn, dur, f0 = 48, f1 = f0) { CUTS.n++; return new Promise(res => { let d = false; this.cam.shot = { fn, dur, t: 0, ease: ease.lin, f0, f1, done: () => { if (!d) { d = true; this.waits.push({ fn: () => true, res }); } } }; }); }
   scene_(fn, id) { return this.review ? this.review.scene(fn, id) : this.playScene(fn, id); }
   async playScene(fn, id) { if (this.blinking) await this.until(() => !this.blinking); this.pl.unball(); this.hush(); this.skipT = 0; this.cut = true; this.ui.bars(true); this.ui.hud(false); this.ui.prompt(); this.brolly.visible = false; if (this.cam.hid) { this.pl.p.root.visible = true; this.cam.hid = false; } this.pl.pose = 'idle'; this.pl.vel.set(0, 0, 0);
-    const take = this.collisions.begin(id);
+    const take = this.collisions.begin(id), scope = this.scope;
+    scope.sceneId = id;
+    if (id === 'quilt') this.ambT = 0;
     try { await fn(); }
-    finally { this.collisions.finish(take); }
-    if (this.skipping) { await this.until(() => true); } this.skipping = false; this.cam.shot = null; this.cut = false; this.ui.bars(false); this.ui.hud(!this.review); this.ui.talkOff(); this.pl.pose = 'idle'; this.pl.p.setFace('calm'); this.input.hit = {}; }
+    finally {
+      scope.sceneId = null;
+      if (id === 'quilt') this.ambT = 0;
+      this.collisions.finish(take);
+    }
+    if (this.skipping) await this.until(() => true);
+    this.skipping = false;
+    this.ui.bars(false); this.ui.talkOff(); this.input.hit = {};
+    // Keep the last flight continuous across the handoff to the menu.
+    if (this.cam.shot?.holdForMenu) return;
+    this.cam.shot = null; this.cut = false; this.ui.hud(!this.review);
+    this.pl.pose = 'idle'; this.pl.p.setFace('calm');
+  }
   fade(v, s = 1) { this.dark = v > .9; return new Promise(res => { if (this.fadeT) { const r = this.fadeT.res; this.fadeT = null; r(); } this.fadeT = { a: this.ui.fadeV, b: v, t: 0, s: this.skipping ? .01 : s, res: () => this.waits.push({ fn: () => true, res }) }; }); }
   async blink(fn) { if (this.blinking) return; this.blinking = true; await this.fade(1, .3); fn(); this.cam.snap = true; await this.fade(0, .45); this.blinking = false; }
   each(fn) { this.scope.u.push(fn); return fn; } off(fn) { const i = this.scope.u.indexOf(fn); if (i >= 0) this.scope.u.splice(i, 1); }
@@ -211,7 +224,7 @@ export class Game {
       p.talk = 0;
       p.line = p.heard = null;
     }
-    this.audio.resetScore(); this.osk.lidMin = 0; this.oskScript = false; this.oskGoal = null; this.ferry.root.visible = false; this.newt?.off(); for (const s of this.sprouts) { s.root.visible = false; s.target = null; s.onArrive = null; s.joy = 0; } this.canFly = this.canDodge = false; this.flyMin = this.rim = 0; this.flyAssist = null; this.dodgeUntil = 0; this.pl.dg = this.pl.onDodge = null; this.slideOn = true; this.killY = -40; this.water.level = this.floodT = 0; this.water.calm(); this.slo = null; this.phys.water = 0; this.ferry.hlK = 1; this.newt.two = null; this.newt.free = false; this.hl.visible = this.beam.visible = this.spot.visible = false; this.gust = null; this.flyMul = 1; this.b.setBeacon(1); this.b.beamAuto = true; this.b.beam2.visible = true; for (const l of this.b.lamps) l.userData.light(true); for (const i of this.b.isles) i.lantern.userData.light(true); this.b.ferryGlow.material.opacity = .8; for (const c of this.b.chimes) c.ring = c.hint = 0; for (const w of this.wish) w.visible = false; U.uLamp.value.set(0, -999, 0, 0); this.audio.ambient('fly', 0); this.log(true); this.roam = false; this.cam.off = 0; this.sky.shadowSize(34); this.osk.lookAt = false;
+    this.audio.resetScore(); this.ambT = 0; this.osk.lidMin = 0; this.oskScript = false; this.oskGoal = null; this.ferry.root.visible = false; this.newt?.off(); for (const s of this.sprouts) { s.root.visible = false; s.target = null; s.onArrive = null; s.joy = 0; } this.canFly = this.canDodge = false; this.flyMin = this.rim = 0; this.flyAssist = null; this.dodgeUntil = 0; this.pl.dg = this.pl.onDodge = null; this.slideOn = true; this.killY = -40; this.water.level = this.floodT = 0; this.water.calm(); this.slo = null; this.phys.water = 0; this.ferry.hlK = 1; this.newt.two = null; this.newt.free = false; this.hl.visible = this.beam.visible = this.spot.visible = false; this.gust = null; this.flyMul = 1; this.b.setBeacon(1); this.b.beamAuto = true; this.b.beam2.visible = true; for (const l of this.b.lamps) l.userData.light(true); for (const i of this.b.isles) i.lantern.userData.light(true); this.b.ferryGlow.material.opacity = .8; for (const c of this.b.chimes) c.ring = c.hint = 0; for (const w of this.wish) w.visible = false; U.uLamp.value.set(0, -999, 0, 0); this.audio.ambient('fly', 0); this.log(true); this.roam = false; this.cam.off = 0; this.sky.shadowSize(34); this.osk.lookAt = false;
   }
   log(on) { // the footbridge over the gully, washed away in chapter five
     const L = this.logB ||= this.b.footbridge([132.4, -286.0], [139.0, -302.4], 2, .5); L.m.visible = on; for (const c of L.cols) c.on = on;
@@ -266,7 +279,13 @@ export class Game {
     const F = view.active ? view.focus : p.target;
     U.uPlayer.value.copy(p.pos); { const f = U.uFocus.value, on = !this.cut && !(this.ask && this.cam.shot) && (p.mode === 'foot' && p.p.root.visible), rd = !this.cut && p.mode === 'osk' && !p.down; f.set(p.pos.x, p.pos.y + (rd ? .1 : .75), p.pos.z, on ? 1 : rd ? 3.2 : 0); this.sight(dt); } this.inkOsk(); this.sky.update(dt, F, this.gfx.cam); this.water.update(dt); this.meadow.update(this.gfx.cam, anchor); const P = this.sky.cur, day = clamp((P.sunI - 1.5) / 1.6), nt = clamp(P.star + P.rain * .8 + (P === 0 ? 0 : (this.sky.name === 'predawn' ? .6 : 0))); this.b.update(dt, this.t, nt); this.sky.indoor = this.indoor; this.stg.update(dt); this.spark.update(dt); this.wind.update(dt); this.flora.update(dt, this.gfx.cam.position, anchor, view.travel); this.scn.update(dt, this, P, nt, F); this.fx.update(dt); this.wild.update(dt); this.fx.mu.amt.value = lerp(.9, .35, day) * (1 - P.rain); this.blight.update(dt); this.fx.mu.col.value.setRGB(1, lerp(.95, .92, day), lerp(.35, .7, day));
     { const on = !this.cut && p.mode === 'fly'; I.labels(on ? { ...(this.canCurl ? { crouch: 'Roll' } : this.canDodge ? { crouch: 'Dodge' } : { crouch: 'Slow' }), ...(this.armed ? { act: typeof this.armed === 'string' ? this.armed : 'Light' } : {}), jump: 'Up' } : null); const D = this.gfx.final.uniforms.uDread; D.value = damp(D.value, this.dread || 0, 2.2, dt); this.audio.ambient('dread', clamp((this.dread || 0) * 1.1 + (this.rumble || 0)) * .5); }
-    this.indoor = Math.abs(p.pos.x) < 5.9 && Math.abs(p.pos.z) < 4.4 && p.pos.y > 12 && p.pos.y < 16; if (this.pl.mode !== 'fly') this.audio.ambient('fly', this.pl.mode === 'newt' ? this.newt.gl * .42 : 0); { const v = p.mode === 'osk' || p.mode === 'fly' ? this.oskA.vel : p.vel, sp = hyp(v.x, v.z); this.audio.energy(this.cut ? 0 : p.mode === 'fly' ? smooth(15, 27, p.fly.speed) : p.mode === 'osk' ? smooth(5, 11, sp) : p.mode === 'newt' ? smooth(8, 16, this.newt.sp) : p.state === 'slide' ? 1 : smooth(3.6, 5.8, sp) * .8, dt); } const A = this.audio, c = this.gfx.cam.position; if ((this.ambT = (this.ambT || 0) - dt) < 0) { this.ambT = .5; A.ambient('rain', P.rain * .12); A.ambient('rainlow', P.rain * .16); A.ambient('wind', .05 + P.wind * .075 + smooth(40, 120, c.y) * .12); const bare = this.blight.at(c.x, c.z); A.ambient('stream', smooth(24, 4, hyp(c.x - 14, c.z - 1)) * .2 * (1 - bare)); A.ambient('sea', smooth(-230, -330, c.z) * .16 * smooth(90, 30, c.y)); if (bare < .4 && day > .5 && P.rain < .1 && Math.random() < .22 && c.y < 60) A.s('bird', { pan: Math.random() * 2 - 1 }); if (bare < .4 && day < .4 && P.rain < .1 && Math.random() < .3 && c.y < 60) A.s('cricket', { pan: Math.random() * 2 - 1 }); }
+    this.indoor = Math.abs(p.pos.x) < 5.9 && Math.abs(p.pos.z) < 4.4 && p.pos.y > 12 && p.pos.y < 16; if (this.pl.mode !== 'fly') this.audio.ambient('fly', this.pl.mode === 'newt' ? this.newt.gl * .42 : 0); { const v = p.mode === 'osk' || p.mode === 'fly' ? this.oskA.vel : p.vel, sp = hyp(v.x, v.z); this.audio.energy(this.cut ? 0 : p.mode === 'fly' ? smooth(15, 27, p.fly.speed) : p.mode === 'osk' ? smooth(5, 11, sp) : p.mode === 'newt' ? smooth(8, 16, this.newt.sp) : p.state === 'slide' ? 1 : smooth(3.6, 5.8, sp) * .8, dt); } const A = this.audio, c = this.gfx.cam.position; if ((this.ambT = (this.ambT || 0) - dt) < 0) { this.ambT = .5;
+      // Soften the hiss more than the low patter as we move under the eaves.
+      // The ambient bus eases both gains into and out of this shot.
+      const sheltered = this.scope.sceneId === 'quilt';
+      A.ambient('rain', P.rain * (sheltered ? .05 : .12));
+      A.ambient('rainlow', P.rain * (sheltered ? .088 : .16));
+      A.ambient('wind', .05 + P.wind * .075 + smooth(40, 120, c.y) * .12); const bare = this.blight.at(c.x, c.z); A.ambient('stream', smooth(24, 4, hyp(c.x - 14, c.z - 1)) * .2 * (1 - bare)); A.ambient('sea', smooth(-230, -330, c.z) * .16 * smooth(90, 30, c.y)); if (bare < .4 && day > .5 && P.rain < .1 && Math.random() < .22 && c.y < 60) A.s('bird', { pan: Math.random() * 2 - 1 }); if (bare < .4 && day < .4 && P.rain < .1 && Math.random() < .3 && c.y < 60) A.s('cricket', { pan: Math.random() * 2 - 1 }); }
     this.seeds?.label(); { const on = !this.cut && p.mode === 'fly', dg = on && this.canDodge && this.dodgeUntil > this.t && !(p.dgCd > 0); this.ui.roll(dg || on && this.rollUntil > this.t && this.canCurl && !(p.ball > 0) ? I.key('crouch') : null, dg ? this.dodgeSide : 0); }
     if (!this.cut && this.target) { const a = typeof this.target === 'function' ? this.target() : this.target; const d = a ? a.distanceTo(p.target) : 0; this.ui.mark(a && d > 3.2 && !(this.seeds?.ret && a.distanceTo(this.seeds.ret.p) < 4) ? a : null, this.gfx.cam, a ? Math.round(d) + ' m' : ''); } else this.ui.mark(null);
   }
