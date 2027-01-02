@@ -208,6 +208,33 @@ function checkSails(actor, fps) {
   return { fps, frames: 5 * fps, low, high, drops };
 }
 
+function checkFollowThrough(actor, fps) {
+  const dt = 1 / fps;
+  actor.cur = {};
+  actor.root.position.set(0, 0, 0);
+  const over = { ty: 0, tw: 0, nx: 0, ny: 0, hy: 0, bx: 0, bz: 0, chx: 0 };
+  let frames = 0;
+  const step = () => { actor.update(dt, { pose: 'stand', speed: 0, over }); frames++; };
+  step();
+  over.ty = .2;
+  over.nx = -.35;
+  for (let i = 0; i < fps / 5; i++) step();
+  const base = actor.J.t0.rotation.y, tip = actor.J.t5.rotation.y;
+  if (!(base > tip + .005 && tip > 0)) throw Error('Tail did not follow the turn');
+  if (!(actor.bell.rotation.x > .01 && actor.bell.rotation.x < -actor.cur.nx)) throw Error('Bell did not trail the collar');
+  for (let i = 0; i < fps * 3; i++) step();
+  if (!(Math.abs(actor.bell.rotation.x - .35) < .005 && Math.abs(actor.J.t5.rotation.y - .2) < .005))
+    throw Error('Tail or bell failed to settle');
+  // putOsk clears the pose before placing him elsewhere.
+  actor.cur = {};
+  actor.root.position.set(0, 0, 55);
+  over.ty = over.nx = 0;
+  step();
+  if (!(Math.abs(actor.J.t5.rotation.y) < .001 && Math.abs(actor.bell.rotation.x) < .01))
+    throw Error('Stale follow-through after cut');
+  return { fps, frames, base, tip };
+}
+
 export function testOskFace() {
   const { gMoss, glow } = tex;
   tex.gMoss ??= { mean: V(.2, .2, .2) };
@@ -217,7 +244,8 @@ export function testOskFace() {
     checkShell(actor.ears[0].children[0].geometry);
     const checks = [20, 30, 60, 120].map(fps => run(actor, fps));
     return [...checks, checkLids(actor), checkPaws(actor, 20), checkPaws(actor, 60),
-      checkSails(actor, 20), checkSails(actor, 60)];
+      checkSails(actor, 20), checkSails(actor, 60),
+      checkFollowThrough(actor, 20), checkFollowThrough(actor, 60), checkFollowThrough(actor, 120)];
   } finally {
     tex.gMoss = gMoss;
     tex.glow = glow;

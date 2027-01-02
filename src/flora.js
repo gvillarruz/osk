@@ -272,8 +272,8 @@ export class Flora {
 // Lotus: pointed, cupped petals in four rings, all in one mesh. Each petal swings on its own hinge as the flower opens
 // Petals are turned a little on their own axis, so each lies over the next like roof tiles instead of cutting through it
 const LRING = [[9, 1.07, 1, 0], [8, .82, .95, .35], [7, .56, .86, .1], [5, .28, .72, .5]], LAXIS = V(0, 1, 0), LGEO = new Map();
-function lotusGeo(c1, c2) {
-  const id = c1 + c2; if (LGEO.has(id)) return LGEO.get(id); const P = [], C = [], T = [], A = [], ix = [], a = col(c1), b = col(c2), c = new THREE.Color(), NU = 6, NV = 9, v = V(), Y = V(0, 1, 0), X = V(1, 0, 0);
+function lotusGeo(c1, c2, NU = 6, NV = 9) {
+  const id = `${c1}:${c2}:${NU}:${NV}`; if (LGEO.has(id)) return LGEO.get(id); const P = [], C = [], T = [], A = [], ix = [], a = col(c1), b = col(c2), c = new THREE.Color(), v = V(), Y = V(0, 1, 0), X = V(1, 0, 0);
   LRING.forEach(([n, tilt, s, off], ring) => { for (let q = 0; q < n; q++) { const yaw = (q + off) / n * TAU + ring, base = P.length / 3, jit = 1 + .07 * Math.sin(q * 5.3 + ring * 2); for (let i = 0; i <= NV; i++) for (let j = 0; j <= NU; j++) { const y = i / NV, u = j / NU * 2 - 1, w = .40 * Math.pow(Math.sin(Math.PI * Math.min(1, y * .80 + .09)), .85) * (1 - Math.pow(y, 5) * .82), cup = .20 * (1 - u * u) * Math.sin(Math.PI * Math.min(1, y * .9 + .05)); v.set(u * w, y * 1.18 * jit, cup + y * y * .24 - .05 * Math.pow(y, 6)).applyAxisAngle(LAXIS, .34 * smooth(0, .25, y)).multiplyScalar(s).applyAxisAngle(X, tilt); v.y += .03 + ring * .015; v.z += .1; v.applyAxisAngle(Y, yaw); P.push(v.x, v.y, v.z); c.copy(b).lerp(a, smooth(.12, 1.0, y) * .92 + .08 * u * u); C.push(c.r, c.g, c.b); T.push(u, y); A.push(yaw, tilt); } for (let i = 0; i < NV; i++) for (let j = 0; j < NU; j++) { const e = base + i * (NU + 1) + j, f = e + NU + 1; ix.push(e, e + 1, f, e + 1, f + 1, f); } } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setAttribute('aP', new THREE.Float32BufferAttribute(A, 2)); g.setIndex(ix); g.computeVertexNormals(); LGEO.set(id, g); return g;
 }
@@ -287,6 +287,75 @@ export function lotus(scale = 1, c1 = '#ff9cc2', c2 = '#fff0f4', glow = 0, seq =
   g.add(mesh(LHEART ||= merge(l), plainMat)); g.scale.setScalar(scale); g.userData.open = o => { uo.value = o; }; return g;
 }
 let LHEART;
+
+// A wave of blooms follows the flight across the pond. The small flowers
+// are scenery only. They share the same petal hinges as the playable lotuses.
+export function lotusDrift(g, pond, phase) {
+  const random = rng(831), occupied = [...pond.pads, ...pond.flowers];
+  const extras = [], colours = ['#ff6392', '#ff72ab', '#ffb397', '#fff5db', '#e887cf', '#ff9ab4'];
+  for (let i = 0; i < 700 && extras.length < 72; i++) {
+    const x = -26 + random() * 81, z = -178 + random() * 53;
+    const r = .86 + .95 * random();
+    if (heightAt(x, z) > -.65 || occupied.some(q => hyp(x - q.x, z - q.z) < q.r + r + .45)) continue;
+    const spot = { x, z, r };
+    occupied.push(spot);
+    extras.push(spot);
+  }
+  const places = pond.pads.concat(extras);
+  const buds = lotusGeo('#fffafa', '#fff3de', 4, 5).clone();
+  const sweep = { value: -100 };
+  const petals = new THREE.InstancedMesh(buds, toon({
+    key: 'pondLotus', vc: true, side: THREE.DoubleSide, back: .42, rim: .35, uniforms: { uSweep: sweep },
+    vhead: 'uniform float uSweep; attribute vec2 aP; attribute vec4 aBud; varying vec3 vTip; varying vec2 vPU;',
+    vert: `
+      vTip=aBud.rgb;
+      float uOpen=clamp((uSweep-aBud.w+23.)/32.,0.,1.);
+      const float uSeq=1., uPress=0.;
+      ${LOTV}
+      transformed.y*=1.-.30*smoothstep(.25,.96,uOpen);
+      transformed.y+=.026*sin(1.7*uTime+aBud.w);
+    `,
+    fhead: 'varying vec3 vTip; varying vec2 vPU;',
+    frag: `diffuseColor.rgb*=mix(vec3(1.),vTip,smoothstep(.10,.97,vPU.y)); ${LOTF}`,
+    post: 'outgoingLight+=diffuseColor.rgb*vec3(.28,.17,.11)*(1.-smoothstep(.08,.85,vPU.y));'
+  }), places.length);
+  const pads = new THREE.InstancedMesh(lilyPad(1), lilyMat(), extras.length);
+  const hearts = new THREE.InstancedMesh(ball(1, '#ffb331', 10, 6), plainMat, places.length);
+  // Pack the petal tint and opening time together, once per flower.
+  const bud = new THREE.InstancedBufferAttribute(new Float32Array(places.length * 4), 4);
+  buds.setAttribute('aBud', bud);
+  const at = new THREE.Object3D(), water = g.water.level;
+  places.forEach(({ x, z, r }, i) => {
+    at.rotation.y = random() * TAU;
+    at.position.set(x, water + .1, z);
+    at.scale.setScalar(r);
+    at.updateMatrix();
+    if (i >= pond.pads.length) pads.setMatrixAt(i - pond.pads.length, at.matrix);
+    const size = r * (.68 + .16 * random());
+    at.scale.setScalar(size);
+    at.position.y += .027;
+    at.updateMatrix();
+    petals.setMatrixAt(i, at.matrix);
+    const c = col(colours[Math.floor(random() * colours.length)]);
+    bud.setXYZW(i, c.r, c.g, c.b, phase(places[i]));
+    at.position.y += size * .16;
+    at.scale.set(.17 * size, .13 * size, .17 * size);
+    at.updateMatrix();
+    hearts.setMatrixAt(i, at.matrix);
+  });
+  const drift = g.add(new THREE.Group());
+  drift.name = 'lotus-drift';
+  drift.add(pads, petals, hearts);
+  drift.visible = false;
+  // GPU instance buffers are owned by the meshes, separate from geometry.
+  drift.addEventListener('removed', () => {
+    for (const m of drift.children) m.dispose();
+    petals.material.dispose();
+    pads.material.dispose();
+  });
+  return { drift, sweep };
+}
+
 // Lily pad: a wavy, upturned rim, rounded lobes at the notch, and a painted surface with branching veins and beads of rain
 export function lilyPad(r = 1.4) {
   const NA = 56, NR = 9, P = [], T = [], C = [], ix = [], c = new THREE.Color(), sd = r * 7.3; for (let i = 0; i <= NR; i++) for (let j = 0; j <= NA; j++) { const d = i / NR, e = Math.min(j, NA - j) / NA, notch = lerp(.30, .10, d) * (1 - .55 * smooth(.75, 1, d)), a = notch + (TAU - 2 * notch) * j / NA, R1 = r * d * (1 - .10 * smooth(.035, 0, e) * d + .012 * Math.sin(a * 9 + sd)), rim = smooth(.86, 1, d); P.push(Math.cos(a) * R1, rim * r * (.055 + .018 * Math.sin(a * 7 + sd)) + .012 * r * Math.sin(a * 4 + sd) * d * d - .02 * r * smooth(.5, .86, d) * (1 - rim), Math.sin(a) * R1); T.push(Math.cos(a) * d, Math.sin(a) * d); c.set('#ffffff'); C.push(c.r, c.g, c.b); }

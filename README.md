@@ -87,6 +87,12 @@ settle when the text finishes. The timing follows the text reveal. Then try
 The tests exercise the braced tail, wrist clearance, the rising knees,
 both riders’ releases and the wingtip during a bank.
 
+In [the last valley flight](http://localhost:8000/?scene=breakfast), follow
+the opening flowers from the arch to the far bank. Try this in portrait
+and landscape. Look for a clear gap between Morrow’s fins and Osk’s wings
+as they fly side by side. In [the sky ray scene](http://localhost:8000/?scene=rays),
+listen for Osk’s answer just before Juniper draws attention to it.
+
 To check every scene entry, open a fresh [scene list](http://localhost:8000/?scene=all)
 and run the following in the browser console. It checks the opening of each
 scene and verifies that the original save is restored on exit. It also

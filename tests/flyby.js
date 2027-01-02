@@ -95,7 +95,7 @@ function run(osk, ferry, fps, skip = false) {
   n.begin('swim', s.v);
   n.auto = pass;
   const last = V(), lastNose = V(), nose = V(), relative = V();
-  let minSide = Infinity;
+  let minSide = Infinity, wingGap = Infinity;
   let frames = 0, crossed = false, airborne = 0, held = 0, minGap = Infinity, peak = 0;
   const fail = msg => { throw Error(msg + ' at ' + fps + ' Hz, frame ' + frames); };
   while (s.s < 300 && frames < fps * 20) {
@@ -129,18 +129,37 @@ function run(osk, ferry, fps, skip = false) {
       if (g.slo != null) fail('Unexpected slow motion in parallel flight');
       if (calls) {
         airborne += dt;
-        if (side > 11 && n.open && Math.abs(relative.y) < 3 && Math.abs(relative.dot(F)) < 3) held += dt;
+        if (n.open) {
+          // Project both animated wing edges onto the common lateral axis.
+          // Check even when the two heads are at slightly different heights.
+          let sail = 0, fin = 0;
+          osk.root.updateMatrixWorld(true);
+          for (const leaf of osk.sails) {
+            for (const u of [-.75, 0, .75]) sail = Math.max(sail, osk.sailPoint(leaf, u, 1, relative).sub(pos).dot(R));
+          }
+          for (const { h } of ferry.fins.S) {
+            const edge = h.attributes.position;
+            for (let i = 0; i < edge.count; i++) {
+              relative.fromBufferAttribute(edge, i).applyMatrix4(ferry.root.matrixWorld).sub(ferry.root.position);
+              fin = Math.max(fin, -relative.dot(R));
+            }
+          }
+          wingGap = Math.min(wingGap, side - sail - fin);
+          relative.subVectors(ferry.root.position, pos);
+        }
+        if (side <= 9.1 && n.open && Math.abs(relative.y) < 3 && Math.abs(relative.dot(F)) < 3) held += dt;
         if (skip) break;
       }
     }
     frames++;
   }
   if (!crossed || impacts || calls !== 1 || replies !== (skip ? 0 : 1) || !airborne) fail('Missing or repeated greeting');
+  if (!skip && (!Number.isFinite(wingGap) || wingGap < .2)) fail('Insufficient wing clearance');
   if (!skip && (held < 1 || held > 1.55 || g.slo != null || s.s < 300)) fail('Greeting timing');
   pass.finish();
   if (g.slo != null || n.auto || pass.gaze() || n.st.greeting) fail('Stale choreography after exit');
   if (skip) checkReport(g);
-  return { fps, skip, frames, minGap, minSide, held, peak };
+  return { fps, skip, frames, minGap, minSide, wingGap, held, peak };
 }
 
 export function testFlyby() {

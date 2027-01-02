@@ -64,8 +64,27 @@ float upperLid(float t,float a,float op){
 vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=clamp(max(fwidth(p.x),fwidth(p.y))*.58,.001,.022); float s=p.x<0.?-1.:1.,ax=abs(p.x); vec3 sha=uSk*vec3(.88,.62,.58); float va=atan(vCam.x,-vCam.z),sv=va*s,profile=smoothstep(.34,1.56,abs(va)),ex0=.352+.253*smoothstep(.48,1.65,sv)*(1.-uOld)-.024*uOld-.035*smoothstep(.25,.95,-sv)*(1.-uOld),ew=1.+.25*smoothstep(.65,1.6,sv)*(1.-.5*uOld),far=smoothstep(-1.05,-.92,sv);
   c=mix(c,uSk*vec3(1.,.86,.80),smoothstep(-.35,-.95,q.y)*.35); c=mix(c,sha,smoothstep(.98,1.22,ax+.10*q.y)*.55); c=mix(c,sha,smoothstep(-.86,-1.0,q.y)*.5);
   { float fy=.47+.035*sin(p.x*13.+1.)+.02*sin(p.x*29.)-uFr*.10*ax*ax; c=mix(c,sha,smoothstep(fy-.02-aa,fy+.035+aa,p.y)*.75*step(0.,uFr)); c=mix(c,sha,smoothstep(.72,1.02,ax+.04*sin(p.y*7.))*smoothstep(-.85,-.3,p.y)*.30); }
-  vec2 ck=(vec2(ax,p.y)-vec2(.58+.12*profile,-.328))/vec2(.26,.147); float bl=exp(-dot(ck,ck)*1.35); c=mix(c,vec3(.97,.34,.20),bl*(.36+.38*uFx.x)*(1.-.60*uGz.w)); { vec2 h=vec2(ax-.58-.12*profile,p.y+.325); float st=0.; for(int i=-1;i<=1;i++){ vec2 o=h-vec2(float(i)*.062,0.); st=max(st,ln(abs(o.x-o.y*.42),.006,aa*1.6)*smoothstep(.042,.026,abs(o.y))); } c=mix(c,vec3(.80,.17,.13),st*smoothstep(.25,.9,uFx.x)*.5); }
-  if(uFreck>.5){ vec2 g=vec2(ax,p.y+.27)*13.; vec2 id=floor(g),f=fract(g)-.5; float r=h21(id+3.); c=mix(c,vec3(.60,.25,.12),ln(length(f+vec2(h21(id)-.5,h21(id+7.)-.5)*.5),.13+.08*r,.08)*step(.40,r)*smoothstep(.17,.08,abs(p.y+.30))*smoothstep(.74,.50,ax)*smoothstep(.25,.44,ax)*.49); }
+  // Pull the wash and the little brush strokes up with the cheek.
+  vec2 cheekAt=vec2(.535+.163*profile,-.324+.043*uEy.z+.019*uMo.x);
+  vec2 h=vec2(ax,p.y)-cheekAt;
+  vec2 ck=h/vec2(.274,.143);
+  float bl=exp(-dot(ck,ck)*1.24)*(1.-.60*uGz.w);
+  c=mix(c,vec3(1.,.252,.153),bl*(.29+.38*uFx.x));
+  float st=0.;
+  for(int i=-1;i<=1;i++){
+    float fi=float(i);
+    vec2 o=h-vec2(fi*.054,.009*fi);
+    st=max(st,ln(abs(o.x-o.y*.37),.006,aa*1.6)*(1.-smoothstep(.023,.044,abs(o.y)+.009*abs(fi))));
+  }
+  c=mix(c,vec3(.72,.119,.078),st*smoothstep(.12,.92,uFx.x)*.54*(1.-uOld));
+  if(uFreck>.5){
+    // A few freckles, with different placement on either side.
+    vec2 g=(vec2(ax-.47-.124*profile,p.y+.30))*vec2(10.,9.);
+    vec2 id=floor(g)+s*4.,f=fract(g)-.5;
+    float r=h21(id+3.);
+    float speck=ln(length(f+vec2(h21(id)-.5,h21(id+7.)-.5)*.55),.090+.071*r,.058+aa*8.);
+    c=mix(c,vec3(.49,.147,.08),speck*step(.35,r)*bl*.57);
+  }
   // In a close profile the lens sees the eye from a much steeper angle
   // than the centre of the skull. Reveal the iris with the near cheek.
   float rake=smoothstep(1.09,1.60,sv)*(1.-smoothstep(2.3,6.3,length(vCam)));
@@ -91,11 +110,14 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     float inward=.010+.019*profile+.017*uFx.y*(1.-.65*profile);
     float aim=mix(uGz.x*s*.054-inward,.01+uGz.x*s*.030,rake);
     vec2 g=vec2(e.x-aim,e.y-(uGz.y*.054+.012));
-    vec2 r=vec2(.110,.176)*uGz.z*(1.-.16*uOld);
+    vec2 r=vec2(.112,.177)*uGz.z*(1.-.16*uOld);
     float d=length(g/r), v=g.y/r.y;
     vec3 ir=mix(uI1,uI2,smoothstep(-.38,.39,v));
-    float pool=length((g-vec2(0.,-r.y*.65))/(r*vec2(.81,.39)));
-    ir=mix(ir,uI1*1.66+vec3(.075,.047,.012),(1.-smoothstep(.18,1.,pool))*.91*(1.-.65*uGz.w));
+    // A tinted reflection below the pupil and a narrow band of window
+    // light sit inside the dark rim. The upper lid shadows both.
+    vec2 pool=(g/r+vec2(.08*s,.625))/vec2(.84,.325);
+    vec3 light=mix(vec3(.126,.095,.18),vec3(.166,.105,.009),uFreck);
+    ir=mix(ir,uI1*1.48+light,(1.-smoothstep(.10,1.,dot(pool,pool)))*.9*(1.-.65*uGz.w));
     float an=atan(g.y,g.x+1e-5);
     ir*=1.+.105*sin(an*19.+sin(an*5.)*2.)*smoothstep(.4,.7,d)*(1.-smoothstep(.003,.012,aa));
     ir=mix(ir,uI2*.30,smoothstep(.84,.98,d));
@@ -103,7 +125,19 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     ir=mix(ir,vec3(.016,.009,.013),1.-smoothstep(.48,.56,pupil));
     y=mix(y,ir,ln(d,1.,aa*6.));
     y=mix(y,y*vec3(.52,.50,.62),1.-smoothstep(.026,.071,up-e.y));
-    vec2 hq=vec2(g.x*s+.014*uGz.x,g.y+.010*uGz.y); float h1=length((hq-vec2(-.034,.066))/vec2(1.,1.30)); float h2=length(hq-vec2(.036,-.070)); float hs=smoothstep(.16,.44,gND); y=mix(y,vec3(1.5),ln(h1,.031,aa)*hs*(1.-.86*uGz.w)); y=mix(y,vec3(1.2),ln(h2,.013+.014*uFx.w,aa)*.9*hs*(1.-uGz.w)); y=mix(y,vec3(1.25,1.3,1.4),ln(length(hq-vec2(-.052,-.052)),.013,aa)*uFx.w); float wet=(1.-smoothstep(.004,.034+uFx.w*.02,e.y-lo))*(1.-smoothstep(.5,.95,abs(t))); y=mix(y,vec3(1.35,1.4,1.5),wet*uFx.w*(.65+.35*sin(e.x*60.+uTime*5.))); c=mix(c,y,ins); }
+    vec2 hq=vec2(g.x*s+.014*uGz.x,g.y+.010*uGz.y);
+    float h1=length((hq-vec2(-.037,.067))/vec2(1.,1.25));
+    float h2=length(hq-vec2(.042,-.074));
+    float hs=smoothstep(.16,.44,gND)*(1.-.86*uGz.w);
+    float glass=(1.-smoothstep(.015,.054,abs(hq.y-.067-.15*hq.x)))*ln(d,.93,aa*7.);
+    y=mix(y,vec3(.42,.44,.65),glass*.20*hs);
+    y=mix(y,vec3(1.50,1.42,1.27),ln(h1,.028,aa)*hs);
+    y=mix(y,vec3(1.18,1.24,1.35),ln(h2,.011+.016*uFx.w,aa)*.88*hs);
+    y=mix(y,vec3(1.25,1.3,1.4),ln(length(hq-vec2(-.052,-.052)),.013,aa)*uFx.w);
+    float wet=(1.-smoothstep(.004,.034+uFx.w*.02,e.y-lo))*(1.-smoothstep(.5,.95,abs(t)));
+    y=mix(y,vec3(1.35,1.4,1.5),wet*uFx.w*(.65+.35*sin(e.x*60.+uTime*5.)));
+    c=mix(c,y,ins);
+  }
   // lashes and lids
   {
     float th=mix(.012,.031,smoothstep(-1.,.5,t))*mix(.73,1.,op);
@@ -127,7 +161,7 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     c=mix(c,uSk*vec3(.70,.42,.36),ln(abs(e.y-up-.053),.006,aa*1.4)*(1.-smoothstep(.5,.95,abs(t)))*.5*op);
   }
   // brows
-  { float bx=(e.x+.004-.012*uOld)/(.207+.063*uOld); float by=.337+.086*uOld-.105*uOld*max(bx,0.)*bx+(uBr.x+s*uBr.w)*.075-uBr.y*bx*.066+max(uBr.y,0.)*.020*smoothstep(-.2,-1.,bx)+(1.-bx*bx)*.040*(1.+uBr.z)-smoothstep(0.,1.2,bx)*.024; float bw=(.030+.008*uOld)*sqrt(max(0.,1.-bx*bx))*mix(1.12,.45,smoothstep(-.6,1.,bx)); c=mix(c,uBC,ln(abs(e.y-by),bw,aa*2.2)*step(abs(bx),1.)*.9); }
+  { float bx=(e.x+.004-.012*uOld)/(.207+.063*uOld); float by=.337+.086*uOld-.105*uOld*max(bx,0.)*bx+(uBr.x+s*uBr.w)*.075-uBr.y*bx*.066+max(uBr.y,0.)*.020*smoothstep(-.2,-1.,bx)+(1.-bx*bx)*.048*(1.+uBr.z)-smoothstep(0.,1.2,bx)*.024; float bw=(.028+.010*uOld)*sqrt(max(0.,1.-bx*bx))*mix(1.17,.36,smoothstep(-.42,1.,bx)); c=mix(c,uBC,ln(abs(e.y-by),bw,aa*2.2)*step(abs(bx),1.)*.9); }
   c=mix(c0,c,far); // seen from the side, the eye round the corner is not drawn
   // nose: the form does most of the work
   { vec2 n=p-vec2(.0,-.310); c=mix(c,uSk*vec3(.80,.42,.35),exp(-dot(n/vec2(.066,.020),n/vec2(.066,.020)))*.75); vec2 b=p-vec2(.045,-.215); c=mix(c,sha,exp(-dot(b/vec2(.030,.075),b/vec2(.030,.075)))*.40); vec2 h=p-vec2(-.016,-.217); c+=vec3(.15,.12,.10)*exp(-dot(h/vec2(.022,.040),h/vec2(.022,.040))); c=mix(c,vec3(.95,.36,.28),exp(-dot((p-vec2(0.,-.245))/vec2(.09,.05),(p-vec2(0.,-.245))/vec2(.09,.05)))*.16); }
@@ -155,7 +189,7 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     width=mix(width,(.028+.62*mw)*shorten,atEdge);
     float mt=x/width, cheek=mt*side;
     float arc=sqrt(max(0.,1.-mt*mt)), edge=1.-arc*arc;
-    float y=p.y+.542+.011*uOld-turn*(.016+(.038*sm+.012*uMo.w)*cheek);
+    float y=p.y+.542+.011*uOld-turn*(.016+(.020*sm+.009*uMo.w)*cheek);
     float tremble=.006*uFx.w*step(sm,0.)*sin(x*48.+sin(uTime*7.)*2.2)*sin(uTime*11.);
     // Let the corners lift and the upper lip flatten into a broad smile.
     // The softer lower curve keeps the jaw round as the mouth opens.
@@ -166,22 +200,22 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     float rest=(1.-smoothstep(.03,.35,abs(sm)))*(1.-openness)*(1.-turn);
     lip+=rest*edge*(1.-edge)*(.024+mt*(.014-.028*uFreck));
     float tp=lip+uMo.z*mix(.036,.084,uMo.w)*arc;
-    float depth=mix(.181+grin*(.012*uFreck-.024*uOld),.120,uMo.w);
+    float depth=mix(.181+grin*(.022+.014*uFreck-.041*uOld),.120,uMo.w);
     float bt=lip-uMo.z*depth*pow(arc,1.1-.22*grin-.10*turn)*(1.-.15*turn);
     float inkAA=clamp(fwidth(y)*.62,.003,.017);
     float fade=1.-smoothstep(.98,1.06+inkAA,abs(mt));
     float inside=smoothstep(-inkAA,inkAA,min(tp-y,y-bt))*fade*smoothstep(.01,.09,uMo.z);
     float v=clamp((tp-y)/max(tp-bt,.005),0.,1.);
     vec3 mouth=mix(vec3(.155,.020,.018),vec3(.47,.065,.048),v);
-    float tongue=smoothstep(.56,.68,v-.22*edge)*smoothstep(.23,.76,uMo.z);
+    float tongue=smoothstep(.56,.68,v-.22*edge)*smoothstep(.18,.59,uMo.z);
     mouth=mix(mouth,mix(vec3(.73,.16,.125),vec3(1.,.33,.23),v),tongue);
-    float teeth=tp-uMo.z*(.048+.014*grin)*(1.-.56*edge)*(1.-.21*turn);
-    float ivory=smoothstep(-inkAA,inkAA,y-teeth)*(1.-uMo.w)*smoothstep(.25,.55,uMo.z);
+    float teeth=tp-uMo.z*(.044+.015*grin)*(1.-.56*edge)*(1.-.21*turn);
+    float ivory=smoothstep(-inkAA,inkAA,y-teeth)*(1.-uMo.w)*smoothstep(.21,.52,uMo.z);
     mouth=mix(mouth,vec3(1.,.95,.80)*(1.-.22*edge),ivory*(1.-smoothstep(.78,.97,abs(mt)))*(1.-turn*smoothstep(.23,.82,cheek)));
     c=mix(c,mouth,inside);
     // Let the lower ink join the upper line continuously as the lips meet.
     float ed=min(abs(y-tp),abs(y-bt)*1.28);
-    float stroke=ln(ed,.011*(1.-.32*edge),inkAA)*fade;
+    float stroke=ln(ed,.0105*(1.-.49*edge),inkAA)*fade;
     // At the corners the outline runs vertically. Measure the distance
     // across the mouth there, so a laugh still has a single tapered line.
     stroke=max(stroke,inside*smoothstep(.91-inkAA/width,1.,abs(mt))*.88);
@@ -858,7 +892,8 @@ export class Person {
         const inseam = (a, t) => F(a, t) * (1 - .195 * smooth(-.45, -1, s * Math.cos(a)) * smooth(.20, .54, t));
         K.loft([[.5747, .046, .062, s * .042], [.5289, .066, .084, s * .050], [.4768, .0735, .090, s * .058], [.4377, .0770, .0925, s * .062], [.4367, .0830, .0985, s * .063], [.4101, .0862, .1015, s * .064], [.3726, .0868, .1020, s * .065], [.3694, .0760, .0900, s * .064], [.3934, .058, .068, s * .060]], { n: 34, sub: 40, dir: -1, sq: .86, b: legW(o, k), nm: v => [v.x / .0085, .06, v.z / .0064, smooth(.465, .52, v.y)], mod: inseam,
           dy: (a, t) => .004 * smooth(.12, .51, t) * (s * Math.cos(a) + .6 * Math.sin(3 * a + .8)),
-          sw: t => .12 * smooth(.3, .8, t), tx: { n: 'leg' + k, d: 1700, f: TANSY.leg(s) }, col: (a, t, v, C) => C.set(WH) });
+          sw: t => .12 * smooth(.3, .8, t), tx: { n: 'leg' + k, d: 1700, f: TANSY.leg(s) },
+          col: (a, t, v, C) => C.set(WH).multiplyScalar(1 + 2.8 * (F(a, t) - 1) - .36 * smooth(.76, .91, t)) });
         // Keep the puff above the elbow. A bulky roll below the
         // joint cut through the cape on the backswing of a run.
         K.loft([[.790, .030, .034, x], [.775, .041, .045, x], [.745, .046, .050, x], [.715, .045, .048, x],
@@ -879,10 +914,23 @@ export class Person {
         * smooth(.14, .62, t) * smooth(-.94, -.36, Math.sin(a));
       K.loft([[.8480, .040, .040], [.8430, .064, .056], [.8317, .106, .078], [.8073, .144, .102], [.7673, .178, .136], [.7203, .205, .168], [.6838, .222, .188], [.6803, .2325, .1985], [.6594, .2385, .2045], [.6420, .2340, .2000], [.6394, .2150, .1830]], { n: 76, sub: 54, dir: -1, b: torW(o, .86), mod: Fc, dy: (a, t) => {
           const front = Math.abs((a > PI ? a - TAU : a) + PI / 2);
-          const opening = .075 * Math.exp(-((front / .16) ** 2));
-          const sleeves = .020 * Math.exp(-(((front - .58) / .35) ** 2));
-          return t * t * (opening + sleeves - .018 * smooth(.2, 1, Math.sin(a)) - .005 * Math.sin(a * 5 + .6));
-        }, sw: (t, a) => 1.15 * Math.min(1, t / .60) ** 1.5, tx: { n: 'cape', d: 1500, f: TANSY.cape }, col: WH, cape: 1 });
+          // Keep the arch broad enough to resolve across the collision
+          // net. A sharp V folded the outline over her fingers when seated.
+          const opening = .048 * Math.exp(-((front / .22) ** 2));
+          const sleeves = .023 * Math.exp(-(((front - .58) / .35) ** 2));
+          // The wool hangs from her shoulders. Turn the hem back up over
+          // the two sleeves without pulling the placket off the chest.
+          const shoulder = .022 * Math.cos(a) ** 4 * smooth(.23, .77, t);
+          return shoulder + t * t * (opening + sleeves - .018 * smooth(.2, 1, Math.sin(a)) - .009 * Math.sin(a * 5 + .6));
+        }, sw: (t, a) => 1.15 * Math.min(1, t / .60) ** 1.5, tx: { n: 'cape', d: 1500, f: TANSY.cape }, cape: 1,
+        col: (a, t, v, C) => {
+          // Tint the raised ridges and warm the hollows. Keep it subtle
+          // on the cream binding and darken only the turned-under lip.
+          const q = (smooth(-.046, .046, Fc(a, t) - 1) - .5) * (1 - .6 * smooth(.6, .7, t));
+          const shadow = smooth(.34, .14, t) + smooth(.86, 1, t);
+          return C.setRGB(1 + .17 * q - .08 * shadow, 1 + .42 * q - .24 * shadow, 1 + .32 * q - .22 * shadow);
+        }
+      });
       // Two collar points fold over the cape either side of the opening.
       const notch = a => Math.exp(-((Math.sin(a / 2 + PI / 4) / .080) ** 2));
       const collarTip = a => Math.exp(-((Math.sin(a / 2 + PI / 4 - .17) / .19) ** 2))
@@ -920,7 +968,8 @@ export class Person {
       }
       const fr = a => { let d = a + PI / 2; if (d > PI) d -= TAU; return d; };
       const bodyStart = K.p.length / 3, panels = 44, torso = torW(o);
-      K.loft([[.655, .066, .056], [.674, .066, .056], [.690, .082, .069], [.712, .090, .074], [.78, .0935, .0755], [.85, .0965, .0735], [.892, .080, .058], [.914, .052, .046], [.93, .044, .042], [.955, .047, .045], [.958, .043, .041]], { n: panels, sub: 34, b: torso, tx: { n: 'body', d: 1700, f: JUNIPER.body }, col: (a, t, v, C) => C.set(WH).multiplyScalar(1 - .16 * smooth(.78, .66, v.y)) });
+      K.loft([[.655, .066, .056], [.674, .066, .056], [.690, .082, .069], [.712, .090, .074], [.78, .0935, .0755], [.85, .0965, .0735], [.892, .080, .058], [.914, .052, .046], [.93, .044, .042], [.955, .047, .045], [.958, .043, .041]], { n: panels, sub: 34, b: torso, tx: { n: 'body', d: 1700, f: JUNIPER.body }, mod: (a, t) => 1 + .032 * Math.sin(a * 8 + 2 * t) * smooth(.2, .31, t) * smooth(.45, .31, t),
+        col: (a, t, v, C) => C.set(WH).multiplyScalar(1 - .16 * smooth(.78, .66, v.y) - .23 * smooth(.799, .86, v.y)) });
       // One continuous trouser yoke under the open coat, including the
       // inside of each leg when a high step pulls the two legs apart.
       K.loft([[.664, .058, .048], [.624, .081, .066], [.587, .090, .067], [.555, .080, .059], [.53, .023, .030]], {
@@ -944,9 +993,36 @@ export class Person {
       // Strap and toggles flex with the same spine/chest blend as the
       // coat. A rigid chest attachment slid over the belt in a deep bend.
       const strapWeight = v => torso(v, 0, 0);
-      { const P = [[-.066, .898, -.034], [-.050, .872, -.066], [-.014, .822, -.0845], [.024, .768, -.0855], [.058, .712, -.070], [.080, .676, -.040]].map(p => V(...p)), T = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), 36, .0066, 7); K.geo(paint(T, '#8a5232'), strapWeight);
-        for (const [x, y, z] of [[-.010, .817, -.0905], [.028, .762, -.0915]]) { K.geo(paint(place(new THREE.CapsuleGeometry(.0062, .013, 4, 10), x, y, z, 0, 0, .62), '#f0bb4c'), strapWeight); for (const q of [-1, 1]) K.geo(paint(place(new THREE.TorusGeometry(.0088, .0026, 6, 16), x + q * .0135, y + q * .0110, z + .003, 0, 0, .7, 1.25, .8, 1), '#d8962f'), strapWeight); } }
-      K.loft([[.688, .064, .054], [.690, .0735, .0625], [.650, .0755, .0645], [.648, .066, .056]], { n: 36, sub: 10, dir: -1, b: torW(o), tx: { n: 'belt', d: 1600, f: JUNIPER.belt }, col: WH }); K.geo(paint(place(new THREE.TorusGeometry(.0270, .0050, 6, 4), 0, .670, -.0705, 0, 0, PI / 4, 1.12, 1, 1), '#eab64a'), 'hips'); K.geo(paint(place(new THREE.CapsuleGeometry(.0028, .020, 4, 6), -.003, .670, -.0735, 0, 0, PI / 2), '#f2c766'), 'hips');
+      // A flat leather strap with a rolled, burnished edge. Build the
+      // section across the chest, independent of the curve's torsion.
+      const path = new THREE.CatmullRomCurve3([[-.066, .898, -.034], [-.050, .872, -.066],
+        [-.014, .822, -.083], [.024, .768, -.084], [.058, .712, -.070], [.080, .676, -.040]].map(p => V(...p)));
+      const strap = new THREE.TubeGeometry(path, 36, .0066, 8);
+      const leather = ['#713d25', '#c28653', '#8a5232', '#b57141', '#6a321b', '#572e1e', '#472219', '#572e1e', '#713d25'];
+      for (let i = 0; i <= 36; i++) {
+        const p = path.getPointAt(i / 36), tangent = path.getTangentAt(i / 36);
+        const normal = V(p.x * .64, 0, p.z).normalize(), side = V().crossVectors(tangent, normal).normalize();
+        normal.crossVectors(side, tangent);
+        for (let j = 0; j <= 8; j++) {
+          const angle = j * PI / 4;
+          const v = p.clone().addScaledVector(side, .009 * Math.cos(angle)).addScaledVector(normal, .0036 * Math.sin(angle));
+          strap.attributes.position.setXYZ(i * 9 + j, v.x, v.y, v.z);
+        }
+      }
+      K.geo(paint(strap, '#fff', (c, x, y, z, i) => c.set(leather[i % leather.length])), strapWeight);
+      for (const [x, y, z] of [[-.010, .817, -.0905], [.028, .762, -.0915]]) {
+        K.geo(paint(place(new THREE.CapsuleGeometry(.0062, .013, 4, 10), x, y, z, 0, 0, .62), '#f0bb4c'), strapWeight);
+        for (const q of [-1, 1]) K.geo(paint(place(new THREE.TorusGeometry(.0088, .0026, 6, 16),
+          x + q * .0135, y + q * .0110, z + .003, 0, 0, .7, 1.25, .8, 1), '#d8962f'), strapWeight);
+      }
+      K.loft([[.688, .064, .054], [.690, .0735, .0625], [.650, .0755, .0645], [.648, .066, .056]], {
+        n: 36, sub: 10, dir: -1, b: torso, tx: { n: 'belt', d: 1600, f: JUNIPER.belt }, col: WH
+      });
+      const frame = new THREE.CatmullRomCurve3([[-16, 17], [16, 17], [21, 15], [22, 11], [22, -11], [21, -15],
+        [16, -17], [-16, -17], [-21, -15], [-22, -11], [-22, 11], [-21, 15]].map(([x, y]) => V(.001 * x, .67 + .001 * y, -.067)), true, 'catmullrom', .14);
+      K.geo(paint(new THREE.TubeGeometry(frame, 36, .004, 6, true), '#ffcf64',
+        (c, x, y, z) => c.lerp(lea, smooth(-.071, -.063, z))), strapWeight);
+      K.geo(paint(place(new THREE.CapsuleGeometry(.0024, .019, 3, 6), -.012, .670, -.070, 0, 0, PI / 2), '#f2c766'), strapWeight);
       // Pouch sits above the skirt on a short loop, fastened to the belt.
       K.geo(paint(place(new THREE.BoxGeometry(.025, .034, .020), .083, .668, -.025), '#68402b'), 'hips');
       K.geo(paint(place(new THREE.SphereGeometry(1, 18, 12), .106, .646, -.021, 0, 0, .28, .018, .034, .032), '#8d5a38'), 'hips');
@@ -955,8 +1031,14 @@ export class Person {
       // Coat skirt, open at the front, with deep folds and gold piping
       const Fk = folds(7, .125, .4, 11), gp = .17; K.loft([[.662, .070, .059], [.650, .080, .068], [.61, .108, .095], [.53, .146, .136], [.44, .180, .174], [.36, .206, .201], [.318, .217, .213], [.312, .216, .212]], { n: 84, sub: 40, dir: -1, a0: -PI / 2 + gp, a1: -PI / 2 + TAU - gp, cape: 2, b: one('hips'), mod: Fk, dy: (a, t) => { const d = Math.abs(fr(a)); return .062 * t * t * Math.exp(-((d / .55) ** 2)); }, col: (a, t, v, C) => { C.set(WH).multiplyScalar(1 - .14 * smooth(.4, 0, t)); shade(C, a, t, Fk, .8); return C; }, tx: { n: 'skirt', d: 1680, f: JUNIPER.skirt } });
       // Scarf wrap
-      const cr = (a, t) => 4.1 * t + .62 * Math.sin(a + .7) + .18 * Math.sin(a * 2 + 1.3), Fw = (a, t) => 1 + (.15 * Math.pow(Math.abs(Math.sin(PI * cr(a, t))), .6) - .10) * smooth(0, .12, t) * smooth(1, .90, t) + .03 * Math.sin(a * 3 + t * 5) * Math.sin(t * PI);
-      K.loft([[.920, .035, .035, 0, .004], [.886, .078, .070, 0, .002], [.872, .104, .092, 0, -.004], [.876, .120, .108, 0, -.008], [.893, .124, .112, 0, -.010], [.912, .117, .107, 0, -.007], [.930, .107, .099, 0, -.004], [.947, .096, .089, 0, 0], [.961, .080, .076, 0, .003], [.965, .063, .061, 0, .005], [.960, .036, .035, 0, .004]], { n: 64, sub: 56, dy: (a, t) => (-.030 * Math.exp(-((fr(a) + .35) ** 2) / .7) + .012 * Math.sin(a + .4)) * Math.sin(PI * Math.min(1, t * 1.25)), dir: 1, b: v => [[BI.chest, .78], [BI.neck, .22]], mod: Fw, tx: { n: 'scarf', d: 1500, f: JUNIPER.scarf }, col: (a, t, v, C) => C.set(WH) });
+      const cr = (a, t) => 4.1 * t + JUNIPER.wrap(a);
+      const Fw = (a, t) => 1 + (.132 * Math.pow(Math.abs(Math.sin(PI * cr(a, t))), .6) - .10) * smooth(0, .12, t) * smooth(1, .90, t) + .03 * Math.sin(a * 3 + t * 5) * Math.sin(t * PI);
+      K.loft([[.920, .035, .035, 0, .004], [.886, .078, .070, 0, .002], [.872, .104, .092, 0, -.004], [.876, .120, .108, 0, -.008], [.893, .124, .112, 0, -.010], [.912, .117, .107, 0, -.007], [.930, .107, .099, 0, -.004], [.947, .096, .089, 0, 0], [.961, .080, .076, 0, .003], [.965, .063, .061, 0, .005], [.960, .036, .035, 0, .004]], { n: 64, sub: 56, dy: (a, t) => (-.030 * Math.exp(-((fr(a) + .35) ** 2) / .7) + .012 * Math.sin(a + .4)) * Math.sin(PI * Math.min(1, t * 1.25)), dir: 1, b: v => [[BI.chest, .78], [BI.neck, .22]], mod: Fw, tx: { n: 'scarf', d: 1500, f: JUNIPER.scarf },
+        col: (a, t, v, C) => {
+          const crest = Math.abs(Math.sin(PI * cr(a, t))) - .52;
+          return C.setRGB(1 + .14 * crest, 1 + .45 * crest, 1 + .38 * crest);
+        }
+      });
     }
     if (who === 'gran') {
       const ros = col('#b0485a'), ro2 = col('#7d2f45'), cre = col('#fff5e2'), mus = col('#ffb950'), mu2 = col('#e07f2a');
@@ -1642,7 +1724,10 @@ export class Person {
     }
     this.joints();
     // Face
-    const X = EX[this.expr] || EX.calm, ek = 1 - Math.exp(-dt * 9), e = this.ex, u = this.u;
+    const X = EX[this.expr] || EX.calm, e = this.ex, u = this.u;
+    // The brows lead a change of expression. Colour and the lower lids
+    // settle a beat later, even when the jaw is busy with a spoken line.
+    const ek = 1 - Math.exp(-dt * 9), lead = 1 - Math.exp(-dt * 15), settle = 1 - Math.exp(-dt * 6.4);
     const smilePose = SMILE[this.expr];
     const faceTime = this.faceAge += dt;
     const rest = smilePose ? smooth(smilePose.hold, smilePose.settle, faceTime) : 0;
@@ -1657,7 +1742,8 @@ export class Person {
         if (i === 6) target *= this.jawReleased ? 0 : 1 - smooth(smilePose.hold * .69, smilePose.hold + .61, faceTime);
         if (this.expr === 'joy' && i < 2) target = lerp(target, EX.happy[i], smooth(.66, 1.23, faceTime));
       }
-      e[i] += (target - e[i]) * ek;
+      const rate = i === 2 || i === 3 ? lead : i === 8 || i === 1 ? settle : ek;
+      e[i] += (target - e[i]) * rate;
     }
     this.eyeHold = Math.max(0, (this.eyeHold || 0) - dt);
     this.reaction = damp(this.reaction || 0, 0, 4.5, dt);
