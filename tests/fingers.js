@@ -1,4 +1,4 @@
-import { Person } from '../src/people.js';
+import { Person, brolly } from '../src/people.js';
 import { curlHand } from '../src/grasp.js';
 import { V } from '../src/util.js';
 
@@ -83,6 +83,25 @@ export async function testFingers() {
       high = Math.max(high, delta);
     }
     if (!(low < -.035 && high > .035)) throw Error(who + ' walk did not alternate ' + [low, high]);
+    if (who === 'juniper') {
+      const umbrella = brolly();
+      p.J.handR.add(umbrella);
+      const over = { aR: 2.75, aRz: .54, fR: .15 };
+      let width = 0, peak = 0, drift = 0;
+      for (let i = 0; i < 80; i++) {
+        p.update(1 / 30, { pose: i < 30 ? 'idle' : 'wave', over, held: true });
+        if (i === 29) joint.copy(p.palm('R'));
+        if (i >= 45) {
+          width = Math.max(width, poses.L.fan);
+          peak = Math.max(peak, p.palm('L').y - p.J.shL.getWorldPosition(probe).y);
+          drift = Math.max(drift, joint.distanceTo(p.palm('R')));
+        }
+        frames++;
+      }
+      umbrella.removeFromParent();
+      if (!(width > .65 && peak > .18 && drift < .10 && poses.R.amount > .96))
+        throw Error('Juniper lost the umbrella wave ' + JSON.stringify({ width, peak, drift, grip: poses.R.amount }));
+    }
     const result = { who, frames, minWidth, minPadGapMm: minGap * 1000, minShaftMm: minShaft * 1000, maxAsymmetryMm: maxAsymmetry * 1000 };
     if (!(minWidth > .86 && minGap > 0 && minShaft > 0 && maxAsymmetry < .00001)) throw Error('Finger deformation ' + JSON.stringify(result));
     results.push(result);

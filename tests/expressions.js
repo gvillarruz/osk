@@ -57,6 +57,20 @@ export async function testExpressions() {
       check(say('Bravo.').open > .45, 'missed the first syllable after a lip closure');
       check(say('Osk, I can see the lighthouse!', true).round > .25, 'skipped line lost its onset');
       check(say('Osk, I can see the lighthouse!').open > .2, 'line did not restart');
+      // Between updates a quick reveal can cross an entire consonant
+      // or the vowel of a short second word. Sample the actual lip shape.
+      for (const text of ['I’m sorry I hid it.', 'My… mum.']) {
+        let voiced = false, sealed = false, rounded = false;
+        for (let i = 0; i < fps * 1.25; i++) {
+          p.speak(text, Math.min(text.length, i * 46 / fps));
+          tick();
+          if (p.mo > .24) voiced = true;
+          if (voiced && p.mo < .08) sealed = true;
+          if (sealed && p.mo > .21 && p.ro > .40) rounded = true;
+        }
+        check(rounded, 'missed lip closure or next vowel in ' + text);
+        check(p.mo < .002, 'replayed syllables after the line ended');
+      }
       p.talk = 0;
       // Reproduce an idle blink already in progress when a shot or test
       // resets the blink timer. Neither lid may retain its old phase.
@@ -132,6 +146,21 @@ export async function testExpressions() {
       p.talk = 0;
       p.setFace('calm');
       for (let i = 0; i < fps; i++) tick();
+      // Tears start under the lid, continue through a blink and fade
+      // before a fresh expression, even on a long-running game clock.
+      p.t = 183.79;
+      p.setFace('cry');
+      let age = 0;
+      for (let i = 0; i < fps; i++) {
+        if (i === Math.floor(.5 * fps)) p.setFace('blink');
+        tick();
+        check(p.u.uTear.value >= age && p.u.uTear.value <= age + dt + 1e-6, 'tear jumped');
+        age = p.u.uTear.value;
+      }
+      check(age > .78, 'tear did not form');
+      p.setFace('calm');
+      for (let i = 0; i < fps; i++) tick();
+      check(p.u.uTear.value === 0, 'tear survived the transition');
       p.blinkT = 100;
       results.push({ who, fps, frames, jawTravelMm: ah.drop * p.o.HR * 1000 });
       await new Promise(resolve => setTimeout(resolve, 0));

@@ -100,6 +100,48 @@ const eyeMat = (u, sd) => new THREE.ShaderMaterial({ uniforms: { ...U, ...u, uSd
     float up=mix(-.52,1.05,uEy.x),dn=mix(-.50,-1.05,uEy.x); float y=q.y-uEy.y*q.x*uSd*.9; float sh=max(smoothstep(up-.03,up+.03,y),smoothstep(dn+.03,dn-.03,y)); vec3 fur=inked(mix(vec3(.96,.80,.62),vec3(1.,.90,.76),vn(vec2(atan(q.x,-q.z)*14.,q.y*5.))),lt)*(uAmb*.7+uSunCol*.35*max(dot(N,uSunDir),0.)+.22*lt); fur*=1.-.55*smoothstep(.10,.0,abs(y-up)); c=mix(c,fur,sh); gl_FragColor=vec4(safe3(fogged(c,vP)),1.); }` });
 
 const LIT = { cream: ['#fff6e2', '#fdebcc', '#ffe3bd'], rose: ['#f6b7a4', '#ee9d98', '#f9cbb0'], gold: ['#f2c063', '#ffd98a', '#e8a94c'], plum: ['#8c5686', '#6c3f74'] }, pick = a => a[R() * a.length | 0];
+// Six legs share one skinned mesh, including the shadow. Each pair trails the
+// previous pair. The roots stay in the ruff while the tapered feet fold back.
+function mothLegs(u, small) {
+  const parts = [], indices = [], weights = [], bones = [new THREE.Bone()];
+  const segments = small ? 16 : 22;
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const z = -3.2 + i * 1.05;
+    const knee = V(side * 1.33, -1.75 - i * .08, z - .55 + i * .42);
+    const toe = V(side * .75, -2.66 + i * .025, z - 1.24 + i * .85);
+    const hinge = new THREE.Bone();
+    hinge.position.copy(knee);
+    bones[0].add(hinge);
+    const bone = bones.push(hinge) - 1;
+    const path = [V(side * .7, -.9, z), knee, V(side * .97, -2.29, z - 1.02 + i * .76),
+      toe, V(side * .68, toe.y - .075, toe.z - .115)];
+    const leg = tube(path, .235, '#f4cfa4', segments, 7, t =>
+      (1.06 - .78 * t + .075 * Math.sin(t * PI * 4)) * smooth(1, .89, t));
+    parts.push(paint(leg, '#f4cfa4', (c, x, y, z, j) => {
+      const t = Math.floor(j / 8) / segments;
+      c.lerp(T0.set('#bc7052'), smooth(.44, .93, t));
+      c.lerp(T0.set('#ffe198'), smooth(.11, .015, Math.abs(t - .76)));
+    }));
+    // merge() expands the tube indices. Keep the weights in that same order.
+    for (const j of leg.index.array) {
+      const w = smooth(.22, .52, Math.floor(j / 8) / segments);
+      indices.push(0, bone, 0, 0);
+      weights.push(1 - w, w, 0, 0);
+    }
+  }
+  const geo = merge(parts);
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+  const legs = new THREE.SkinnedMesh(geo, toon({ key: 'mleg', vc: true, rim: .5, uniforms: u,
+    fhead: DARK + 'uniform vec4 uL;', frag: 'diffuseColor.rgb=inked(diffuseColor.rgb,uL.z);',
+    post: 'outgoingLight+=mix(vec3(.10,.13,.32)*pow(rv,2.)*.6,diffuseColor.rgb*.14,uL.z);' }));
+  legs.add(bones[0]);
+  legs.bind(new THREE.Skeleton(bones));
+  legs.castShadow = legs.receiveShadow = true;
+  legs.boundingSphere = new THREE.Sphere(V(0, -1.85, -2.4), 3.2);
+  return legs;
+}
+
 export class FirstMoth {
   // Lengths are in metres for the big one: 44 across the wings, 13 from nose to tail. The small one is the same moth
   constructor({ small = false } = {}) {
@@ -119,18 +161,34 @@ export class FirstMoth {
     for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.68, 28, 22), eyeMat(u, s)); e.position.set(s * .74, .08, -.80); e.rotation.y = -s * .62; e.rotation.z = s * .10; H.add(e); }
     // Feelers like two ferns
     this.ant = [-1, 1].map(s => { const q = new THREE.Group(), l = [], P = Array.from({ length: 9 }, (_, i) => { const t = i / 8; return V(s * (t * 4.6 + Math.sin(t * 2.4) * .5), Math.sin(t * 2.0) * 3.4, -t * 3.9 + t * t * 3.4); }), c = new THREE.CatmullRomCurve3(P); l.push(paint(tube(P, .10, '#fff', 30, 6, t => 1.1 - t * .85), '#d99a4e')); const N = small ? 34 : 92, pp = [], cc = [], a = V(), b = V(), t = V(), side = V(); for (let i = 2; i < N; i++) for (const k of [-1, 1]) { const f = i / N; c.getPoint(f, a); c.getTangent(f, t); side.crossVectors(t, V(0, 0, 1)).normalize(); const L = 1.45 * Math.sin(PI * Math.pow(f, .75)) + .08; b.copy(a).addScaledVector(side, k * L).addScaledVector(t, L * .45); const w = t.clone().multiplyScalar(.030), dz = V(0, 0, -.16 * L); pp.push(...a.clone().sub(w).toArray(), ...a.clone().add(w).toArray(), ...b.clone().add(dz).toArray()); for (let j = 0; j < 3; j++) { T0.set(j === 2 ? '#ffe9bc' : '#e6b062'); cc.push(T0.r, T0.g, T0.b); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); g.computeVertexNormals(); const mt = toon({ key: 'mant', vc: true, side: THREE.DoubleSide, uniforms: u, rim: .4, vhead: 'uniform float uFlw;', vert: '{ float d=length(position)*.16; transformed.y+=sin(uTime*1.6-d*4.+position.x)*.16*d*d*uFlw; transformed.z+=(sin(uTime*1.2-d*3.)*.24+.35)*d*d*uFlw; }', fhead: DARK + 'uniform vec4 uL;', frag: 'diffuseColor.rgb=inked(diffuseColor.rgb,uL.w);', post: 'outgoingLight+=mix(vec3(.07,.09,.22),diffuseColor.rgb*.32,uL.w);' }); q.add(mesh(g, mt, false)); q.add(mesh(l[0], mt, false)); q.position.set(s * .42, .82, -.85); H.add(q); return q; });
-    // Six small soft feet, tucked up
-    { const l = []; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const z = -3.2 + i * 1.05, P = [V(s * .7, -.9, z), V(s * 1.35, -1.75 - i * .08, z - .55 + i * .42), V(s * .95, -2.35, z - 1.0 + i * .75), V(s * .75, -2.75, z - 1.25 + i * .85)]; l.push(paint(tube(P, .24, '#fff', 14, 7, t => 1.05 - t * .72), '#f4cfa4', (c, x, y) => c.lerp(T0.set('#c98a5a'), smooth(-1.9, -2.7, y)))); } this.legs = mesh(merge(l), toon({ key: 'mleg', vc: true, rim: .5, uniforms: u, fhead: DARK + 'uniform vec4 uL;', frag: 'diffuseColor.rgb=inked(diffuseColor.rgb,uL.z);', post: 'outgoingLight+=mix(vec3(.10,.13,.32)*pow(rv,2.)*.6,diffuseColor.rgb*.14,uL.z);' })); body.add(this.legs); }
+    this.legs = mothLegs(u, small);
+    body.add(this.legs);
     // A warm bloom round it, once there is any light in it to bloom
     this.halo = [glowSprite('#ffc27a', small ? 34 : 62, 0), glowSprite('#ff9e8a', small ? 18 : 30, 0)]; this.halo.forEach(h => { h.position.set(0, 0, -1); body.add(h); }); this.core = 0; this.heart = [glowSprite('#ffa63c', small ? 2 : 17, 0), glowSprite('#ffe2a0', small ? .8 : 6.5, 0)]; this.heart.forEach((h, i) => { h.position.set(0, .2, 2.2); h.renderOrder = 7; body.add(h); });
     // Lost, it frightens everything: smoke comes off it, colour runs out of the world near it, and two cold lamps look out of the middle
     u.uVel = { value: V() }; u.uSz = { value: ws }; u.uSmk = { value: 1 }; this.smoke = smokeMesh(u, small ? 26 : 150, small); wings.add(this.smoke); this.glare = [-1, 1].map(s => { const q = glowSprite('#b9ccff', small ? 1.0 : 4.6, 0); q.position.set(s * 1.12, .08, -1.6); H.add(q); return q; }); this.scare = 1; this.g0 = this.glare[0].scale.x;
-    this.ph = 0; this.flap = 1; this.beat = 0; this.open = 1; this.wide = 1; this.pose = 'fly'; this.a = [.1, .2, 0, 0]; this.tl = V(); this.lp = V(); this.lv = V(); this.v = V(); this.blinkT = 3; this.look = null; this.first = true; this.tmp = V(); this.star = 1;
+    this.ph = 0; this.flap = 1; this.beat = 0; this.open = 1; this.wide = 1; this.pose = 'fly'; this.a = [.1, .2, 0, 0]; this.tl = V(); this.lp = V(); this.lv = V(); this.v = V(); this.blinkT = 3; this.lid = .8; this.look = null; this.first = true; this.tmp = V(); this.star = 1;
   }
   dep(u, hind) { return new THREE.ShaderMaterial({ uniforms: { ...U, ...u }, side: THREE.DoubleSide, vertexShader: 'uniform float uTime;' + BEND + `attribute vec3 wg;void main(){ gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(bendW(vec3(abs(position.x),0.,position.z),wg.z,${hind ? '1.' : '0.'}),1.); }`, fragmentShader: '#include <packing>\nvoid main(){ gl_FragColor=packDepthToRGBA(gl_FragCoord.z); }' }); }
   lit(v) { this.L.set(v, v, v, v); return this; }
   // Back to how it was made: dark, whole, and looking at nothing
-  calm() { this.veil = this.edge = 1; this.w.uEdg.value = 1; this.lit(0); this.w.uHit.value.forEach(h => h.set(0, 0, 0, 0)); this.w.uOp.value = 1; this.w.uGlow.value = 1; this.look = null; this.first = true; this.v.set(0, 0, 0); this.scare = 1; this.root.scale.setScalar(1); this.root.rotation.set(0, 0, 0); this.pose = 'fly'; this.flap = 1; this.star = 1; this.core = 0; this.gl = 1; this.body.rotation.set(0, 0, 0); this.shadow(null); if (this.smoke) { this.smoke.visible = true; this.w.uSmk.value = 1; } }
+  calm() {
+    // The same moth may have just been folded around the riders in another shot.
+    this.ph = this.pc = this.dn = this.beat = 0;
+    this.blinkT = 3;
+    this.lid = .8;
+    this.w.uEy.value.set(.8, 0, 1, 1);
+    this.a = [.1, .2, 0, 0];
+    this.w.uA.value.set(...this.a);
+    this.tl.set(0, 0, 0);
+    this.w.uB.value.set(0, 0, 0, 0);
+    this.w.uFlw.value = 1;
+    this.body.position.y = 0;
+    this.head.rotation.set(0, 0, 0);
+    for (const q of this.ant) q.rotation.set(0, 0, 0);
+    for (const q of this.seg) q.rotation.set(0, 0, 0);
+    for (const q of this.legs.skeleton.bones) q.rotation.set(0, 0, 0);
+    this.veil = this.edge = 1; this.w.uEdg.value = 1; this.lit(0); this.w.uHit.value.forEach(h => h.set(0, 0, 0, 0)); this.w.uOp.value = 1; this.w.uGlow.value = 1; this.look = null; this.first = true; this.v.set(0, 0, 0); this.scare = 1; this.root.scale.setScalar(1); this.root.rotation.set(0, 0, 0); this.pose = 'fly'; this.flap = 1; this.star = 1; this.core = 0; this.gl = 1; this.body.rotation.set(0, 0, 0); this.shadow(null); if (this.smoke) { this.smoke.visible = true; this.w.uSmk.value = 1; } }
   // Its shadow on the ground underneath
   shadow(k, o = {}) { const U4 = U.uMoth.value; if (k == null) { U4.w = 0; return; } const p = this.root.position; U4.set(p.x, p.z, 22 * (this.root.scale.x || 1) * (o.s || 1), k); U.uMothA.value.set(this.root.rotation.y, clamp(Math.cos(this.a[0] + this.a[1] * .5) * 1.05, .3, 1.05)); }
   // How much of the fear reaches a place
@@ -158,7 +216,26 @@ export class FirstMoth {
     const bob = pose === 'fly' ? this.a[1] * .55 : Math.sin(t * .9) * .12; this.body.position.y = damp(this.body.position.y, bob, 8, dt); this.body.rotation.x = damp(this.body.rotation.x, (s.pitch || 0) + (pose === 'fly' ? this.a[1] * .05 : 0), 3, dt); this.body.rotation.z = damp(this.body.rotation.z, s.bank || 0, 2.4, dt); this.seg.forEach((q, i) => { q.rotation.x = damp(q.rotation.x, (pose === 'wrap' ? .30 : pose === 'rest' ? -.03 : -.05) + Math.sin(this.ph - .9 - i * .45) * .045 * (pose === 'fly' ? 1 : .3) + Math.sin(t * .8 - i * .5) * .02 - clamp(vy * .01, -.08, .08), 5, dt); q.rotation.y = damp(q.rotation.y, Math.sin(t * .63 - i * .6) * .03 + this.tl.x * .12, 3, dt); });
     // Head: looks where it is told, and always a little as if listening
     let hy = Math.sin(t * .37) * .10, hx = Math.sin(t * .53) * .05 + (s.nod || 0); if (this.look) { const q = this.body.worldToLocal(this.tmp.copy(this.look)).sub(this.head.position); hy = clamp(Math.atan2(-q.x, -q.z), -.7, .7); hx = clamp(Math.atan2(q.y, hyp(q.x, q.z)), -(s.neck || .6), .5); } this.head.rotation.y = damp(this.head.rotation.y, hy, 2.6, dt); this.head.rotation.x = damp(this.head.rotation.x, hx, 2.6, dt); this.head.rotation.z = damp(this.head.rotation.z, (s.tilt || 0) + Math.sin(t * .41) * .04, 2, dt); const droop = s.droop ?? 0; this.ant.forEach((q, i) => { const g = i ? 1 : -1; q.rotation.z = damp(q.rotation.z, g * (-droop * .7 + Math.sin(t * 1.1 + i * 2) * .06), 2, dt); q.rotation.x = damp(q.rotation.x, .15 + droop * .5 + clamp(fw * .010, 0, .4), 2, dt); });
-    if ((this.blinkT -= dt) < 0) this.blinkT = 2.5 + Math.random() * 4; const bl = this.blinkT < .16 ? 0 : 1, E = W.uEy.value; E.y = damp(E.y, s.brow ?? (1 - smooth(.2, .8, this.L.w)) * this.scare * -.75, 3, dt); E.x = damp(E.x, (s.eyes ?? lerp(.76, .80, this.L.w)) * bl, this.blinkT < .16 || E.x < .5 && bl ? 22 : 8, dt); E.z = damp(E.z, s.stare ?? 1, 3, dt); E.w = this.star;
+    // In a glide the feet stream back. At a hover they uncurl in sequence.
+    const tuck = pose === 'glide' ? .50 : pose === 'wrap' || pose === 'shut' ? .32 : 0;
+    const trail = Math.max(tuck, smooth(1, 20, fw) * .58);
+    const bones = this.legs.skeleton.bones;
+    for (let i = 1; i < bones.length; i++) {
+      const pair = (i - 1) % 3, side = i < 4 ? -1 : 1, q = bones[i].rotation;
+      const swing = pose === 'fly' ? .09 * Math.sin(this.ph - .6 - pair * .52) : 0;
+      q.x = damp(q.x, -trail + swing - clamp(vy * .012, -.09, .09), 6 - pair, dt);
+      q.z = damp(q.z, side * (.05 + .24 * trail) - this.tl.x * .21, 4.8 - pair, dt);
+    }
+    // Keep the scripted expression under a quick close and slower reopen.
+    // A blink crosses zero even if a frame lands on neither edge of the hold.
+    if ((this.blinkT -= dt) < 0) this.blinkT += 2.5 + Math.random() * 4;
+    const bl = smooth(.185, .29, this.blinkT) + smooth(.13, 0, this.blinkT);
+    const E = W.uEy.value;
+    this.lid = damp(this.lid, s.eyes ?? lerp(.76, .80, this.L.w), 8, dt);
+    E.x = this.lid * bl;
+    E.y = damp(E.y, s.brow ?? (1 - smooth(.2, .8, this.L.w)) * this.scare * -.75, 3, dt);
+    E.z = damp(E.z, s.stare ?? 1, 3, dt);
+    E.w = this.star;
     const m = (this.L.x + this.L.y + this.L.z) / 3, g = W.uGlow.value; W.uVel.value.copy(this.v); { const k = (1 - smooth(.45, 1, m)) * this.scare * (this.veil ?? 1); W.uEdg.value = damp(W.uEdg.value, this.edge ?? 1, 1.5, dt); W.uSmk.value = damp(W.uSmk.value, k, 3, dt); this.smoke.visible = W.uSmk.value > .02; const e = E.x * (1 - smooth(.2, .8, this.L.w)) * this.scare; this.heart.forEach((h, i) => { h.material.opacity = this.core * [.55, .85][i] * (.86 + .14 * Math.sin(t * 2.3 + i)); }); const gl = damp(this.gl || 1, s.glare || 1, 2, dt); this.gl = gl; this.glare.forEach((q, i) => { q.scale.setScalar(this.g0 * gl); q.material.opacity = Math.min(1, gl) * e * (.34 + .10 * Math.sin(t * 1.7 + i * .3) + .08 * Math.sin(t * 23)); }); } this.halo[0].material.opacity = .13 * smooth(.3, 1, m) * g; this.halo[1].material.opacity = .10 * smooth(.2, 1, this.L.z) * g;
   }
 }

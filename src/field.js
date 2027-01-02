@@ -1,3 +1,4 @@
+import { riseFromSeat } from './settle.js';
 // The Long Field: where the story starts, last summer, and where it ends. Two sisters running down a hill for no reason at all.
 import * as THREE from 'three';
 import { hold, embrace, cradle } from './embrace.js';
@@ -60,8 +61,44 @@ export function cloudShape(blobs, n, seed = 5) {
 export const SNAIL = [[0, .55, 0, 1.05, 1.0, .5], [.05, .62, 0, .62, .6, .4], [-.15, -.38, 0, 1.7, .30, .36], [1.45, -.02, 0, .42, .48, .32], [1.62, .55, 0, .07, .36, .15], [1.95, .48, 0, .07, .32, .15], [1.66, .98, 0, .13, .13, .17], [2.05, .84, 0, .13, .13, .17], [-1.75, -.46, 0, .5, .16, .22]];
 export const GRAN = [[0, -.55, 0, .82, .85, .42], [0, .52, 0, .42, .42, .32], [.06, 1.06, 0, .24, .22, .22], [.72, .42, 0, .52, .13, .19], [1.18, .70, 0, .15, .30, .17], [1.9, .92, 0, 1.0, .06, .12], [1.75, .28, 0, .52, .62, .30], [2.45, .42, 0, .22, .45, .22], [0, -1.35, 0, 1.0, .22, .34], [-.62, -.05, 0, .16, .5, .2]];
 // Somebody's whole life in one brown case and a carpet bag
+// The handle is centred at the fingers. The case hangs below that pivot,
+// so a wrist roll needn't tip the whole suitcase into the coat.
 export function bags() {
-  const c = new THREE.Group(); c.add(mesh(merge([place(box(.36, .26, .13, '#8a4b2c'), 0, -.2, 0, 0, Math.PI / 2), place(box(.37, .03, .14, '#e0b25a'), 0, -.13, 0, 0, Math.PI / 2), place(box(.12, .03, .03, '#5a2f1c'), 0, -.05, 0, 0, Math.PI / 2), place(box(.365, .265, .02, '#6f3a22'), .055, -.2, 0, 0, Math.PI / 2)]), plainMat)); return c;
+  const trim = '#613634', brass = '#dcaa57';
+  const parts = [
+    place(box(.128, .25, .36, '#955134'), 0, -.204, 0),
+    place(box(.134, .062, .367, '#b56a41'), 0, -.108, 0),
+    place(box(.136, .009, .367, trim), 0, -.138, 0),
+    tube([V(0, -.08, -.073), V(0, -.018, -.056), V(0, 0, -.033),
+      V(), V(0, 0, .033), V(0, -.018, .056), V(0, -.08, .073)], .006, trim, 22, 8)
+  ];
+  for (const sign of [-1, 1]) {
+    parts.push(place(box(.029, .011, .033, brass), 0, -.075, sign * .072));
+    const z = sign * .104;
+    parts.push(place(box(.139, .259, .027, trim), 0, -.202, z),
+      place(box(.008, .033, .036, brass), -.071, -.144, z),
+      place(box(.009, .02, .024, trim), -.072, -.144, z),
+      place(ball(.005, brass, 8, 5), -.070, -.179, z));
+    for (const y of [-.09, -.313]) {
+      parts.push(place(box(.137, .032, .033, trim), 0, y, sign * .168),
+        place(ball(.005, brass, 8, 5), -.069, y, sign * .168));
+    }
+  }
+  return mesh(merge(parts), plainMat);
+}
+export function carryCase(g, actor) {
+  const p = actor.p, hand = p.J.handL, bag = bags(), q = p.o.HR / .13 * 1.04;
+  const world = new THREE.Quaternion(), tilt = new THREE.Euler(0, 0, 0, 'YXZ');
+  actor.st = { curlL: 1, over: { aL: .18, aLy: 0, aLz: -.655, fL: .23, wL: -.26, uL: -.01 } };
+  hand.add(bag);
+  g.scope.o.push(bag);
+  bag.position.set(.022 * q, -.044 * q, 0);
+  const hang = g.each(() => {
+    hand.getWorldQuaternion(world);
+    tilt.set(0, actor.yaw, -.225);
+    bag.quaternion.setFromEuler(tilt).premultiply(world.invert());
+  });
+  return () => { g.off(hang); g.drop(bag); actor.st = {}; };
 }
 export const flat = (x, z, r, k = 1) => U.uFlat.value.set(x, z, r, k);
 
@@ -97,7 +134,7 @@ const scatter = (R, n, seed, w = 2.6) => { const Q = rng(seed), o = []; for (let
 // Wind and larks over the hill
 function air(g) { let l = 2, b = 1; g.each(dt => { if ((l -= dt) < 0) { l = 7 + Math.random() * 7; g.audio.s('lark', { pan: Math.random() * 1.6 - .8, v: .8 }); } if ((b -= dt) < 0) { b = 2 + Math.random() * 3; g.audio.s('bird', { pan: Math.random() * 1.8 - .9 }); } }); }
 // Both of them round and round, her feet off the ground, and down in a heap
-async function swing(g, by, who, at, yaw) {
+async function swing(g, by, who, at, yaw, land) {
   const A = by, B = who, a0 = A.pos.clone(), b0 = B.pos.clone(), ya = A.yaw, yb = B.yaw;
   // Keep the pivot between the shoulders as the legs swing out, in each
   // actor's local frame. Turning in world space tips the pair into each other.
@@ -153,10 +190,42 @@ async function swing(g, by, who, at, yaw) {
   A.p.clearReach();
   B.p.clearReach();
   ra.set(0, A.yaw, 0, oa); rb.set(0, B.yaw, 0, ob);
+  // Release, change pose and cut the camera in this same tick. A frame
+  // of upright idle here sends Tansy's elbow through Juniper's side.
+  land?.();
 }
 // On their backs in the flowers, heads together, looking up. c: where their heads meet, yaw: which way the first one's feet point
 function lie(g, a, b, c, yaw) {
-  const f = fwd(yaw), s = V(-f.z, 0, f.x); for (const [q, k, d, sd] of [[a, 1, .60, .13], [b, -1, .80, -.13]]) { q.held = true; q.goal = null; q.auto = null; q.pose = 'lie'; q.st = {}; q.yaw = k > 0 ? yaw : yaw + Math.PI; const x = c.x + f.x * d * k + s.x * sd, z = c.z + f.z * d * k + s.z * sd; q.pos.set(x, heightAt(x, z) + .05, z); q.p.root.rotation.set(0, q.yaw, 0); q.p.gaze = null; } flat(c.x, c.z, 2.3);
+  const f = fwd(yaw), s = V(-f.z, 0, f.x);
+  for (const [q, k, d, sd] of [[a, 1, .60, .13], [b, -1, .80, -.13]]) {
+    // Hard cut from the spin. The incoming arm springs and hip height belong
+    // to the upright embrace, not to this shot from above the flowers.
+    const P = q.p, kid = q === a;
+    P.cur = {}; P.cv = {}; P.armDrive = {}; P.hk = null; P.ik = 0;
+    P.gaze = null; P.gy = P.gp = 0;
+    q.held = true; q.goal = q.auto = null; q.pose = 'lie';
+    q.yaw = k > 0 ? yaw : yaw + Math.PI;
+    const x = c.x + f.x * d * k + s.x * sd, z = c.z + f.z * d * k + s.z * sd;
+    q.pos.set(x, heightAt(x, z) + .05, z);
+    P.root.rotation.set(0, q.yaw, 0);
+    // Give each a different silhouette. Their elbows settle first and
+    // the wrists roll out last as the landing spends its momentum.
+    const over = { aLz: kid ? -.84 : -.59, aRz: kid ? 1.24 : 1.03, fL: .22, fR: .29, aLy: .18, aRy: -.20 };
+    q.st = { over };
+    let t = 0;
+    const relax = g.each(dt => {
+      t += dt;
+      const u = smooth(0, kid ? .49 : .63, t);
+      const hand = smooth(.14, kid ? .68 : .83, t);
+      over.aL = lerp(.15, -.45, u);
+      over.aR = lerp(.20, -.64, u);
+      over.wL = lerp(-.23, .03, hand);
+      over.wR = lerp(-.28, .05, hand);
+      if (hand >= 1) g.off(relax);
+    });
+    relax(0);
+  }
+  flat(c.x, c.z, 2.3);
 }
 const sat = (g, q, x, z, yaw) => { q.held = true; q.goal = null; q.pose = 'sit'; q.st = { flat: true }; q.pos.set(x, heightAt(x, z) + .02, z); q.yaw = yaw; q.p.root.rotation.set(0, yaw, 0); };
 const up = q => { q.held = false; q.pose = 'idle'; q.st = {}; q.p.stop(); q.p.root.rotation.x = q.p.root.rotation.z = 0; };
@@ -181,15 +250,27 @@ export async function lastSummer(g) {
   const E = juni.pos.clone(), dir = yawTo(E, pl.pos), c = g.at(E.x, E.z), F = fwd(dir), Sd = V(-F.z, 0, F.x), D = V(.62, 0, -.78);
   await g.scene_(async () => {
     flat(c.x, c.z, 3.6, .8); juni.put(c.x, null, c.z, dir); juni.pose = 'idle'; juni.p.play('offer', { any: true, d: 6 }); juni.p.setFace('laugh'); const q = c.clone().addScaledVector(F, 3.4); pl.put(q.x, null, q.z, dir + Math.PI); pl.st = { plane: true }; pl.p.setFace('joy'); pl.to(c.clone().addScaledVector(F, .3), 6.2);
-    g.shot(c.clone().addScaledVector(Sd, 3.6).addScaledVector(F, .9).add(V(0, .95, 0)), c.clone().add(V(0, .86, 0)), c.clone().addScaledVector(Sd, 2.9).addScaledVector(F, .1).add(V(0, .82, 0)), c.clone().add(V(0, .9, 0)), 3.1, ease.io, 46, 42); await g.wait(.52); pl.st = {}; g.audio.s('land'); juni.p.stop(); await swing(g, juni, pl, c, dir);
-    // Down in a heap
-    g.audio.s('grass'); g.audio.s('land'); g.fx.burst(c.clone().add(V(0, .3, 0)), 46, [1.45, 1.3, .9], 3.2, .07); g.audio.level(.62, 2.5); const h = g.at(c.x + 1.2, c.z + 1.0); lie(g, pl, juni, h, 1.1); pl.p.setFace('joy'); juni.p.setFace('laugh'); let a0 = .4; g.camFn((p, l, e, t) => { const a = a0 + t * .05, r = .5; p.set(h.x + Math.cos(a) * r, h.y + 3.0 - Math.min(t, 8) * .06, h.z + Math.sin(a) * r); l.set(h.x, h.y + .1, h.z); }, 40, 46, 42); await g.wait(.9); await g.wait(1.6); g.audio.s('sigh', { v: .5 }); pl.p.setFace('happy'); juni.p.setFace('happy'); await g.wait(.7);
+    g.shot(c.clone().addScaledVector(Sd, 3.6).addScaledVector(F, .9).add(V(0, .95, 0)), c.clone().add(V(0, .86, 0)), c.clone().addScaledVector(Sd, 2.9).addScaledVector(F, .1).add(V(0, .82, 0)), c.clone().add(V(0, .9, 0)), 3.1, ease.io, 46, 42); await g.wait(.52); pl.st = {}; g.audio.s('land'); juni.p.stop();
+    const h = g.at(c.x + 1.2, c.z + 1.0);
+    await swing(g, juni, pl, c, dir, () => {
+      g.audio.s('grass'); g.audio.s('land');
+      g.fx.burst(c.clone().add(V(0, .3, 0)), 46, [1.45, 1.3, .9], 3.2, .07);
+      g.audio.level(.62, 2.5);
+      lie(g, pl, juni, h, 1.1);
+      pl.p.setFace('joy'); juni.p.setFace('laugh');
+      g.camFn((p, l, e, t) => {
+        const a = .4 + t * .05, r = .5;
+        p.set(h.x + Math.cos(a) * r, h.y + 3.0 - Math.min(t, 8) * .06, h.z + Math.sin(a) * r);
+        l.set(h.x, h.y + .1, h.z);
+      }, 40, 46, 42);
+    });
+    await g.wait(.9); await g.wait(1.6); g.audio.s('sigh', { v: .5 }); pl.p.setFace('happy'); juni.p.setFace('happy'); await g.wait(.7);
     // Clouds
     const o = h.clone().add(V(0, .35, 0)), side = V(-D.z, 0, D.x), mk = (b, n, az, el, s, sd) => { const m = cloudShape(b, n, sd), dv = D.clone().multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)).addScaledVector(side, az).normalize(); m.position.copy(o).addScaledVector(dv, 240); m.scale.setScalar(s); m.lookAt(o); m.material.uniforms.uSc.value = s * 1.35; g.add(m); return m; };
     const sn = mk(SNAIL, 900, .02, .70, 21, 5), gr = mk(GRAN, 1000, -.02, .70, 21, 9); let on = sn; g.each(dt => { for (const m of [sn, gr]) { m.op.value = damp(m.op.value, m === on ? 1 : 0, m === on ? 1.3 : 1.0, dt); m.position.addScaledVector(side, dt * 1.6); } });
     const sky = (dur, z = 0) => g.camFn((p, l, e, t) => { p.copy(o); l.copy(o).add(D).add(V(0, .80 + Math.sin(t * .4) * .006, 0)).addScaledVector(side, .02 + t * .006 + z); }, dur, 50, 47);
     sky(14); await g.wait(1.8); await g.say('Tansy', 'That one’s a snail.', 'happy'); await g.wait(.3); on = gr; await g.wait(1.7); await g.say('Juniper', 'That one’s Gran, doing the washing.', 'happy'); await g.wait(.4);
-    a0 = 1.5; pl.p.setFace('joy'); juni.p.setFace('laugh'); g.camFn((p, l, e, t) => { const a = a0 + t * .04, r = .42; p.set(h.x + Math.cos(a) * r, h.y + 2.35 - Math.min(t, 9) * .05, h.z + Math.sin(a) * r); l.set(h.x, h.y + .1, h.z); }, 60, 40, 37); await g.wait(1.9); pl.p.setFace('happy'); await g.say('Tansy', 'Let’s still do this when we’re a hundred.', 'happy'); await g.say('Juniper', 'You’ll be a hundred. I’ll be a hundred and six.', 'happy'); await g.wait(.5); await g.say('Juniper', 'Hey. If you ever can’t find me, what do you do?', 'tender'); await g.say('Tansy', 'Whistle!', 'joy'); await g.say('Juniper', 'Go on, then. Count to ten.', 'joy');
+    pl.p.setFace('joy'); juni.p.setFace('laugh'); g.camFn((p, l, e, t) => { const a = 1.5 + t * .04, r = .42; p.set(h.x + Math.cos(a) * r, h.y + 2.35 - Math.min(t, 9) * .05, h.z + Math.sin(a) * r); l.set(h.x, h.y + .1, h.z); }, 60, 40, 37); await g.wait(1.9); pl.p.setFace('happy'); await g.say('Tansy', 'Let’s still do this when we’re a hundred.', 'happy'); await g.say('Juniper', 'You’ll be a hundred. I’ll be a hundred and six.', 'happy'); await g.wait(.5); await g.say('Juniper', 'Hey. If you ever can’t find me, what do you do?', 'tender'); await g.say('Tansy', 'Whistle!', 'joy'); await g.say('Juniper', 'Go on, then. Count to ten.', 'joy');
   }, 'cloud-shapes');
   // Hide and seek round the great tree
   up(pl); up(juni); flat(0, 0, 0, 0); const tr = V(TREE[0], 0, TREE[1]), away = yawTo(tr, c), /* clear of the roots */ hide = g.at(tr.x - fwd(away).x * 2.95 + fwd(away + 1.57).x * .35, tr.z - fwd(away).z * 2.95 + fwd(away + 1.57).z * .35); juni.put(hide.x, null, hide.z, away); g.phys.hide && 0; const ts = g.at(c.x + 1, c.z + .8); pl.put(ts.x, null, ts.z, yawTo(ts, tr) + .5); g.cam.behind(yawTo(ts, tr) + .35, .12); g.audio.level(.8, 1.5); pl.p.setFace('happy');
@@ -205,7 +286,9 @@ export async function lastSummer(g) {
 // The same hill, twelve months later. She has the bags with her, and she doesn't put them down
 export async function thisSummer(g) {
   const { pl, juni } = g; g.cut = true; g.ui.hud(false); g.stg.set(0); g.sky.set('sunny'); g.spark.set(.92); g.audio.full(.11); g.audio.level(.6, 1); await g.ui.card('', 'This summer', '', 2.0, s => g.wait(s)); const top = g.at(-7.4, -47.6), dn = V(-16, 0, -58), yw = yawTo(top, dn), f = fwd(yw), s = V(-f.z, 0, f.x), T0 = g.at(top.x - f.x * 7 + s.x * 1.3, top.z - f.z * 7 + s.z * 1.3), J0 = g.at(top.x - s.x * .55, top.z - s.z * .55);
-  pl.put(T0.x, null, T0.z, yw); show(juni).put(J0.x, null, J0.z, yw); juni.yawT = pl.yawT = yw; const cs = bags(); juni.p.J.handL.add(cs); g.scope.o.push(cs); cs.position.y = -.05; juni.p.glad = .35; juni.p.setFace('low'); const carry = juni.st = { over: { aL: .05, aLy: 0, aLz: -.17, fL: .10, wL: 0, uL: -.10 } };
+  pl.put(T0.x, null, T0.z, yw); show(juni).put(J0.x, null, J0.z, yw); juni.yawT = pl.yawT = yw;
+  const putDown = carryCase(g, juni);
+  juni.p.glad = .35; juni.p.setFace('low');
   await g.scene_(async () => {
     const v = top.clone().addScaledVector(f, -4.6).addScaledVector(s, .5); g.shot(v.clone().add(V(0, 5, 0)), v.clone().addScaledVector(f, 30).add(V(0, 26, 0)), v.clone().add(V(0, 1.75, 0)), v.clone().addScaledVector(f, 30).add(V(0, -5.5, 0)), 4.2, ease.io, 52, 50); g.fade(0, 1.4); await g.wait(2.7); pl.p.setFace('joy'); pl.st = { plane: true }; const run = g.at(top.x + f.x * 5.2 + s.x * 1.6, top.z + f.z * 5.2 + s.z * 1.6); pl.to(run, 6.2); await g.wait(1.5); await g.say('Tansy', 'Juni! Come ON! The grass is even TALLER!', 'joy');
     // She smiles. It is a very good smile
@@ -215,7 +298,7 @@ export async function thisSummer(g) {
     // Nobody is looking now
     pl.yawT = yw; g.shot(j.clone().addScaledVector(f, 1.5).addScaledVector(s, -.5).add(V(0, 1.2, 0)), j.clone().add(V(0, 1.16, 0)), j.clone().addScaledVector(f, 1.35).addScaledVector(s, -.4).add(V(0, 1.18, 0)), j.clone().add(V(0, 1.15, 0)), 8, ease.io, 36, 33); juni.p.setFace('mask'); await g.wait(1.5); juni.p.gaze = j.clone().addScaledVector(f, 6).add(V(0, -.6, 0)); juni.p.setFace('low'); g.audio.level(.2, 2.5); await g.wait(1.1); juni.p.play('sigh', { any: true }); g.audio.s('sigh'); await g.wait(2.9); await g.fade(1, 1.5);
   }, 'this-summer');
-  void carry; juni.st = {}; g.drop(cs); juni.p.gaze = null; juni.p.setFace('calm'); g.audio.full(1); U.uTall.value.w = 0; g.audio.level(1, 1);
+  putDown(); juni.p.gaze = null; juni.p.setFace('calm'); g.audio.full(1); U.uTall.value.w = 0; g.audio.level(1, 1);
 }
 // And the autumn after that. The same hill, all gold ------------------------------------------------------------------------------------------
 export async function nextAutumn(g, end) {
@@ -233,10 +316,25 @@ export async function nextAutumn(g, end) {
     await g.say('Juniper', 'I said tomorrow, didn’t I?', 'soft');
     await g.wait(.55);
     // Very quietly, she gets up
-    up(juni); juni.put(top.x - s.x * .42 + f.x * .3, null, top.z - s.z * .42 + f.z * .3, yw); juni.yawT = yw - .5; Q.setFace('happy'); Q.gaze = P.J.head.getWorldPosition(V()); g.shot(pt(3.1, .62, .55), pt(0, .95, -.05), pt(2.8, .60, .45), pt(0, .98, -.05), 9, ease.io, 44, 40); await g.wait(1.6); Q.setFace('joy'); await g.say('Juniper', 'Last one to the big tree’s a TURNIP.', 'happy'); g.off(sway); pl.st = { flat: true }; P.setFace('wow'); P.gaze = Q.J.head.getWorldPosition(V()); await g.wait(.45); g.say('Tansy', '…What?', 'wow'); await g.wait(.8); g.hush();
+    Q.setFace('happy');
+    Q.gaze = () => P.J.head.getWorldPosition(V());
+    P.gaze = () => Q.J.head.getWorldPosition(V());
+    g.shot(pt(3.1, .62, .55), pt(0, .73, -.05), pt(2.8, .60, .45), pt(0, .98, -.05), 1.65, ease.io, 44, 40);
+    juni.vel.set(0, 0, 0);
+    const lead = g.at(top.x - s.x * .42 + f.x * .3, top.z - s.z * .42 + f.z * .3);
+    await riseFromSeat(g, juni, lead, yw - .5, 1.44);
+    await g.wait(.16);
+    Q.setFace('joy'); await g.say('Juniper', 'Last one to the big tree’s a TURNIP.', 'happy'); g.off(sway); pl.st = { flat: true }; P.setFace('wow'); P.gaze = Q.J.head.getWorldPosition(V()); await g.wait(.45); g.say('Tansy', '…What?', 'wow'); await g.wait(.8); g.hush();
     // And RUNS
     g.audio.play('fieldall'); g.audio.level(1.1, .1); g.audio.s('grass'); Q.gaze = null; Q.setFace('laugh'); juni.st = { plane: true }; juni.to(R.p(9), 7.2); g.fx.burst(juni.pos.clone().add(V(0, .4, 0)), 26, [1.6, 1.0, .4], 3.2, .06); g.shot(pt(-2.6, 1.35, .9), pt(6, .3, -.6), pt(-3.2, 1.5, .9), pt(14, -1.6, -1), 2.6, ease.io, 50, 54); await g.wait(1.1);
-    P.gaze = null; up(pl); pl.put(top.x + s.x * .42, null, top.z + s.z * .42, yw); P.play('hop', { any: true }); P.setFace('shout'); g.shot(pt(2.5, .85, 1.0), pt(0, .85, .42), pt(2.7, .85, 1.1), pt(0, .85, .42), 3, ease.io, 42, 42); await g.say('Tansy', 'That’s not FAIR! You started ALREADY!', 'shout'); P.setFace('laugh');
+    // She is a beat late. Gather her legs under her before she calls out.
+    P.gaze = R.p(9).clone().add(V(0, 1, 0));
+    pl.vel.set(0, 0, 0);
+    g.shot(pt(2.5, .78, 1.0), pt(0, .56, .42), pt(2.7, .85, 1.1), pt(0, .85, .42), 1.2, ease.io, 43, 42);
+    await riseFromSeat(g, pl, g.at(top.x + s.x * .42 + f.x * .23, top.z + s.z * .42 + f.z * .23), yw, 1.12);
+    P.gaze = null;
+    P.setFace('shout');
+    await g.say('Tansy', 'That’s not FAIR! You started ALREADY!', 'shout'); P.setFace('laugh');
   }, 'autumn');
   flat(0, 0, 0, 0); pl.held = juni.held = false; R.d = 9.5; R.start(); R.v = 6; g.cam.behind(yawTo(pl.pos, R.p(9)), .14); P.setFace('joy'); g.goal('Last one to the big tree’s a turnip!', '', () => juni.pos.clone().add(V(0, 1.9, 0)), 'For no reason at all'); R.call = () => g.say('Juniper', ['Come ON, turnip!', 'I can’t HEAR you, turnip!'][(R.cn = (R.cn || 0) + 1) % 2], 'joy');
   const line = (k, t) => R.at(R.L * k, () => { g.goal(''); g.ui.verse(t); g.later(4.4, () => g.ui.verse('')); }); line(.16, 'Some days it came back all by itself.'); line(.33, 'Some days it didn’t.'); line(.49, 'Those days, they sat.'); line(.65, 'There was usually soup.'); line(.81, 'And in the evenings, a lamp in the window.'); R.at(R.L * .47 - 5, () => larks.go()).at(R.L * .72, () => { Q.play('twirl', { any: true }); });
@@ -245,9 +343,24 @@ export async function nextAutumn(g, end) {
   await g.scene_(async () => {
     flat(c.x, c.z, 3.6, .8); juni.put(c.x, null, c.z, dir); juni.pose = 'idle'; Q.setFace('laugh'); Q.play('laugh', { any: true }); const q = c.clone().addScaledVector(F, 3.6); pl.put(q.x, null, q.z, dir + Math.PI); P.setFace('laugh'); pl.to(c.clone().addScaledVector(F, .95), 4.6); { const a = c.clone().addScaledVector(F, .5); g.shot(a.clone().addScaledVector(Sd, 3.2).add(V(0, .95, 0)), a.clone().add(V(0, .88, 0)), a.clone().addScaledVector(Sd, 2.7).add(V(0, .92, 0)), a.clone().add(V(0, .90, 0)), 14, ease.io, 44, 40); }
     await g.wait(.6); await g.say('Juniper', 'TURNIP!', 'shout'); Q.setFace('laugh'); await g.wait(.5); await g.say('Tansy', 'You CHEATED!', 'laugh'); await g.say('Juniper', 'I ALWAYS cheat!', 'laugh'); await g.wait(.4); P.setFace('soft'); await g.say('Tansy', 'You always WIN.', 'tender'); await g.wait(.9);
-    Q.play('offer', { any: true, d: 3 }); await g.wait(.5); P.setFace('joy'); pl.to(c.clone().addScaledVector(F, .4), 4); g.shot(c.clone().addScaledVector(Sd, 3.9).addScaledVector(n, 1.4).add(V(0, .95, 0)), c.clone().add(V(0, 1.0, 0)), c.clone().addScaledVector(Sd, 3.3).addScaledVector(n, 1.5).add(V(0, .85, 0)), c.clone().add(V(0, 1.05, 0)), 4, ease.io, 48, 44); await g.wait(.25); Q.stop(); osk.happy = 3; gran.pose = 'wave'; g.later(.6, () => osk.play?.('relax')); await swing(g, juni, pl, c, dir); g.audio.s('grass'); g.audio.s('land'); g.fx.burst(c.clone().add(V(0, .3, 0)), 46, [1.6, .9, .35], 3.2, .07);
-    // All of them, and the tree, and the whole valley
-    lie(g, pl, juni, c.clone(), ty + .9); P.setFace('laugh'); Q.setFace('laugh'); gran.pose = 'idle'; { const a0 = Math.atan2(n.x + w.x * .3, n.z + w.z * .3), da = Math.atan2(Math.sin(1.13 - a0), Math.cos(1.13 - a0)); g.camFn((p, l, e, t) => { const a = ease.io(clamp(t / 17)), A = a0 + da * ease.io(clamp(t / 13)), sx = Math.sin(A), sz = Math.cos(A), h = lerp(2.7, 15, a), r = lerp(3.3, 39, a), b = lerp(0, 60, a * a); p.set(c.x + sx * r, 0, c.z + sz * r); p.y = Math.max(c.y + h, heightAt(p.x, p.z) + 1.4); l.set(c.x - sx * b, c.y + lerp(.35, 7, a), c.z - sz * b); }, 1e4, 46, 54); g.cam.shot.low = 1; } await g.wait(3.2); await g.say('Gran', 'SOUP!', 'joy'); await g.wait(6.2); await end();
+    Q.play('offer', { any: true, d: 3 }); await g.wait(.5); P.setFace('joy'); pl.to(c.clone().addScaledVector(F, .4), 4); g.shot(c.clone().addScaledVector(Sd, 3.9).addScaledVector(n, 1.4).add(V(0, .95, 0)), c.clone().add(V(0, 1.0, 0)), c.clone().addScaledVector(Sd, 3.3).addScaledVector(n, 1.5).add(V(0, .85, 0)), c.clone().add(V(0, 1.05, 0)), 4, ease.io, 48, 44); await g.wait(.25); Q.stop(); osk.happy = 3; gran.pose = 'wave'; g.later(.6, () => osk.play?.('relax'));
+    await swing(g, juni, pl, c, dir, () => {
+      g.audio.s('grass'); g.audio.s('land');
+      g.fx.burst(c.clone().add(V(0, .3, 0)), 46, [1.6, .9, .35], 3.2, .07);
+      lie(g, pl, juni, c.clone(), ty + .9);
+      P.setFace('laugh'); Q.setFace('laugh'); gran.pose = 'idle';
+      // All of them, and the tree, and the whole valley
+      const a0 = Math.atan2(n.x + w.x * .3, n.z + w.z * .3), da = Math.atan2(Math.sin(1.13 - a0), Math.cos(1.13 - a0));
+      g.camFn((p, l, e, t) => {
+        const a = ease.io(clamp(t / 17)), A = a0 + da * ease.io(clamp(t / 13)), sx = Math.sin(A), sz = Math.cos(A);
+        const h = lerp(2.7, 15, a), r = lerp(3.3, 39, a), b = lerp(0, 60, a * a);
+        p.set(c.x + sx * r, 0, c.z + sz * r);
+        p.y = Math.max(c.y + h, heightAt(p.x, p.z) + 1.4);
+        l.set(c.x - sx * b, c.y + lerp(.35, 7, a), c.z - sz * b);
+      }, 1e4, 46, 54);
+      g.cam.shot.low = 1;
+    });
+    await g.wait(3.2); await g.say('Gran', 'SOUP!', 'joy'); await g.wait(6.2); await end();
   }, 'turnip');
 }
 const show = a => { a.p.root.visible = true; return a; };

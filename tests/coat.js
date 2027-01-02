@@ -1,6 +1,7 @@
 // Run from the game page with await (await import('./tests/coat.js')).testCoat()
-import { DataUtils } from 'three';
+import { DataUtils, Matrix4 } from 'three';
 import { Person } from '../src/people.js';
+import { carryCase } from '../src/field.js';
 import { V } from '../src/util.js';
 
 // Reconstruct the actual vertices, including interpolated half-float
@@ -88,5 +89,31 @@ export async function testCoat() {
   if (state.twist !== 0 || state.trail !== 0 || state.drift !== 0) throw Error('Hard cut spun the hem');
   frames++;
   if (peak > 2) throw Error(`Juniper ${worst}: leg through coat by ${peak.toFixed(2)} mm`);
-  return { who: p.who, frames, maxDepthMm: peak };
+  // Scene 4. Check the moving coat against the actual handle frame,
+  // including the breath that lifts Juniper's shoulders near the cut.
+  let follow, clearance = Infinity;
+  const g = { scope: { o: [] }, each(f) { return follow = f; },
+    off(f) { if (follow === f) follow = null; }, drop(o) { o.removeFromParent(); } };
+  const actor = { p, yaw: p.root.rotation.y }, putDown = carryCase(g, actor);
+  const bag = g.scope.o[0], relative = new Matrix4();
+  p.glad = .35;
+  for (let i = 0; i < 135; i++) {
+    if (i === 30) p.play('sigh', { any: true });
+    p.update(1 / 30, { pose: 'idle', held: true, ...actor.st });
+    follow();
+    frames++;
+    if (i < 24) continue;
+    if (p.digits.poses.L.amount < .99 || bag.parent !== p.J.handL) throw Error('Dropped the case');
+    bag.updateWorldMatrix(true, false);
+    relative.copy(bag.matrixWorld).invert().multiply(p.g.matrixWorld);
+    for (let j = 0; j < net.P.length; j += 3) {
+      hem.fromArray(net.P, j).applyMatrix4(relative);
+      if (hem.y < -.334 || hem.y > -.074 || Math.abs(hem.z) > .19) continue;
+      clearance = Math.min(clearance, hem.x - .069);
+    }
+  }
+  putDown();
+  if (bag.parent || follow || actor.st.curlL) throw Error('Case carried over into the next shot');
+  if (!(clearance > .002 && clearance < .10)) throw Error('Case clearance ' + clearance);
+  return { who: p.who, frames, maxDepthMm: peak, caseGapMm: 1000 * clearance * p.s };
 }

@@ -273,8 +273,39 @@ async function inside(g) {
     m.update(dt, ms); m.w.uSmk.value = 0; m.smoke.visible = false;
   });
   // One light left, cupped in her hand
-  const seed = new THREE.Group(), s1 = glowSprite('#ffc66a', .95, .8), s2 = glowSprite('#fff4d2', .30, 1); seed.add(s1, s2); g.add(seed); g.scope.o.push(seed); let carry = true, lampK = 1, low = 0; const hp = V(), hand = () => { const f = fwd(pl.yaw), r = V(-f.z, 0, f.x); return hp.copy(pl.pos).addScaledVector(f, .34).addScaledVector(r, .10).add(V(0, .84 - low, 0)); }; const hold = () => { pl.p.reach('R', () => hand().clone(), { rate: 9 }); pl.p.reach('L', () => hand().clone().add(V(.02, -.02, 0)), { rate: 9 }); }; hold(); g.seed = seed;
-  const lampU = g.each(dt => { if (carry) { seed.position.lerp(hand().add(V(0, .10 + Math.sin(g.t * 2.2) * .015, 0)), 1 - Math.exp(-dt * 14)); } s1.material.opacity = .72 + .10 * Math.sin(g.t * 3.1); if (Math.random() < dt * 5) g.fx.add(seed.position, V((Math.random() - .5) * .3, .25, (Math.random() - .5) * .3), 1.5, .025, [1.9, 1.3, .5, 1], 0, .3); U.uLamp.value.set(seed.position.x, seed.position.y + .35, seed.position.z, 1.7 * lampK); const rx = pl.pos.x - O.x, rz = pl.pos.z - O.z, r = hyp(rx, rz); if (r > RAD - 5) { pl.pos.x = O.x + rx / r * (RAD - 5); pl.pos.z = O.z + rz / r * (RAD - 5); } });
+  const seed = new THREE.Group(), s1 = glowSprite('#ffc66a', .74, .8), s2 = glowSprite('#fff4d2', .20, 1);
+  seed.add(s1, s2); g.add(seed); g.scope.o.push(seed);
+  let carry = true, lampK = 1, low = 0;
+  const hp = V(), forward = V(), right = V();
+  function hand() {
+    fwd(pl.yaw, forward);
+    right.set(-forward.z, 0, forward.x);
+    hp.copy(pl.pos).addScaledVector(forward, .302);
+    // As she turns to follow the tune, keep the light below her eyes.
+    hp.y += .716 - low + .009 * Math.sin(pl.p.t * 2.4);
+    return hp;
+  }
+  function hold() {
+    for (const [k, sign] of [['R', 1], ['L', -1]]) {
+      const target = V(), normal = V(), fingers = V();
+      pl.p.reach(k, () => {
+        target.copy(hand()).addScaledVector(right, sign * .048);
+        normal.copy(right).multiplyScalar(sign * .42).setY(-1);
+        fingers.copy(forward).addScaledVector(right, -sign * .26).setY(.27);
+        return target;
+      }, { n: normal, f: fingers, pc: .038, curl: .14, rate: 9 });
+    }
+  }
+  hold(); g.seed = seed;
+  seed.position.copy(hand()); seed.position.y += .085;
+  const lampU = g.each(dt => {
+    if (carry) {
+      hand();
+      hp.y += .085 + Math.sin(g.t * 2.2) * .009;
+      seed.position.lerp(hp, 1 - Math.exp(-dt * 20));
+      s1.material.opacity = .6 + .08 * Math.sin(g.t * 3.1);
+    }
+    if (Math.random() < dt * 5) g.fx.add(seed.position, V((Math.random() - .5) * .3, .25, (Math.random() - .5) * .3), 1.5, .025, [1.9, 1.3, .5, 1], 0, .3); U.uLamp.value.set(seed.position.x, seed.position.y + .35, seed.position.z, 1.7 * lampK); const rx = pl.pos.x - O.x, rz = pl.pos.z - O.z, r = hyp(rx, rz); if (r > RAD - 5) { pl.pos.x = O.x + rx / r * (RAD - 5); pl.pos.z = O.z + rz / r * (RAD - 5); } });
   const jl = handLantern(); juni.p.J.handR.add(jl); g.scope.o.push(jl); const jg = glowSprite('#ffb860', 2.4, .55); g.add(jg); const jU = g.each(() => { jl.getWorldPosition(jg.position); }); g.unstick = () => g.blink(() => { pl.put(P.x, O.y, P.z, 0); pl.pos.y = O.y; });
   const wl = (g.scn || g.scenery).wM; wl.visible = false;
   g.spark.set(.34); await g.wait(.4); pl.held = juni.held = false; pl.put(P.x, P.y, P.z, 0); juni.put(J.x, J.y, J.z, .2); pl.pos.y = juni.pos.y = O.y; hold(); g.audio.play('within'); g.audio.full(.3); g.audio.level(.75, 2); g.fade(0, 2.4);

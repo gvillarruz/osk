@@ -1,6 +1,7 @@
 // Verify action targets on the actual rigs without loading a chapter.
 import { Group, PerspectiveCamera } from 'three';
 import { Cam } from '../src/player.js';
+import { catchRaindrop } from '../src/elements.js';
 import { Person } from '../src/people.js';
 import { V } from '../src/util.js';
 import { cupDaisy, lastDaisy, SPOT, TREE } from '../src/barren.js';
@@ -54,6 +55,35 @@ function checkSunrise() {
     if (lakeProgress(6.6) !== 1) throw Error('Lake tracking fell short');
   }
   return { name: 'Sunrise continuity', frames };
+}
+
+function checkRainCatch() {
+  const actor = new Person('tansy'), state = { pose: 'idle', scene: true, held: true };
+  let frames = 0, peak = 0;
+  for (const hz of [20, 30, 60]) {
+    actor.clearReach();
+    const dt = 1 / hz;
+    for (let i = 0; i < hz; i++) actor.update(dt, state);
+    const last = actor.palm('R');
+    catchRaindrop(actor, V(0, 0, -1), V(1, 0, 0));
+    for (let i = 0; i < hz * 3; i++) {
+      if (i === Math.floor(2.16 * hz)) actor.letGo('R');
+      actor.update(dt, state);
+      const hand = actor.palm('R');
+      peak = Math.max(peak, last.distanceTo(hand) * hz);
+      if (i === Math.round(1.1 * hz)) {
+        const back = V(1, 0, 0).transformDirection(actor.J.handR.matrixWorld);
+        if (!(back.y < -.97 && hand.y > .72 && hand.x > .12 && hand.z < -.22)) {
+          throw Error('Rain missed the open palm at ' + hz + ' Hz');
+        }
+      }
+      if (Math.max(...Object.values(actor.limbs.clipDepth())) > .003) throw Error('Arm clipped during rain catch');
+      last.copy(hand);
+      frames++;
+    }
+  }
+  if (!(peak < 1.5)) throw Error('Hand jumped during rain catch: ' + peak);
+  return { name: 'Rain on the lighthouse landing', frames, peak };
 }
 
 export async function testValley() {
@@ -155,5 +185,5 @@ export async function testValley() {
       if (!(dy > -.003 && dy < .021)) throw Error('Petal off slope ' + dy);
     }
   }
-  return [checkFraming(), checkSunrise(), daisy, { name: 'Catch and release', frames: 225, gap, wrist, clip, motion }, gasp, { name: 'Petal landing', frames: 60 }];
+  return [checkFraming(), checkRainCatch(), checkSunrise(), daisy, { name: 'Catch and release', frames: 225, gap, wrist, clip, motion }, gasp, { name: 'Petal landing', frames: 60 }];
 }

@@ -13,6 +13,29 @@ function actor(who) {
   return { p, pos: p.root.position };
 }
 
+function restingPaws(dt, osk) {
+  const sample = V();
+  let frames = 0, padError = 0, flinch = false;
+  osk.root.visible = true;
+  for (let t = 0; t < 3.5; t += dt) {
+    if (t > 1.6 && !flinch) {
+      osk.play('flinch', { k: .3, d: .8, braced: true });
+      flinch = true;
+    }
+    osk.update(dt, { pose: t < .25 || t > 2.4 ? 'stand' : 'low', speed: 0 });
+    for (const { paw } of osk.paws) {
+      // The sole sits .30 below the joint, with .012 of padding.
+      for (const z of [-.517, -.024]) {
+        paw.localToWorld(sample.set(0, -.312, z));
+        padError = Math.max(padError, Math.abs(sample.y));
+      }
+    }
+    frames++;
+  }
+  if (!(padError < .002)) throw Error('Paw left the ground by ' + padError);
+  return { scene: '23–26', frames, padError };
+}
+
 function hollow(dt, yaw, osk) {
   const pl = actor('tansy'), P = pl.p;
   osk.root.rotation.y = yaw;
@@ -106,7 +129,7 @@ export function testContacts() {
     const osk = new Osk();
     return [20, 30, 60].flatMap(fps => [
       hollow(1 / fps, fps * .08, osk), dance(1 / fps, false), dance(1 / fps, true)
-    ]).concat(shiver());
+    ]).concat(shiver(), [20, 30, 60].map(fps => restingPaws(1 / fps, osk)));
   } finally {
     tex.gMoss = gMoss;
     tex.glow = glow;

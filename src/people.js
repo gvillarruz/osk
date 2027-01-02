@@ -50,7 +50,7 @@ export class Skin {
 }
 const SWAY = `transformed.xz+=uSwB.xz*sway; transformed.y+=uSwB.y*sway*.6; { float fa=atan(position.z,position.x); transformed.xz+=normalize(position.xz+.0001)*sway*(sin(fa*5.+uTime*3.1)*.012+sin(fa*3.-uTime*4.7)*.009)*uFl; } if(uRn>0.){ float bk=smoothstep(-.05,.11,position.z)*sway; transformed.z+=uRn*bk*(.150+.018*sin(uTime*8.6+position.x*16.)); transformed.y+=uRn*bk*(.075+.020*sin(uTime*8.6+position.x*22.+1.)); }`;
 // Face: eyes, brows, mouth and blush as smooth shapes, so every feeling can blend into the next
-const FACE = `uniform vec4 uEy,uGz,uBr,uMo,uFx;uniform vec3 uSk,uI1,uI2,uBC,uLC;uniform float uOld,uFreck,uFr,uEs;varying vec3 vHP;varying vec3 vCam;
+const FACE = `uniform vec4 uEy,uGz,uBr,uMo,uFx;uniform vec3 uSk,uI1,uI2,uBC,uLC;uniform float uOld,uFreck,uFr,uEs,uTear;varying vec3 vHP;varying vec3 vCam;
 float gFE=1.,gND=1.;
 float ln(float d,float w,float a){return 1.-smoothstep(w-a,w+a,d);}
 // The lash roots ride the same curve as the lid, even mid-blink.
@@ -197,8 +197,27 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     for(int i=0;i<2;i++){ float fi=float(i); c=mix(c,wr,ln(abs(p.y-.355-.075*fi-.02*cos(p.x*(5.+fi*2.)+fi)),.006,aa*1.5)*smoothstep(.40-.12*fi,.2,ax)*.6); }
     c=mix(c,wr,ln(abs(e.y+.215-e.x*.06+.02*(1.-t*t)),.006,aa*1.6)*step(abs(t),.96)*.42);
   }
-  // a tear running down
-  if(uFx.w>.75){ float ph=fract(uTime*.32+(s>0.?.0:.45)); float ty=-.24-ph*.60; vec2 o=vec2(ax-.44-.05*ph,p.y-ty); float dr=length(vec2(o.x,o.y>0.?o.y*.42:o.y)); float k=smoothstep(.034+aa,.034-aa,dr)*smoothstep(0.,.1,ph)*smoothstep(1.,.85,ph); c=mix(c,vec3(.86,.95,1.12),k*.75); c=mix(c,c*1.08+.03,ln(abs(ax-.44-.05*clamp((-.24-p.y)/.60,0.,1.)),.012,aa)*step(ty,p.y)*step(p.y,-.24)*.6); }
+  // A tear wells at the lower lid, then runs over the cheek. Its root
+  // follows the eye around the face, but stays down through a blink.
+  if(uTear>0. && far>0.){
+    float delay=s>0.?.06+.42*uFreck:.69-.61*uFreck;
+    float age=max(0.,uTear-delay);
+    float ph=fract(age*(.31-.043*uOld+.027*s));
+    float fade=smoothstep(.71,.98,uFx.w)*smoothstep(.0,.095,ph)*(1.-smoothstep(.77,.94,ph))*far*gFE;
+    float run=clamp((ph-.09)*1.38,0.,1.);
+    float travel=run*run*(.56-.064*uOld);
+    float root=ex0+ew*w*uEs*.40;
+    float down=-.072-uEs*(.142-.032*uOld)-p.y;
+    float path=clamp(down,0.,travel);
+    float dx=ax-root-path*(.20-.32*path);
+    vec2 d=vec2(dx,down-travel);
+    float r=length(d*vec2(1.,d.y<0.?.51:.93));
+    float droplet=ln(r,.028,aa);
+    float trail=ln(abs(dx),.011,aa)*smoothstep(0.,.04,down)*(1.-smoothstep(travel,travel+.01,down));
+    float glint=ln(length(d-vec2(.008,.009)),.012,aa);
+    c=mix(c,c*vec3(.90,1.06,1.23)+vec3(.08,.13,.16),trail*fade*.74);
+    c=mix(c,vec3(.77,.91,1.12)+glint*.80,droplet*fade*.77);
+  }
   return c; }`;
 // A soft fill so people always read clearly against the scene
 // Fill light, then a soft shoulder so sunlit cloth and hair keep their colour
@@ -324,9 +343,9 @@ export const HAIRF = `{ vec3 sd=normalize((viewMatrix*vec4(uSunDir,0.)).xyz); ve
 // props, hand targets and collision correction are applied on top of it.
 const ARM_RATE = {
   uL: 23, uR: 24, aL: 15, aR: 16, aLy: 15, aRy: 16, aLz: 15, aRz: 16,
-  fL: 13, fR: 14, wL: 11, wR: 12, rollL: 12, rollR: 13, over: 17
+  fL: 13, fR: 14, wL: 11, wR: 12, rollL: 12, rollR: 13, overL: 17, over: 17
 };
-const GESTURE_JOINTS = Object.keys(ARM_RATE).filter(n => !n.startsWith('roll') && n !== 'over');
+const GESTURE_JOINTS = Object.keys(ARM_RATE).filter(n => !n.startsWith('roll') && !n.startsWith('over'));
 function armArc(p, a, side, weight) {
   const s = side === 'L' ? -1 : 1, key = 'a' + side, out = key + 'z', elbow = 'f' + side;
   const c = p.cur, v = p.cv, pitch = c[key], spread = c[out] * s;
@@ -453,9 +472,6 @@ const CLIPS = {
 // mask: a smile that stops at the mouth. low: nobody is looking, so there isn't one. empty: the same, on a face that isn't used to it. soft: small, tired and real
 const EX = { mask: [.95, .16, .26, .66, .95, .205, .26, 0, .20, 0, .98], low: [.76, .02, -.06, .62, -.16, .100, 0, 0, .04, 0, .96], empty: [.86, 0, .10, .95, -.34, .090, 0, 0, 0, .16, 1.02], soft: [.80, .40, .22, .42, .62, .145, 0, 0, .55, .22, 1.06], silly: [1.16, 0, 1.5, -.9, 1.0, .24, 1.0, 0, .8, 0, .62], shout: [.62, .10, -.25, -1.2, -.80, .215, 1.18, 0, .8, .7, .92], hurt: [1.02, 0, .55, 1.35, -.40, .080, .16, .3, .10, .45, 1.10],
   worry: [1.03, .02, .70, 1.10, -.50, .088, .10, .25, .3, .18, 1.08], laugh: [1.02, .14, .60, .10, 1.0, .275, 1.14, 0, .9, 0, 1.03], bliss: [0, 1, .30, .20, .95, .20, 0, 0, .8, 0, 1], calm: [.95, .12, 0, .05, .5, .125, 0, 0, .15, 0, 1], happy: [1.0, .30, .42, .04, 1.08, .205, .66, 0, .85, 0, 1.04], joy: [0, 1, .6, .1, 1.1, .215, .85, 0, .9, 0, 1], wow: [1.12, 0, 1.15, .15, .1, .10, .55, 1, .4, 0, 1.1], sad: [.90, .10, .30, 1.45, -.85, .098, 0, 0, .35, .62, 1.13], brave: [.84, .08, -.35, -1.05, .3, .135, 0, 0, .45, 0, .97], sleep: [0, 0, -.1, .2, .3, .08, 0, 0, .35, 0, 1], cry: [.80, .34, .50, 1.75, -.95, .135, .26, .35, 1, 1, 1.14], tender: [.80, .50, .35, .75, .85, .135, 0, 0, .7, .45, 1.1] };
-// Reduce a line to the mouth shapes that read at the text reveal speed.
-// Keep repeated vowels together, close on the lips and take a breath at commas.
-// Each key is [letter, opening, width, roundness].
 // Plan a few gestures from the words, once per line. Neighbouring short
 // phrases share a gesture, with a stronger beat on a stressed word.
 function speechBeats(text) {
@@ -473,6 +489,8 @@ function speechBeats(text) {
   }
   return beats;
 }
+// Keep repeated vowels together, close on the lips and take a breath at commas.
+// Each key is [letter, opening, width, roundness].
 function speechKeys(text) {
   const keys = [];
   for (const m of text.toLowerCase().matchAll(/[bmp]+|[ouw]+|a+|[eiy]+|[fv]+|[,.:;!?…—]+/g)) {
@@ -488,6 +506,30 @@ function speechKeys(text) {
 }
 // Lip closures are brief. Hold vowels long enough to read at 20 fps.
 function speechHold(key) { return key?.[1] > .2 ? .072 : .032; }
+// At the regular reveal speed several letters can pass in one update.
+// Preserve a recent lip closure between two vowels (or the vowel
+// between two closures) without playing back a queue of old syllables.
+function advanceSpeech(line, dt) {
+  const k = line.keys, start = line.index;
+  const ended = line.shown >= line.text.length;
+  // Allow the last consonant to land for at most 140 ms after reveal.
+  if (ended && !line.release) line.tail += dt;
+  if (!line.release && line.hold <= 0 && !line.skipped) {
+    let next = start;
+    while (next + 1 < k.length && line.shown >= (k[next][0] + k[next + 1][0]) * .5) next++;
+    if (next > start) {
+      const open = k[start][1] > .2;
+      for (let i = start + 1; i < next; i++) {
+        if (line.shown - k[i][0] <= 4 && (k[i][1] > .2) !== open) { next = i; break; }
+      }
+      line.index = next;
+      line.hold = speechHold(k[next]);
+    }
+  }
+  if (ended && (line.skipped || line.index === k.length - 1 || line.tail >= .14)) line.release += dt;
+  line.hold -= dt;
+  return k[line.index];
+}
 function blinkOpen(t) {
   // A quick downstroke, brief contact and a slower lift.
   return 1 - smooth(0, .062, t) + smooth(.115, .224, t);
@@ -681,7 +723,7 @@ export class Person {
     this.root.updateMatrixWorld(true); this.skel = new THREE.Skeleton(BN.map(n => J[n]));
     const v4 = (a, b, c, d) => ({ value: new THREE.Vector4(a, b, c, d) }), cl = c => ({ value: col(c) });
     this.hairTurn = new HairTurn();
-    const u = this.u = { uTurn: { value: V() }, uSwB: { value: V() }, uSwH: { value: V() }, uFl: { value: .4 }, uRn: { value: 0 }, uSoak: { value: 0 }, uEy: v4(1, 1, 0, 0), uGz: v4(0, 0, 1, 0), uBr: v4(0, 0, 0, 0), uMo: v4(.5, .12, 0, 0), uFx: v4(.2, 0, 0, 0), uSk: cl(o.skin), uI1: cl(o.i1), uI2: cl(o.i2), uBC: cl(o.brow), uLC: cl(o.lash), uOld: { value: o.old || 0 }, uEs: { value: o.es || .75 }, uFreck: { value: o.freck }, uFr: { value: who === 'gran' ? -3 : 1 }, uHr: { value: new THREE.Vector2(o.HR * .985, o.HR) }, uCgO: { value: null }, uCgN: { value: null }, uCgS: { value: new THREE.Vector2(1, 1) } }; const cape = true; /* all three of them have something that hangs: a cape, a shawl, the skirts of a coat */ this.cape = cape;
+    const u = this.u = { uTurn: { value: V() }, uSwB: { value: V() }, uSwH: { value: V() }, uFl: { value: .4 }, uRn: { value: 0 }, uSoak: { value: 0 }, uEy: v4(1, 1, 0, 0), uGz: v4(0, 0, 1, 0), uBr: v4(0, 0, 0, 0), uMo: v4(.5, .12, 0, 0), uFx: v4(.2, 0, 0, 0), uTear: { value: 0 }, uSk: cl(o.skin), uI1: cl(o.i1), uI2: cl(o.i2), uBC: cl(o.brow), uLC: cl(o.lash), uOld: { value: o.old || 0 }, uEs: { value: o.es || .75 }, uFreck: { value: o.freck }, uFr: { value: who === 'gran' ? -3 : 1 }, uHr: { value: new THREE.Vector2(o.HR * .985, o.HR) }, uCgO: { value: null }, uCgN: { value: null }, uCgS: { value: new THREE.Vector2(1, 1) } }; const cape = true; /* all three of them have something that hangs: a cape, a shawl, the skirts of a coat */ this.cape = cape;
     const SH = 'attribute float sway;uniform vec3 uSwB;uniform float uFl,uRn;varying vec3 vHP;', FH = 'varying vec3 vHP;';
     this.mSkin = toon({ key: 'skin', soak: u.uSoak, wsc: 26, wdk: .10, wgl: .72, vc: true, uniforms: u, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: FH, post: CEL(1, '1.,.90,.80', '.35'), rim: .5 });
     this.fab = FAB[who] ||= new Fabric(2048, { tansy: 2048, juniper: 2560, gran: 2560 }[who]); this.mCloth = toon({ key: cape ? 'clothC' : 'cloth', soak: u.uSoak, wsc: 17, wdk: .40, wgl: .62, vskin: cape ? CAPEV : '', vc: true, map: this.fab.tex, side: THREE.DoubleSide, uniforms: u, vhead: (cape ? '#define CAPEN\n' + CAPEH : '') + SH, vert: 'vHP=position;' + SWAY, fhead: FH, frag: 'diffuseColor.rgb*=.965+.07*vn(vHP.xy*vec2(26.,17.)+vHP.z*21.);', post: CEL(0, '1.,.93,.86', '.55'), back: .12 });
@@ -714,7 +756,7 @@ export class Person {
     this.talk = .2;
     if (!this.line || this.line.text !== text || shown < this.line.shown) {
       const keys = speechKeys(text);
-      this.line = { text, keys, index: 0, hold: speechHold(keys[0]), release: 0, shown: 0,
+      this.line = { text, keys, index: 0, hold: speechHold(keys[0]), release: 0, tail: 0, skipped: false, shown: 0,
         beats: speechBeats(text), next: 0, age: Infinity, weight: 0, question: /[?]\s*$/.test(text) };
       this.holdEyes(.32);
     }
@@ -731,6 +773,7 @@ export class Person {
         line.weight = beat.weight;
       }
     }
+    if (shown === text.length && next - prev > 4) line.skipped = true;
     line.shown = shown;
   }
   holdEyes(seconds) {
@@ -768,7 +811,13 @@ export class Person {
     };
     const skin = col(o.skin), sk2 = col(o.skin).multiply(col('#f6c7b2')), lx = this.lx, E = [['L', -1], ['R', 1]]; const flesh = (a, t, v, C) => C.copy(skin);
     S.loft([[o.neck - .05, .056, .046, 0, .004], [o.neck - .012, .042, .039, 0, .005], [o.neck + .014, .0355, .0365, 0, .006], [o.neck + .04, .0345, .037, 0, .007], [o.head + .035, .038, .044, 0, .010], [o.head + .058, .042, .050, 0, .014]], { n: 16, b: v => { const a = smooth(o.neck - .02, o.neck + .02, v.y), c = smooth(o.neck + .015, o.head + .012, v.y); return [[BI.chest, 1 - a], [BI.neck, a * (1 - c)], [BI.head, a * c]]; }, col: (a, t, v, C) => C.copy(skin).lerp(TMPS.copy(skin).multiply(TMPQ.set('#f6dcd2')), .8 * smooth(o.neck - .004, o.head + .01, v.y) * smooth(-.4, .7, -Math.sin(a))) });
-    if (who !== 'gran') for (const s of [-1, 1]) { const y = o.head + o.HR * .93, r = o.HR * (who === 'juniper' ? .93 : 1); S.geo(earGeo(s, r, y, o.skin), 'head'); }
+    for (const s of [-1, 1]) {
+      const y = o.head + o.HR * .93, r = o.HR * (who === 'juniper' ? .93 : 1);
+      const ear = earGeo(s, r, y, o.skin);
+      // Gran's temples tuck behind the hair at the upper rim of each ear.
+      if (who === 'gran') ear.translate(-s * .042 * r, -.111 * r, -.320 * r);
+      S.geo(ear, 'head');
+    }
     for (const [k, s] of E) hand(S, o, k, s * o.sx);
     if (who === 'tansy') {
       for (const [k, s] of E) {
@@ -964,8 +1013,22 @@ export class Person {
     if (who === 'gran') {
       granHair(this.hs = new Hair(HR, HY, c1, c2, { seed: 311, taper: .56 })); const bc = this.hs.H(.06, 1.50, .26);
       { const E = new THREE.Euler(.10, .30, 1.42), y0 = bc.y - HR * .28; L.push(this.deco(place(new THREE.CylinderGeometry(.0046, .0046, .36, 10), bc.x, y0, bc.z - .02, .10, .30, 1.42), '#c08a3a')); for (const q of [-1, 1]) { const e = V(0, .180 * q, 0).applyEuler(E); L.push(this.deco(new THREE.SphereGeometry(.0112, 12, 10).translate(bc.x + e.x, y0 + e.y, bc.z - .02 + e.z), '#e0aa48')); } }
-      // Spectacles of the thinnest wire, drawn without an ink line of their own
-      { const W = [], gy = HY - .108 * HR, gx = .372 * HR, gz = -1.022 * HR, R = .218 * HR, wire = '#6b5a4c', pt = (x, y, z) => V(x * HR, HY + y * HR, z * HR); for (const q of [-1, 1]) { W.push(this.deco(place(new THREE.TorusGeometry(R, .00175, 8, 48), q * gx, gy, gz, 0, q * -.20, 0), wire)); W.push(this.deco(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([pt(q * .586, -.085, -.980), pt(q * .83, -.06, -.80), pt(q * 1.0, .02, -.38), pt(q * 1.05, .05, -.04), pt(q * 1.03, -.04, .10)]), 20, .0015, 6), wire)); } W.push(this.deco(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([pt(-.158, -.108, -1.056), pt(0, -.062, -1.108), pt(.158, -.108, -1.056)]), 12, .00170, 6), wire)); this.J.head.add(mesh(mergeGeometries(W.map(g => { if (g.attributes.uv) g.deleteAttribute('uv'); return g; })), this.mHair)); }
+      // A high hinge keeps the wire above each pupil in profile.
+      const frame = [], wire = '#6b5a4c';
+      const pt = (x, y, z) => V(x * HR, HY + y * HR, z * HR);
+      const bend = (points, radius, n) => this.deco(new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3(points), n, radius, 6), wire);
+      for (const q of [-1, 1]) {
+        frame.push(this.deco(place(new THREE.TorusGeometry(.218 * HR, .00175, 8, 48),
+          q * .372 * HR, HY - .108 * HR, -1.022 * HR, 0, q * -.20, 0), wire));
+        const hinge = pt(q * .532, .037, -.99);
+        frame.push(this.deco(new THREE.SphereGeometry(.0033, 8, 6).translate(...hinge), '#c59755'));
+        frame.push(bend([hinge, pt(q * .79, .064, -.82), pt(q * .945, .096, -.53),
+          pt(q * .988, .103, -.23), pt(q * 1.02, .069, -.09), pt(q * 1.01, -.061, .03)], .0015, 24));
+      }
+      frame.push(bend([pt(-.158, -.108, -1.065), pt(0, -.062, -1.108),
+        pt(.158, -.108, -1.065)], .00170, 12));
+      this.J.head.add(mesh(mergeGeometries(frame), this.mHair));
     }
     const hs = this.hs || new Hair(HR, HY, c1, c2); for (const g of L) { const k = g.attributes.lk; hs.geo(g); if (k) { const l = g.attributes.lk; for (let i = 0; i < k.count; i++) l.setXYZW(i, k.getX(i), k.getY(i), k.getZ(i), k.getY(i)); } } const [G, Gk] = hs.build(), m = mesh(G, this.mHair); this.J.head.add(m); ink(m, .0041, { cel: 1, key: 'hr', uniforms: this.u, vhead: 'attribute vec4 lk;uniform vec3 uSwH,uTurn;uniform vec2 uHr;uniform float uFl,uRn,uSoak;', vert: HV.replace('vLk=lk; vHq=position;', '') }).geometry = Gk; this.hs = null; this.hairM = m;
   }
@@ -1055,7 +1118,7 @@ export class Person {
     const lo = this.lo = damp(this.lo || 0, clamp(1 - (this.glad ?? 1)), 1.6, dt); void lo;
     const n1 = Math.sin(t * .47 + 2) * .6 + Math.sin(t * .29) * .4, n2 = Math.sin(t * .36 + 1), still = 1 - mv, br = Math.sin(this.brP = (this.brP || 0) + dt * (1.9 + run * 2)) * (.022 + .02 * run);
     if (!calm) this.fromGesture = null;
-    const A = { off: 0, hy: 0, px: 0, hx: 0, hz: 0, ht: 0, sx: 0, sy: 0, sz: 0, nx: 0, ny: 0, nz: 0, lL: 0, lR: 0, kL: -.05, kR: -.05, tL: 0, tR: 0, lLz: 0, lRz: 0, aL: 0, aR: 0, aLz: -.13, aRz: .13, aLy: 0, aRy: 0, fL: .2, fR: .2, uL: 0, uR: 0, wL: 0, wR: 0, rollL: 0, rollR: 0, over: 0 };
+    const A = { off: 0, hy: 0, px: 0, hx: 0, hz: 0, ht: 0, sx: 0, sy: 0, sz: 0, nx: 0, ny: 0, nz: 0, lL: 0, lR: 0, kL: -.05, kR: -.05, tL: 0, tR: 0, lLz: 0, lRz: 0, aL: 0, aR: 0, aLz: -.13, aRz: .13, aLy: 0, aRy: 0, fL: .2, fR: .2, uL: 0, uR: 0, wL: 0, wR: 0, rollL: 0, rollR: 0, overL: 0, over: 0 };
     let ik = calm ? 1 : 0; const talk = this.talk > 0;
     // Follow the reveal cursor, not the length of time the text stays
     // on screen. Lead with the shoulder, then unfold the elbow and wrist.
@@ -1147,12 +1210,26 @@ export class Person {
         }
       }
     }
+    const prop = J.handR.children.find(o => o.visible && o.userData.grip);
+    const waveLeft = pose === 'wave' && !!prop && !this.hands.L;
     const hipG = o.hip - .08; // how far the hips drop to sit on the ground
     switch (pose) {
-      case 'wave': A.aRz = 2.38 + Math.sin(t * 8.5) * .11; A.aR = .18; A.aRy = .06;
-        A.fR = .45 + .095 * Math.sin(t * 8.5 - .55);
-        A.over = Math.sin(t * 8.5 - .32) * .42;
-        A.rollR = .32 * Math.sin(t * 8.5 - 1.12); A.uR = .2; A.sz -= .07; A.nz += .09; if (kid) A.hy += Math.abs(Math.sin(t * 8.5)) * .022; break;
+      case 'wave': {
+        // Juniper's umbrella stays in the right hand at the lily pond.
+        // Lead with the free shoulder, then the forearm, wrist and fingers.
+        const side = waveLeft ? 'L' : 'R', sign = waveLeft ? -1 : 1, phase = t * 8.5;
+        A['a' + side + 'z'] = sign * (2.38 + Math.sin(phase) * .11);
+        A['a' + side] = .18;
+        A['a' + side + 'y'] = sign * .06;
+        A['f' + side] = .45 + .095 * Math.sin(phase - .55);
+        A[waveLeft ? 'overL' : 'over'] = sign * Math.sin(phase - .32) * .42;
+        A['roll' + side] = sign * .32 * Math.sin(phase - 1.12);
+        A['u' + side] = .2;
+        A.sz -= sign * .07;
+        A.nz += sign * .09;
+        if (kid) A.hy += Math.abs(Math.sin(phase)) * .022;
+        break;
+      }
       case 'cheer': { const b = Math.abs(Math.sin(t * 6.4));
         const l = Math.sin(t * 6.4 - .5), r = Math.sin(t * 6.4 + .34);
         A.aLz = -2.37 - l * .20;
@@ -1263,7 +1340,6 @@ export class Person {
     { const l = this.lnW = damp(this.lnW || 0, st.lean || 0, 1.7, dt); if (Math.abs(l) > .004) { A.sz += -l * .15; A.nz += -l * .34; A.nx += .07 * Math.abs(l); A.hz += -l * .03; } }
     A.m = A.m || 0; A.hug = A.hug || 0; A.rub = A.rub || 0; A.sh = A.sh || 0; A.ro = A.ro || 0; A.qL = A.qL || 0; A.qR = A.qR || 0; A.yL = A.yL || 0; A.yR = A.yR || 0; let spin = 0, lift = 0;
     { const q = this.clip; this.clipW = damp(this.clipW || 0, q && !q.off && (calm || q.any) ? 1 : 0, 9, dt); if (q) { q.t += dt; const u = Math.min(1, q.t / q.d); if (q.idle && (sp > .5 || !calm)) q.off = true; CLIPS[q.n][1](A, u, this.clipW * q.k, t, q); spin = A.spin || 0; lift = A.lift || 0; delete A.spin; delete A.lift; if (u >= 1 || q.off && this.clipW < .02) this.clip = null; } }
-    const prop = J.handR.children.find(o => o.visible && o.userData.grip);
     if (prop?.userData.grip === 'lantern') {
       // Keep the lamp outboard of the coat and clear of a seated knee.
       const high = pose === 'lantern' || pose === 'ride' || pose === 'sit';
@@ -1334,7 +1410,7 @@ export class Person {
     J.shR.position.y = shoulder + .024 * C.uR;
     J.armL.rotation.set(C.aL, C.aLy, C.aLz);
     J.armR.rotation.set(C.aR, C.aRy, C.aRz);
-    J.foreL.rotation.set(C.fL, 0, 0);
+    J.foreL.rotation.set(C.fL, 0, C.overL);
     J.foreR.rotation.set(C.fR, 0, C.over);
     this.grip = damp(this.grip || 0, prop?.userData.grip === 'umbrella' ? -.20 : 0, 9, dt);
     J.handL.rotation.set(C.wL, 0, C.rollL);
@@ -1412,11 +1488,30 @@ export class Person {
           continue;
         }
       }
+      // On the doorstep, linear interpolation from one knee to both would
+      // drive the moving foot through the boards. Keep its forward travel
+      // and pitch, solving the thigh and shin under the already eased hip.
+      if (kid && this.bf && pose === 'sit' && st.flat && st.free) {
+        const thigh = a - hx, shin = thigh + b, pitch = shin + f;
+        const up = J.hips.position.y, ankle = up - o.th * Math.cos(thigh) - o.sh * Math.cos(shin);
+        const c = Math.cos(pitch), t = Math.sin(pitch);
+        // The heel, toe and instep of the soft sock turn through the fold.
+        const sole = Math.max(.065 * c + (t < 0 ? -.097 : .040) * t,
+          .037 * c - .092 * t, .017 * c - .073 * t);
+        if (ankle < sole) {
+          const forward = o.th * Math.sin(thigh) + o.sh * Math.sin(shin);
+          [a, b] = legTo(o, up, forward, sole, hx);
+          f = pitch + hx - a - b;
+        }
+      }
       L.rotation.set(a, r, z); K.rotation.x = b; F.rotation.set(f, 0, 0);
     }
     // Aim the palms after posing both legs. On a cut to a seated pose,
     // last frame's standing shins can be half a metre below the new knees.
-    const hug = pose === 'sit' && st.flat && !this.clip && !st.free;
+    // On a ledge the shins hang free, but the palms can still rest
+    // on the knees. Forget any curl from the last floor sit.
+    if (st.rim) this.cu = 0;
+    const hug = pose === 'sit' && (st.flat || st.rim) && !this.clip && !st.free;
     if (hug && !this.hugH) this.hugH = Object.fromEntries(['L', 'R'].map(k => [k, this.kneeH(k)]));
     for (const k of ['L', 'R']) {
       const h = this.hands[k] || (hug ? this.hugH[k] : null);
@@ -1450,11 +1545,11 @@ export class Person {
         + gesture * (this.expr === 'worry' || this.expr === 'sad' ? .36 : .14);
       const splay = .52 * catchAir + .25 * gesture;
       const follow = stride * (.042 + .05 * run) * Math.cos(TAU * (ph + .17 * run - .08));
-      curlHand(this, 'L', this.hands.L?.curl ?? (curl - follow) * (1 - clamp(this.hw.L)),
-        dt, false, this.hands.L || this.hw.L > .01 ? 0 : splay);
+      const waveFan = pose === 'wave' || this.clip?.n === 'wave' ? .76 + .16 * Math.sin(t * 8.5 - 1.2) : 0;
+      curlHand(this, 'L', this.hands.L?.curl ?? st.curlL ?? (curl - follow) * (1 - clamp(this.hw.L)),
+        dt, false, this.hands.L || this.hw.L > .01 ? 0 : waveLeft ? waveFan : splay);
       const freeR = !prop && !this.hands.R && !st.ride;
-      const waving = freeR && (pose === 'wave' || this.clip?.n === 'wave');
-      const fan = waving ? .76 + .16 * Math.sin(t * 8.5 - 1.2) : freeR && this.hw.R < .01 ? splay : 0;
+      const fan = freeR && this.hw.R < .01 ? waveFan || splay : 0;
       curlHand(this, 'R', prop ? 1 : this.hands.R?.curl ?? (curl + follow) * (1 - clamp(this.hw.R)),
         dt, freeR && pose === 'point', fan);
       this.limbs.update(dt);
@@ -1496,20 +1591,7 @@ export class Person {
     if (!talk) this.line = null;
     const line = this.line;
     if (line && line.keys.length) {
-      const k = line.keys;
-      const ended = line.shown >= line.text.length;
-      if (!line.release && (line.hold <= 0 || ended)) {
-        const prev = line.index;
-        // Let the first vowel follow a closed onset even in a very short
-        // reply. Fast-forward releases the pose without replaying the line.
-        const onset = !prev && k[0][1] <= .2 && k[1]?.[1] > .2;
-        const limit = onset ? 1 : ended ? prev : k.length - 1;
-        while (line.index < limit && line.shown >= (k[line.index][0] + k[line.index + 1][0]) * .5) line.index++;
-        if (line.index !== prev) line.hold = speechHold(k[line.index]);
-      }
-      if (ended) line.release += dt;
-      line.hold -= dt;
-      const key = k[line.index];
+      const key = advanceSpeech(line, dt);
       voice = 1 - smooth(.035, .15, line.release);
       mo = lerp(mo, key[1] * (.89 + .25 * e[6]), voice);
       mw = lerp(mw, key[2] + .15 * (e[5] - .125), voice);
@@ -1517,7 +1599,9 @@ export class Person {
     }
     mo = Math.max(mo, C.m); ro = Math.max(ro, C.ro);
     if (C.ro > .1) { mw = lerp(mw, .055, C.ro); mo = Math.max(mo, .30 * C.ro); }
-    this.mo = damp(this.mo ?? e[6], mo, 10 + 17 * voice, dt);
+    // Seal M, B and P before opening into the next sound.
+    const seal = 1 - smooth(0, .10, mo);
+    this.mo = damp(this.mo ?? e[6], mo, 10 + (17 + 25 * seal) * voice, dt);
     this.mw = damp(this.mw ?? e[5], mw, 16 + 6 * voice, dt);
     this.ro = damp(this.ro ?? e[7], ro, 16 + 8 * voice, dt);
     // A rounded vowel releases the smile before the next syllable.
@@ -1535,6 +1619,9 @@ export class Person {
     u.uEy.value.set(open * blink, open * blinkOpen(blinkAge - .004), e[1], Math.max(0, e[0] - 1) * 3);
     const pupil = -.042 * convergence - .088 * this.reaction + .021 * e[8];
     u.uFx.value.set(e[8], convergence, damp(u.uFx.value.z, pupil, 11, dt), e[9]);
+    // Start at the lid on each new cry, independent of the world clock.
+    // Continue a falling drop across dialogue lines and blink reactions.
+    u.uTear.value = e[9] > .71 ? u.uTear.value + dt : 0;
     const shape = this.headM.morphTargetInfluences;
     shape[0] = damp(shape[0], clamp(this.mo) * (1 - .35 * this.ro), 28, dt);
     shape[1] = clamp(smile) * clamp(e[8]);
@@ -1656,11 +1743,20 @@ export function brolly(map, r = .62, spokes = 8, handle = true) {
   const g = new THREE.Group(), c = new THREE.SphereGeometry(r * 1.18, spokes * 4, 10, 0, TAU, 0, 1.02), p = c.attributes.position; const top = r * 1.18; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), d = Math.hypot(p.getX(i), p.getZ(i)) / r, k = 1 - .1 * d * d * Math.abs(Math.sin(a * spokes / 2 + Math.PI / 2)) ** .7; p.setXYZ(i, p.getX(i) * k, p.getY(i) - top - .06 * d * d * Math.abs(Math.sin(a * spokes / 2)) * -1 * .6, p.getZ(i) * k); } c.computeVertexNormals(); const uv = c.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i)); const can = mesh(c, toon({ key: 'brolly', map, side: THREE.DoubleSide, back: .5, rim: .3 })); g.add(can); outline(can, .008); const l = []; if (handle) l.push(place(cyl(.009, .009, 1.0, 10, '#5a3a2a'), 0, -.5, 0), tube([V(0, -1, 0), V(0, -1.045, -.025), V(0, -1.048, -.069), V(0, -1.009, -.088)], .017, '#7a4a30', 8, 6)); l.push(place(cyl(.006, .02, .09, 6, '#5a3a2a'), 0, .04, 0)); for (let i = 0; i < spokes; i++) { const a = i / spokes * TAU; l.push(tube([V(0, -.34, 0), V(Math.cos(a) * r * .55, -.17 * r / .62, Math.sin(a) * r * .55)], .005, '#5a3a2a', 2, 4)); } g.add(mesh(merge(l), mat())); g.userData.can = can; if (handle) g.userData.grip = 'umbrella'; return g;
 }
 // The same umbrella rolled up: soft pleats wound round the shaft, a strap with a button, a hooked handle. The tip is at y = 0
-export function furled(map, H = 1.06) {
+export function furled(map, H = 1.06, mounted = false) {
   const g = new THREE.Group(), n = 44, r = 26, c = new THREE.CylinderGeometry(1, 1, 1, n, r, true), p = c.attributes.position, uv = c.attributes.uv, y0 = .09 * H, y1 = .70 * H;
   for (let i = 0; i < p.count; i++) { const v = p.getY(i) + .5, a = Math.atan2(p.getZ(i), p.getX(i)), tie = Math.exp(-(((v - .60) / .055) ** 2)), body = (.014 + .050 * Math.sin(Math.min(1, v * 1.12) * Math.PI * .60) ** .9 * (1 - .36 * tie)) * H, tw = a * 8 + v * 5.2, k = 1 + (.17 * Math.sin(tw) + .07 * Math.sin(tw * 2 + 1)) * smooth(0, .25, v) * (1 - .55 * tie), hem = v > .97 ? 1.10 : 1; p.setXYZ(i, Math.cos(a) * body * k * hem, lerp(y0, y1, v) + (v > .97 ? .014 * Math.sin(a * 8) * H : 0), Math.sin(a) * body * k * hem); uv.setXY(i, (a / TAU + .5) * 1 + v * .35, .15 + v * .8); } c.computeVertexNormals();
   const can = mesh(c, toon({ key: 'brolly', map, side: THREE.DoubleSide, back: .5, rim: .3 })); g.add(can); outline(can, .005);
-  const s = H, l = [place(cyl(.011 * s, .011 * s, .92 * s, 8, '#5a3a2a'), 0, .47 * s, 0), place(cyl(.012 * s, .005 * s, .10 * s, 8, '#c9a04a'), 0, .05 * s, 0), place(cyl(.018 * s, .018 * s, .02 * s, 10, '#d8ab4e'), 0, .735 * s, 0), tube([V(0, .86 * s, 0), V(0, .96 * s, 0), V(0, 1.02 * s, .022 * s), V(0, 1.035 * s, .062 * s), V(0, 1.01 * s, .100 * s), V(0, .965 * s, .108 * s)], .0175 * s, '#8a5636', 20, 9), place(ball(.0185 * s, '#d8ab4e', 10, 8), 0, .962 * s, .108 * s), place(new THREE.TorusGeometry(.0565 * s, .0075 * s, 6, 30).scale(1, 1, 1.9), 0, .457 * s, 0, Math.PI / 2), place(ball(.013 * s, '#f0c566', 10, 8), 0, .457 * s, .066 * s)]; paint(l[5], '#8f2424'); g.add(mesh(merge(l), mat())); return g;
+  const s = H, l = [place(cyl(.011 * s, .011 * s, .92 * s, 8, '#5a3a2a'), 0, .47 * s, 0), place(cyl(.012 * s, .005 * s, .10 * s, 8, '#c9a04a'), 0, .05 * s, 0), place(cyl(.018 * s, .018 * s, .02 * s, 10, '#d8ab4e'), 0, .735 * s, 0), tube([V(0, .86 * s, 0), V(0, .96 * s, 0), V(0, 1.02 * s, .022 * s), V(0, 1.035 * s, .062 * s), V(0, 1.01 * s, .100 * s), V(0, .965 * s, .108 * s)], .0175 * s, '#8a5636', 20, 9), place(ball(.0185 * s, '#d8ab4e', 10, 8), 0, .962 * s, .108 * s), place(new THREE.TorusGeometry(.0565 * s, .0075 * s, 6, 30).scale(1, 1, 1.9), 0, .457 * s, 0, Math.PI / 2), place(ball(.013 * s, '#f0c566', 10, 8), 0, .457 * s, .066 * s)]; paint(l[5], '#8f2424');
+  if (mounted) {
+    // Two leather keepers loop around the furled canopy and fasten to
+    // the cape. Bake them into the handle mesh, including the brass snaps.
+    for (const [y, r] of [[.215, .034], [.369, .046]]) {
+      const path = [V(.115, y, -.055), V(0, y, -r), V(-r, y, 0), V(0, y, r), V(.12, y, -.005)];
+      l.push(tube(path, .0075, '#7b3923', 18, 6), place(ball(.010, '#f7c65e', 8, 5), -r, y, .006));
+    }
+  }
+  g.add(mesh(merge(l), mat())); return g;
 }
 export function handLantern() {
   const g = new THREE.Group(), bronze = '#663718', gold = '#f6b952', trim = '#b77329';

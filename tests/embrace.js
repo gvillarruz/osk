@@ -4,7 +4,8 @@ import { Matrix4 } from 'three';
 import { Person } from '../src/people.js';
 import { Actor } from '../src/player.js';
 import { rescueHug, familyHug } from '../src/embrace.js';
-import { swing } from '../src/field.js';
+import { U } from '../src/gfx.js';
+import { swing, lie } from '../src/field.js';
 import { V } from '../src/util.js';
 
 // Sample the animated fingers against the other actor's body, in that
@@ -70,7 +71,14 @@ export async function testEmbrace() {
       }
     }
     if (!lift) for (const a of actors) sample(a.p);
-    const action = family ? familyHug(g, V()) : lift ? swing(g, juni, pl, V(), Math.PI) : rescueHug(g, () => g.wait(1.5));
+    const land = () => {
+      if (actors.some(({ p }) => p.hl.L || p.hl.R || p.hw.L || p.hw.R)) throw Error('Swing grips survived cut to grass');
+      const flat = U.uFlat.value.clone();
+      lie(g, pl, juni, V(-38.4, 0, -91.6), 1.1);
+      U.uFlat.value.copy(flat);
+      done = true;
+    };
+    const action = family ? familyHug(g, V()) : lift ? swing(g, juni, pl, V(), Math.PI, land) : rescueHug(g, () => g.wait(1.5));
     action.then(() => { done = true; });
     while (!done && frames < 180) {
       for (const a of actors) if (a.held) { a.p.look = a.p.gaze(); a.update(dt); }
@@ -91,16 +99,34 @@ export async function testEmbrace() {
         if (lift ? frames * dt >= .56 : frames >= 30 && frames < 48) for (const k of ['L', 'R']) gap = Math.max(gap, p.palm(k).distanceTo(p.hands[k].p()));
       }
       frames++;
-      // Allow the scene promises (including the two simultaneous approaches) to resume.
-      await new Promise(resolve => setTimeout(resolve, 0));
+      // The review player may advance again after just one microtask.
+      if (lift) {
+        await Promise.resolve();
+        if (actors.some(a => !a.held || a.pose === 'idle')) throw Error('Idle frame between spin and landing');
+      } else await new Promise(resolve => setTimeout(resolve, 0));
     }
-    if (!done || updates.size || waits.size || actors.some(a => a.held || a.p.hands.L || a.p.hands.R)) throw Error(name + ' failed to release');
-    if (lift && actors.some(({ p }) => p.hl.L || p.hl.R || p.hw.L || p.hw.R)) throw Error('Swing grips survived cut to grass');
+    if (!done || (!lift && updates.size) || waits.size || actors.some(a => (lift ? a.pose !== 'lie' : a.held) || a.p.hands.L || a.p.hands.R)) throw Error(name + ' failed to release');
     if (!(peak < .005 && clearance > 0 && gap < .012)) throw Error(name + ' contact failure ' + JSON.stringify({ peak, clearance, gap }));
     if (!(jump < .095 && twist < 1.35)) throw Error(name + ' abrupt reach ' + [jump, twist]);
     report.push({ name, frames, maxDepthMm: peak * 1000, maxHoldGapMm: gap * 1000, minHeadClearanceMm: clearance * 1000,
       ...(lift ? {} : { maxPalmStepMm: jump * 1000, maxWristDegrees: twist * 180 / Math.PI }) });
   }
+  // The cut after the swing must open on the grass immediately. A
+  // stale standing pose sweeps a forearm across the other sister.
+  const fall = new Contacts([pl.p, juni.p]);
+  let penetration = 0;
+  for (let i = 0; i < 40; i++) {
+    for (const actor of [pl, juni]) actor.update(dt);
+    for (const update of updates) update(dt);
+    fall.update();
+    fall.inspect({ hit(a, b, d) { penetration = Math.max(penetration, d); } });
+    for (const { p, pos } of [pl, juni]) {
+      if (p.headM.getWorldPosition(V()).y - pos.y > .26 || p.ik > .01) throw Error('Stood up during the cut');
+      if (i > 34 && p.palm('R').y - pos.y > .10) throw Error('Raised wrist after settling');
+    }
+  }
+  if (penetration > .002 || updates.size) throw Error('Field landing ' + penetration);
+  report.push({ name: 'field landing', frames: 40, maxDepthMm: penetration * 1000 });
   // Deliberately put a pointing hand inside the other actor's jacket.
   // A test with no initial penetration would pass even with the solver off.
   const a = pl.p, b = juni.p, pair = new Contacts([a, b]);

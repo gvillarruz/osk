@@ -345,9 +345,13 @@ class Paw {
     const roll = lift * (.64 * q - .45);
     const parent = leg.parent, spine = parent.parent;
     // Cancel the breathing scale at the pad, not just at the ankle.
+    // Reach forward as the chest comes down. The back legs fold under
+    // him, keeping all the pads on the same plane through the flinch.
+    const low = K.lying;
     const height = .312 * spine.scale.y + lift * lerp(.36, .53, run);
     this.inv.multiplyMatrices(spine.matrix, parent.matrix).invert();
-    const goal = this.ankle.set(leg.position.x, height, (front ? -1.6 : 1.5) + z)
+    const goal = this.ankle.set(leg.position.x * (1 + low * .19), height,
+      (front ? -1.6 - .89 * low : 1.5 - .60 * low) + z)
       .applyMatrix4(this.inv).sub(leg.position);
     // Bend the front elbow back and the hind knee forward. The crook
     // deepens as the leg shortens, without a snap at full extension.
@@ -579,9 +583,11 @@ export class Osk {
     dt = Math.min(dt, .08); const J = this.J; this.t += dt; const t = this.t, pose = s.pose || this.pose, sp = this.speed = s.speed ?? this.speed, asp = Math.abs(sp), run = smooth(4, 8, asp);
     // Stride by distance on the ground; breathing and wing beats by time (periods from the supplied motion kit)
     const rate = pose === 'fly' ? 1 / 2.992 : clamp(asp / lerp(2.1, 5.2, smooth(1, 8, asp)), 1 / 3.927, 2.35); this.ph += dt * rate * TAU * (sp < 0 ? -1 : 1); const a = this.ph, S = Math.sin(a), C = Math.cos(a), mv = clamp(asp / 1.5), still = 1 - mv;
-    const ground = pose === 'stand' && !s.afloat && s.over?.FL == null && s.over?.FR == null && s.over?.BL == null && s.over?.BR == null;
+    const feetFree = !s.afloat && s.over?.FL == null && s.over?.FR == null && s.over?.BL == null && s.over?.BR == null;
+    const ground = pose === 'stand' && feetFree, lying = pose === 'low' && feetFree;
     const A = {
-      planted: ground ? 1 : 0,
+      planted: ground || lying ? 1 : 0,
+      lying: lying ? 1 : 0,
       stepLength: ground ? Math.min(5.6, asp / rate) : 0,
       stepLift: ground ? mv : 0,
       gallop: ground ? run : 0,

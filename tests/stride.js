@@ -1,4 +1,5 @@
 import { Person } from '../src/people.js';
+import { limber, riseFromSeat } from '../src/settle.js';
 import { Actor } from '../src/player.js';
 import { V } from '../src/util.js';
 
@@ -82,6 +83,11 @@ export async function testStride() {
       results.push({ who, fps, speed, frames, steps, minMm: min * 1000, maxMm: max * 1000, driftMm: drift * 1000 });
       await new Promise(resolve => setTimeout(resolve, 0));
     }
+    p.root.visible = true;
+    for (const fps of [20, 60]) {
+      results.push(await rise(p, shoes, fps, true));
+      if (who === 'tansy') results.push(await rise(p, shoes, fps, false));
+    }
   }
   return results;
 }
@@ -120,4 +126,119 @@ export function testLanding() {
     results.push({ fps, speed, frames, touchdownMm: low * 1000 });
   }
   return results;
+}
+
+// A knee can sneak between adjacent points even when all the points
+// themselves are clear. Probe the cloth between the rows as well.
+function kneeDepth(limbs) {
+  const cape = limbs.cape;
+  if (!cape || limbs.stand > .9) return 0;
+  const { P, NA, N } = cape, at = V(), normal = V();
+  let peak = 0;
+  for (let i = 2 * NA; i < N; i++) {
+    const next = i % NA === NA - 1 ? i + 1 - NA : i + 1;
+    for (const j of [next, i - NA, null]) {
+      if (j === null) {
+        // Centre of a bilinear patch, exactly as sampled in the shader.
+        at.set(0, 0, 0);
+        for (const k of [i, next, i - NA, next - NA]) at.addScaledVector(normal.fromArray(P, k * 3), .25);
+      } else at.fromArray(P, i * 3).lerp(normal.fromArray(P, j * 3), .5);
+      if (at.y > limbs.legTop) continue;
+      for (const k of ['L', 'R']) peak = Math.max(peak,
+        limbs.leg(at, k, 0, normal), limbs.leg(at, k, 1, normal));
+    }
+  }
+  return peak;
+}
+
+// The hill and the storm clearing use different starting poses. Watch
+// the heels crossing the rim and the cape clearing the knees on release.
+async function rise(p, shoes, fps, rim) {
+  const kid = p.who === 'tansy', dt = 1 / fps;
+  const actor = new Actor({}, p);
+  actor.put(0, 0, 0, 0);
+  actor.held = true;
+  actor.pose = 'sit';
+  actor.st = { flat: !rim, rim };
+  const to = !rim ? V(0, 0, -.24) : kid ? V(-.55, 0, .55) : V(.35, 0, .70);
+  const last = V(), head = V();
+  let frames = 0, depth = 0, low = Infinity, peak = 0, step;
+  function advance(check) {
+    p.root.rotation.y = actor.yaw;
+    p.update(dt, { ...actor.st, pose: actor.pose, held: actor.held });
+    p.J.head.getWorldPosition(head);
+    frames++;
+    if (check) {
+      peak = Math.max(peak, head.distanceTo(last) * fps);
+      depth = Math.max(depth, ...Object.values(p.limbs.clipDepth()), kneeDepth(p.limbs));
+      for (const { bone, points } of shoes) {
+        bone.updateWorldMatrix(true, false);
+        const m = bone.matrixWorld.elements;
+        for (const v of points) {
+          // Seat inset .09 m plus the .04 m terrain sampling step and .01 m margin.
+          if (rim && m[2]*v.x + m[6]*v.y + m[10]*v.z + m[14] < -.14) continue;
+          low = Math.min(low, m[1]*v.x + m[5]*v.y + m[9]*v.z + m[13]);
+        }
+      }
+    }
+    last.copy(head);
+  }
+  p.setFace('low');
+  for (let n = 0; n < 2 * fps; n++) advance(false);
+  const g = {
+    each(fn) { step = fn; }, off() { step = null; },
+    wait(t) { for (let i = 0; i < t * fps; i++) { step(dt); advance(true); } }
+  };
+  await riseFromSeat(g, actor, to, !rim ? 0 : kid ? -1.16 : -1.05, !rim ? 1.62 : kid ? 1.28 : 1.75);
+  for (let i = 0; i < .4 * fps; i++) advance(true);
+  const result = { who: p.who, rim, fps, frames, peak, depth, low };
+  if (step || actor.held || actor.pose !== 'idle' || !actor.pos.equals(to) ||
+      !(peak < 2.35 && depth < .006 && Math.abs(low) < .010))
+    throw Error('Standing from seat ' + JSON.stringify(result));
+  return result;
+}
+
+// On Tuesday the red shoes are at the door. Inspect the stocking toes
+// between poses as she puts the lamp down, gets up and sits on the quilt.
+export async function testKneeling() {
+  const actor = { p: new Person('tansy'), pos: V(), yaw: 0 };
+  const p = actor.p, ticks = new Set(), rows = [];
+  p.barefoot(true);
+  const feet = [shoe(p, 'L'), shoe(p, 'R')];
+  for (const hz of [20, 30, 60]) {
+    const dt = 1 / hz;
+    let low = Infinity, frames = 0, knee = Infinity;
+    const g = {
+      t: 0, each(f) { ticks.add(f); return f; }, off(f) { ticks.delete(f); },
+      async wait(seconds) {
+        for (let i = 0; i < Math.ceil(seconds * hz); ++i) {
+          g.t += dt;
+          for (const update of ticks) update(dt);
+          p.update(dt, { pose: actor.pose, held: true, ...actor.st });
+          for (const { bone, points } of feet) {
+            bone.updateWorldMatrix(true, false);
+            const m = bone.matrixWorld.elements;
+            for (const v of points) low = Math.min(low, m[1]*v.x + m[5]*v.y + m[9]*v.z + m[13]);
+          }
+          frames++;
+        }
+      }
+    };
+    for (let i = 0; i < hz; i++) p.update(dt, { pose: 'idle', held: true, scene: true });
+    const L = limber(g, actor);
+    Object.assign(L.S.kneel, { sx: .51, nx: -.2, sz: -.22 });
+    await L.go('half', .8);
+    await L.go('kneel', .56);
+    await g.wait(.5);
+    for (const side of ['L', 'R']) knee = Math.min(knee, p.J['shin' + side].getWorldPosition(V()).y);
+    await L.go('half', .58);
+    await L.go('stand', .82);
+    await L.go('half', .8);
+    await L.go('squat', .6);
+    await L.go('plop', .38);
+    await g.wait(.4);
+    if (!(low > -.003 && knee > .045 && knee < .066)) throw Error('Lost footing at ' + hz + ' Hz: ' + [low, knee]);
+    rows.push({ frames, hz, low, knee });
+  }
+  return rows;
 }
