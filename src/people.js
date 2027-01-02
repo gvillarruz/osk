@@ -456,6 +456,23 @@ const EX = { mask: [.95, .16, .26, .66, .95, .205, .26, 0, .20, 0, .98], low: [.
 // Reduce a line to the mouth shapes that read at the text reveal speed.
 // Keep repeated vowels together, close on the lips and take a breath at commas.
 // Each key is [letter, opening, width, roundness].
+// Plan a few gestures from the words, once per line. Neighbouring short
+// phrases share a gesture, with a stronger beat on a stressed word.
+function speechBeats(text) {
+  const beats = [];
+  let start = 0;
+  for (const m of text.matchAll(/[a-z]+(?:['’][a-z]+)*/gi)) {
+    const word = m[0], loud = word.length > 1 && word === word.toUpperCase();
+    const phrase = text.slice(start, m.index);
+    start = m.index + word.length;
+    const last = beats[beats.length - 1];
+    if (last && !loud && !/[,.:;!?…—]/.test(phrase) && m.index - last.at < 42) continue;
+    const weight = loud ? 1 : !last ? .83 : /[.!?]/.test(phrase) ? .73 : .56;
+    if (last && m.index - last.at < 18) last.weight = Math.max(last.weight, weight);
+    else beats.push({ at: m.index + 1, weight });
+  }
+  return beats;
+}
 function speechKeys(text) {
   const keys = [];
   for (const m of text.toLowerCase().matchAll(/[bmp]+|[ouw]+|a+|[eiy]+|[fv]+|[,.:;!?…—]+/g)) {
@@ -697,7 +714,8 @@ export class Person {
     this.talk = .2;
     if (!this.line || this.line.text !== text || shown < this.line.shown) {
       const keys = speechKeys(text);
-      this.line = { text, keys, index: 0, hold: speechHold(keys[0]), release: 0, shown: 0 };
+      this.line = { text, keys, index: 0, hold: speechHold(keys[0]), release: 0, shown: 0,
+        beats: speechBeats(text), next: 0, age: Infinity, weight: 0, question: /[?]\s*$/.test(text) };
       this.holdEyes(.32);
     }
     // Borrow a blink that's nearly due for a breath between phrases.
@@ -705,7 +723,15 @@ export class Person {
     const prev = Math.floor(this.line.shown), next = Math.floor(shown);
     if (this.blinkT > 0 && this.blinkT < .78 && !this.eyeHold && next > prev &&
         next - prev <= 4 && /[,.:;!?…—]/.test(text.slice(prev, next))) this.blinkT = 0;
-    this.line.shown = shown;
+    const line = this.line;
+    while (line.next < line.beats.length && line.beats[line.next].at <= next) {
+      const beat = line.beats[line.next++];
+      if (next - prev <= 4) {
+        line.age = 0;
+        line.weight = beat.weight;
+      }
+    }
+    line.shown = shown;
   }
   holdEyes(seconds) {
     this.eyeHold = Math.max(this.eyeHold || 0, seconds);
@@ -994,6 +1020,21 @@ export class Person {
       const T = Y + clamp(this.fV * 2 / w - Math.sign(this.fV) * this.fJ * .5, -.4, .4); this.fW += (w * w * (T - this.fY) - 2 * w * this.fW) * dt; this.fY += this.fW * dt; this.fY = clamp(this.fY, Y - this.fL, Y + this.fL); this.fR = damp(this.fR || 0, sp > .3 ? clamp(this.fW / sp, -1, 1) : 0, 8, dt); if (Math.abs(j) > .015) { this.gd.L -= j / S; this.gd.R -= j / S; } } this.fU = (this.fY - Y) / S; }
     { const x = R.position.x - this.lp.x, y = this.fY - this.lp.y, z = R.position.z - this.lp.z; if (Math.abs(x) + Math.abs(y) + Math.abs(z) > 2.5) { this.vel.set(0, 0, 0); this.acc.set(0, 0, 0); this.hp.set(0, 0, 0); this.bp.set(0, 0, 0); this.hv.set(0, 0, 0); this.bv.set(0, 0, 0); this.hairTurn.ready = false; for (const s of this.strands) s.S.on = false; } else { const nx = x / h, ny = y / h, nz = z / h, k = 1 - Math.exp(-18 * dt); const ax = (nx - this.vel.x) * k, ay = (ny - this.vel.y) * k, az = (nz - this.vel.z) * k; this.vel.x += ax; this.vel.y += ay; this.vel.z += az; this.acc.set(ax / h, ay / h, az / h).clampLength(0, 60); } this.lp.copy(R.position); this.lp.y = this.fY; }
     const yaw = R.rotation.y, cy = Math.cos(yaw), sy = Math.sin(yaw), fwd = v => -v.x * sy - v.z * cy, rgt = v => v.x * cy - v.z * sy; const yr = clamp(st.yawRate || 0, -6, 6);
+    const landing = st.vy != null && !st.air && AIR.has(this.pose) && calm;
+    if (landing) {
+      // The stairs filter was treating a whole leap as a flight of steps.
+      // Rebase it on the actual landing instead of carrying that drop over.
+      this.fY = this.fO = R.position.y;
+      this.fW = this.fV = this.fJ = this.fD = this.fU = this.fR = 0;
+      this.gd.L = this.gd.R = 0;
+      this.ik = 1;
+      // Start with the foot that reached down, even when a spring pad
+      // changed the time in the air. Don't add a step to the landing sound.
+      this.ph = this.jumpSide === 1 ? .5 : 0;
+    }
+    if (st.vy != null && (pose === 'jump' || pose === 'fall') && !AIR.has(this.pose)) {
+      this.jumpSide = this.ph < .5 ? 1 : -1;
+    }
     if (pose !== this.pose) { this.settle = 0; if (this.pose === 'lie' && this.cw <= 0) this.woke = 1.1; if (AIR.has(this.pose) && !AIR.has(pose) && this.air > .12) this.sqV -= clamp(2 + this.air * 5, 2, 7.5); if (pose === 'jump') this.sqV += 3.4; this.pose = pose; } this.air = AIR.has(pose) ? this.air + dt : 0; this.settle = Math.min(1, this.settle + dt * 3.6); this.sqV += (-this.sq * 210 - this.sqV * 17) * dt; this.sq = clamp(this.sq + this.sqV * dt, -.5, .4);
     // Derive the planted part of the stride from speed and cadence. A
     // short walk used to take more steps per second than a brisk one.
@@ -1007,7 +1048,7 @@ export class Person {
     const E = turn > q0 ? .04 : Math.min(sp * duty / (rate * S), (o.th + o.sh) * 1.1);
     this.stance = duty;
     const ph = this.ph, cs = Math.cos(ph * TAU), sn = Math.sin(ph * TAU), bob = Math.cos((ph - duty / 2) * TAU * 2);
-    this.strike = calm && sp >= .5 && !st.air && !this.cw
+    this.strike = calm && sp >= .5 && !st.air && !this.cw && !landing
       ? (ph < last ? 'L' : last < .5 && ph >= .5 ? 'R' : null) : null;
     this.lean = damp(this.lean, clamp(fwd(this.acc) * .016, -.2, .24), 9, dt); const side = clamp(yr * Math.min(sp, 6.5) * .017, -.24, .24);
     // lo: how much of the gladness has gone out of them. It drags at the feet, lets the arms hang and brings the head down
@@ -1016,6 +1057,18 @@ export class Person {
     if (!calm) this.fromGesture = null;
     const A = { off: 0, hy: 0, px: 0, hx: 0, hz: 0, ht: 0, sx: 0, sy: 0, sz: 0, nx: 0, ny: 0, nz: 0, lL: 0, lR: 0, kL: -.05, kR: -.05, tL: 0, tR: 0, lLz: 0, lRz: 0, aL: 0, aR: 0, aLz: -.13, aRz: .13, aLy: 0, aRy: 0, fL: .2, fR: .2, uL: 0, uR: 0, wL: 0, wR: 0, rollL: 0, rollR: 0, over: 0 };
     let ik = calm ? 1 : 0; const talk = this.talk > 0;
+    // Follow the reveal cursor, not the length of time the text stays
+    // on screen. Lead with the shoulder, then unfold the elbow and wrist.
+    const phrase = talk && this.line;
+    if (phrase) phrase.age += dt;
+    const age = phrase ? phrase.age * (kid ? 1.13 : old ? .81 : 1) : 0;
+    const strength = phrase ? phrase.weight : 0;
+    const beat = strength * smooth(0, .22, age) * smooth(.95, .36, age);
+    const trail = strength * smooth(.08, .36, age) * smooth(1.04, .46, age);
+    const accent = beat - .62 * trail;
+    let catchAir = 0;
+    const liftHand = pose === 'sit' && !st.restKnees && !this.hands.R && !this.clip
+      ? beat * (1 - smooth(.35, .65, this.cu || 0)) : 0;
     if (calm) {
       const amp = lerp(.52, 1.06, smooth(1.7, 5.4, q0)) * mv, jog = smooth(1.8, 3.4, q0);
       // By sprint speed the knee is already forward in the last quarter
@@ -1044,7 +1097,10 @@ export class Person {
       if (pw > .01) { const f = Math.sin(t * 7) * .04; A.aLz = lerp(A.aLz, -1.52 + side * 1.7 + f, pw); A.aRz = lerp(A.aRz, 1.52 + side * 1.7 - f, pw); A.aL = lerp(A.aL, -.30 + ca * .20, pw); A.aR = lerp(A.aR, .22 - ca * .20, pw); A.aLy *= 1 - pw; A.aRy *= 1 - pw; A.fL = lerp(A.fL, .10, pw); A.fR = lerp(A.fR, .10, pw); A.wL = lerp(A.wL, 0, pw); A.wR = lerp(A.wR, 0, pw); A.sy *= 1 - .75 * pw; A.hz += side * .7 * pw; A.nx -= .08 * pw; A.m = Math.max(A.m || 0, .45 * pw); }
       // Standing about: weight drifts from foot to foot
       A.px += n1 * .02 * still; A.hz += -n1 * .035 * still; A.sz += n1 * .045 * still; A.sy += n2 * .05 * still; A.uL += br * .9; A.uR += br * .9;
-      if (kid) { A.aLz -= .05 * still; A.aRz += .05 * still; A.hx += .02 * still; const b = this.fid(t, 9.5, 0); if (still > .9 && b > 0 && lo < .35) { A.hy += .03 * Math.abs(Math.sin(b * 9)); A.aLz -= .3 * Math.sin(b * PI); A.aRz += .3 * Math.sin(b * PI); } const hb = this.fid(t, 23, 14, 6.5), hk = smooth(0, .14, hb) * smooth(1, .86, hb) * still * (lo < .35 ? 1 : 0); if (hk > 0 && !talk) { const r = Math.sin(hb * 24) * hk; A.aL -= .58 * hk; A.aR -= .58 * hk; A.aLy += .75 * hk; A.aRy -= .75 * hk; A.fL -= .3 * hk; A.fR -= .3 * hk; A.uL += .07 * hk; A.uR += .07 * hk; A.sy += r * .30; A.sx -= .07 * hk; A.hy += .010 * r; A.nx -= .16 * hk; A.nz += r * .10; } } else if (old) { A.hx += .1; A.nx -= .06; A.aL += .42 * still; A.aR += .42 * still; A.aLy -= .55 * still; A.aRy += .55 * still; A.fL += .95 * still; A.fR += .95 * still; } else { const b = Math.sin(clamp(this.fid(t, 13, 3)) * PI) * still; A.aR += .25 * b; A.fR += 1.9 * b; A.aRy += .75 * b; const c = Math.sin(clamp(this.fid(t, 17, 9)) * PI) ** .5 * still; A.aLz -= .55 * c; A.fL += 1.35 * c; A.aL -= .35 * c; A.aLy -= .7 * c; }
+      // Save the idle flourishes for free play. Otherwise the hands
+      // can suddenly go behind the back or up to the face mid-sentence.
+      const idle = talk || this.listening || this.inScene || st.scene || this.clip ? 0 : still;
+      if (kid) { A.aLz -= .05 * still; A.aRz += .05 * still; A.hx += .02 * still; const b = this.fid(t, 9.5, 0); if (idle > .9 && b > 0 && lo < .35) { A.hy += .03 * Math.abs(Math.sin(b * 9)); A.aLz -= .3 * Math.sin(b * PI); A.aRz += .3 * Math.sin(b * PI); } const hb = this.fid(t, 23, 14, 6.5), hk = smooth(0, .14, hb) * smooth(1, .86, hb) * idle * (lo < .35 ? 1 : 0); if (hk > 0 && !talk) { const r = Math.sin(hb * 24) * hk; A.aL -= .58 * hk; A.aR -= .58 * hk; A.aLy += .75 * hk; A.aRy -= .75 * hk; A.fL -= .3 * hk; A.fR -= .3 * hk; A.uL += .07 * hk; A.uR += .07 * hk; A.sy += r * .30; A.sx -= .07 * hk; A.hy += .010 * r; A.nx -= .16 * hk; A.nz += r * .10; } } else if (old) { A.hx += .1; A.nx -= .06; A.aL += .42 * still; A.aR += .42 * still; A.aLy -= .55 * still; A.aRy += .55 * still; A.fL += .95 * still; A.fR += .95 * still; } else { const b = Math.sin(clamp(this.fid(t, 13, 3)) * PI) * idle; A.aR += .25 * b; A.fR += 1.9 * b; A.aRy += .75 * b; const c = Math.sin(clamp(this.fid(t, 17, 9)) * PI) ** .5 * idle; A.aLz -= .55 * c; A.fL += 1.35 * c; A.aL -= .35 * c; A.aLy -= .7 * c; }
       // Acting: each feeling has its own gesture. It lands with the line, eases, and comes back now and then for emphasis
       {
         const e = this.expr, F = ACT[e] || ACT.calm, scene = this.inScene || st.scene;
@@ -1064,18 +1120,24 @@ export class Person {
         }
         this.wasTalk = talk;
         this.actT += dt;
-        const c = this.actT % 3.6, bump = smooth(0, .38, c) * smooth(2.7, 1.5, c);
-        const goal = talk ? lerp(F.rest, 1, bump) : scene ? F.keep || 0 : 0;
-        const w = this.actW = damp(this.actW || 0, goal * still, talk ? 7 : 3.5, dt);
+        const rest = scene ? F.keep || 0 : 0;
+        const speaking = phrase && phrase.next && phrase.shown < phrase.text.length;
+        const base = speaking ? Math.max(rest, .72 * F.rest) : rest;
+        const goal = lerp(base, 1, beat);
+        const w = this.actW = damp(this.actW || 0, goal * still, goal > this.actW ? 9 : 4.7, dt);
         if (w > .004) {
           const a = F(t, kid, old, this.actN & 1);
           for (const n in a) A[n] = ABS.has(n) ? lerp(A[n], a[n], w) : A[n] + a[n] * w;
-          if (talk) {
-            const beat = (Math.sin(t * 5.3) * .5 + Math.sin(t * 3.1 + 1) * .5) * w;
-            A.fR += beat * .13; A.fL -= beat * .09; A.wR += beat * .22; A.wL -= beat * .14;
-            A.nx += (Math.sin(t * 6.1) * .035 + Math.sin(t * 3.3) * .03) * still;
-            A.nz += Math.sin(t * 1.7) * .05 * still;
-            A.sy += Math.sin(t * 1.3) * .05 * still;
+          if (talk && !this.clip) {
+            const right = (a.fR || 0) >= (a.fL || 0);
+            const sign = right ? 1 : -1;
+            const arm = accent * w;
+            A.fR += (right ? .16 : -.055) * arm;
+            A.fL += (right ? -.055 : .16) * arm;
+            A.wR -= (right ? .20 : .07) * trail * w;
+            A.wL -= (right ? .07 : .20) * trail * w;
+            A.sy += sign * .06 * arm;
+            A.nz += sign * .045 * trail * still;
           }
         }
         if (this.fromGesture) {
@@ -1083,8 +1145,7 @@ export class Person {
           if (!scene || mix === 1) this.fromGesture = null;
           else for (const n of GESTURE_JOINTS) A[n] = lerp(this.fromGesture[n], A[n], mix);
         }
-        // Listening: small nods, and now and then a tilt of the head
-        if (!talk && this.listening) { const b = this.fid(t, 4.3 + this.o.hip, this.ph0 ||= Math.random() * 4, 1.1); if (b > 0) A.nx += .13 * Math.sin(b * PI) * Math.abs(Math.sin(b * TAU)) * still; A.nz += Math.sin(t * .55 + this.ph0) * .055 * still; } }
+      }
     }
     const hipG = o.hip - .08; // how far the hips drop to sit on the ground
     switch (pose) {
@@ -1107,8 +1168,52 @@ export class Person {
       case 'shy': A.nx += .26; A.aL = A.aR = .42; A.fL = A.fR = 1.15; A.aLy = -.62; A.aRy = .62; A.nz = Math.sin(t * .8) * .08; A.sy += Math.sin(t * 1.1) * .16; A.uL = A.uR = .1; break;
       case 'kneel': ik = 0; A.off = -(o.hip - o.th - .073); A.lL = .1; A.lR = .02; A.kL = -1.59; A.kR = -1.51; A.tL = A.tR = -.95; A.lLz = -.1; A.lRz = .1; A.aL = .5; A.aR = .5; A.fL = A.fR = .8; A.aLy = -.3; A.aRy = .3; A.sx = .08 + br; A.sz = Math.sin(t * .8) * .02; break;
       case 'kneelhug': ik = 0; A.off = -(o.hip - o.th - .073); A.lL = .1; A.lR = .02; A.kL = -1.59; A.kR = -1.51; A.tL = A.tR = -.95; A.lLz = -.14; A.lRz = .14; A.aL = 1.32; A.aR = 1.22; A.aLy = -.55; A.aRy = .55; A.fL = .95; A.fR = 1.1; A.sx = .12 + br; A.nx = .1; A.nz = .26; A.sz = Math.sin(t * 1.0) * .04; break;
-      case 'jump': A.lL = 1.15; A.lR = -.2; A.kL = -1.45; A.kR = -.55; A.tL = -.35; A.tR = -.75; A.aL = -.55; A.aR = 1.25; A.aLz = -.75; A.aRz = .5; A.fL = .7; A.fR = .55; A.hx = .1; A.sx = -.05; A.nx = -.18; A.uL = A.uR = .15; break;
-      case 'fall': { const f = Math.sin(t * 12); A.lL = .55; A.lR = -.05; A.kL = -.85; A.kR = -.6; A.tL = A.tR = -.5; A.aLz = -1.75 + f * .16; A.aRz = 1.75 - f * .16; A.fL = A.fR = .4; A.uL = A.uR = .22; A.hx = .1; A.nx = .12; break; }
+      case 'jump':
+      case 'fall': {
+        if (st.vy == null) {
+          // The scripted leaps set their own timing and leading foot.
+          if (pose === 'jump') {
+            A.lL = 1.15; A.lR = -.2; A.kL = -1.45; A.kR = -.55; A.tL = -.35; A.tR = -.75;
+            A.aL = -.55; A.aR = 1.25; A.aLz = -.75; A.aRz = .5; A.fL = .7; A.fR = .55;
+            A.hx = .1; A.sx = -.05; A.nx = -.18; A.uL = A.uR = .15;
+          } else {
+            const f = Math.sin(t * 12);
+            A.lL = .55; A.lR = -.05; A.kL = -.85; A.kR = -.6; A.tL = A.tR = -.5;
+            A.aLz = -1.75 + f * .16; A.aRz = 1.75 - f * .16;
+            A.fL = A.fR = .4; A.uL = A.uR = .22; A.hx = .1; A.nx = .12;
+          }
+          break;
+        }
+        // Let the leading knee float up before the hands open out for
+        // balance. Time extension by the remaining drop, including bounces.
+        const side = this.jumpSide || -1;
+        const coast = smooth(5, -2, st.vy);
+        const down = Math.max(0, -st.vy);
+        const gravity = 21; // same descent as Player.onFoot
+        const contact = (Math.sqrt(down * down + 2 * gravity * st.clearance) - down) / gravity;
+        const reach = smooth(.34, .045, contact) * smooth(0, -2, st.vy);
+        const rise = 1 - coast, open = coast * (1 - .8 * reach);
+        catchAir = open;
+        const power = .65 + .35 * mv;
+        A.hx = .10 + .06 * reach;
+        A.sx = -.064 * rise + .085 * reach;
+        A.nx = -.17 * rise + .09 * open;
+        A.sy = side * .17 * rise * power;
+        A.sz = side * .064 * open;
+        for (const k of ['L', 'R']) {
+          const sign = k === 'L' ? -1 : 1, lead = sign === side;
+          A['l' + k] = lead ? .19 + power * (1.04 * rise + .64 * open) : -.27 * rise + .10 * reach;
+          A['k' + k] = lead ? -.31 - power * (1.12 * rise + .72 * open) : -.32 - .53 * rise - .69 * open;
+          A['t' + k] = lead ? -.16 * rise + .11 * reach : -.62 * rise - .35 * open;
+          A['a' + k] = (lead ? -.54 : 1.32) * rise * power + (lead ? .12 : .31) * open + .27 * reach;
+          A['a' + k + 'z'] = sign * ((lead ? .70 : .42) + .96 * open + .08 * reach);
+          A['u' + k] = .13 * rise + .19 * open;
+          A['f' + k] = .34 + (lead ? .32 : .47) * rise + .17 * reach;
+          A['w' + k] = -.27 * open - (lead ? .15 : .06) * rise;
+          A['roll' + k] = -sign * .33 * open;
+        }
+        break;
+      }
       case 'glide': { const f = Math.sin(t * 2.1), g = clamp(sp / 6); A.aR = 2.8; A.fR = .1; A.aRz = .58; A.uR = .35; A.aLz = -1.35 + f * .12; A.aL = .25; A.fL = .3; A.wL = -.3; A.lL = .15 - g * .5 + f * .13; A.lR = -.25 - g * .5 - Math.sin(t * 2.6) * .15; A.kL = -.95 - f * .1; A.kR = -.42 + f * .12; A.tL = A.tR = -.65; A.hx = .1 + .28 * g; A.sx = -.12; A.nx = -.22; A.hz = Math.sin(t * 1.6) * .05 + side * 1.3; A.sz = -.06 + Math.sin(t * 1.6 + .8) * .04; break; }
       case 'crouch': A.off = -o.hip * .33; A.hx = .55; A.sx = .28; A.nx = -.68; A.aL = .62 - cs * .35 * mv; A.aR = .62 + cs * .35 * mv; A.fL = A.fR = .95; A.sy = -cs * .16 * mv; A.hz = 0; break;
       case 'climb': { this.ph = (this.ph + (st.climb || 0) * dt * .56 + 1) % 1; const k = Math.sin(this.ph * TAU); A.aL = 2.42 + k * .5; A.aR = 2.42 - k * .5; A.fL = .62 - k * .5; A.fR = .62 + k * .5; A.lL = 1.0 - k * .52; A.lR = 1.0 + k * .52; A.kL = -1.45 + k * .5; A.kR = -1.45 - k * .5; A.tL = .35; A.tR = .35; A.lLz = -.22; A.lRz = .22; A.nx = -.38; A.sz = k * .09; A.hz = -k * .08; A.uL = .15 + k * .2; A.uR = .15 - k * .2; break; }
@@ -1120,12 +1225,40 @@ export class Person {
         // cu: 0 is a comfortable sit with the legs half out in front and a hand on each knee; 1 is curled up small behind them
         const cg = st.curl ?? (this.lo > .30 || /^(low|sad|cry|hurt|empty)$/.test(this.expr) ? 1 : 0), cu = this.cu = this.cu == null || this.settle < .05 ? cg : damp(this.cu, cg, 1.8, dt), w = Math.sin(t * .9) * .012, sw = Math.sin(t * .62), q = 1 - cu; Object.assign(A, onGround(o, cu, { tL: (.46 + .16 * sw) * q, tR: (.20 - .12 * sw) * q })); A.sx = lerp(.10, .22, cu) + br + w; A.nx += lerp(-.03, .04, cu);
         A.lLz = lerp(-.13, -.05, cu); A.lRz = lerp(.13, .05, cu); A.aL = .95; A.aR = .90; A.aLy = .10; A.aRy = -.10; A.aLz = -.20; A.aRz = .20; A.fL = .55; A.fR = .60; A.sz = Math.sin(t * .5) * .02;
-        // One hand talks; the other stays where it is
-        if (talk) { A.nx += Math.sin(t * 5.7) * .04; A.nz += Math.sin(t * 1.9) * .04; }
-        if (talk && !st.restKnees) { A.aR = 1.02 + Math.sin(t * 3.1) * .12; A.aRy = .16; A.aRz = .34; A.fR = 1.22 + Math.sin(t * 5.3) * .20; A.wR = -.25 + Math.sin(t * 4.4) * .25; } break; }
-        A.off = -hipG + (kid ? .075 : .14); A.hx = -.04; A.sx = .06 + br; A.lL = 1.5; A.lR = 1.38; A.kL = -1.35 + Math.sin(t * 1.6) * .08; A.kR = -1.5 - Math.sin(t * 1.6 + 1) * .08; A.lLz = -.08; A.lRz = .08; A.tL = A.tR = -.1; A.aL = .52; A.aR = .48; A.aLy = -.2; A.aRy = .2; A.fL = A.fR = .62; A.sz = Math.sin(t * .5) * .03; if (st.seat) { const r = old ? .064 : .052, drop = clamp((st.seat / S + r - (o.hip - o.th)) / o.th, -.2, .9), a = Math.acos(drop); A.off = -o.hip + .008 + r; A.hx = -.02; A.sx = .09 + br; A.lL = a + .015; A.lR = a - .015; A.kL = -a + .10; A.kR = -a - .06; A.tL = -.10; A.tR = .06; } if (talk && !st.seat) { A.aR += .3 + Math.sin(t * 2.6) * .2; A.fR += .6; A.nx += Math.sin(t * 5.7) * .04; } break;
+        // Use the same envelope to lift the arm and ease off its knee
+        // target. The left palm stays planted through the whole line.
+        A.aR += liftHand * (.12 + .08 * accent);
+        A.aRy += liftHand * .06;
+        A.aRz += liftHand * .16;
+        A.fR += liftHand * (.73 + .16 * accent);
+        A.wR -= liftHand * (.19 + .16 * trail);
+        break; }
+        A.off = -hipG + (kid ? .075 : .14); A.hx = -.04; A.sx = .06 + br; A.lL = 1.5; A.lR = 1.38; A.kL = -1.35 + Math.sin(t * 1.6) * .08; A.kR = -1.5 - Math.sin(t * 1.6 + 1) * .08; A.lLz = -.08; A.lRz = .08; A.tL = A.tR = -.1; A.aL = .52; A.aR = .48; A.aLy = -.2; A.aRy = .2; A.fL = A.fR = .62; A.sz = Math.sin(t * .5) * .03; if (st.seat) { const r = old ? .064 : .052, drop = clamp((st.seat / S + r - (o.hip - o.th)) / o.th, -.2, .9), a = Math.acos(drop); A.off = -o.hip + .008 + r; A.hx = -.02; A.sx = .09 + br; A.lL = a + .015; A.lR = a - .015; A.kL = -a + .10; A.kR = -a - .06; A.tL = -.10; A.tR = .06; } if (!st.seat) { A.aR += .34 * liftHand; A.fR += .66 * liftHand; } break;
       case 'lie': A.hx = -1.5; A.off = -(o.hip - .1); A.aLz = -.75; A.aRz = 1.9; A.fR = .5; A.aL = .15; A.lL = .28; A.kL = -.62; A.lR = -.02; A.kR = -.1; A.tL = A.tR = -.4; A.nz = .22; A.nx = .1; A.sx = br * 1.4; break;
       case 'cling': A.aL = A.aR = 2.55; A.fL = A.fR = .2; A.uL = A.uR = .3; A.lL = .35 + Math.sin(t * 4.4) * .3; A.lR = .1 - Math.sin(t * 4.4) * .3; A.kL = A.kR = -.7; A.tL = A.tR = -.5; A.nx = .25; A.sz = Math.sin(t * 2.2) * .08; break;
+    }
+    if (st.vy != null && calm && !st.air) {
+      // Carry the compression up through the shoulders, then let the
+      // forearms swing forward as the knees absorb the landing.
+      const load = clamp(-this.sq * 6);
+      A.hx += .11 * load;
+      A.sx += .12 * load;
+      A.nx -= .085 * load;
+      A.fL += .18 * load;
+      A.fR += .18 * load;
+    }
+    // A question lifts the chin. Give the listener one delayed response,
+    // after the emphasis, while the speaker's eyes hold the same target.
+    if ((pose === 'idle' || pose === 'talk' || pose === 'sit') && !this.clip) {
+      if (phrase) {
+        const asking = phrase.question && phrase.next === phrase.beats.length;
+        A.nx += still * (asking ? -.082 * trail : .105 * accent);
+      } else if (this.listening && this.heard) {
+        const reply = this.heard, delay = reply.age - (kid ? .22 : old ? .40 : .30);
+        const nod = smooth(0, .19, delay) * smooth(.62, .21, delay) * reply.weight * still;
+        if (reply.question) A.nz += .075 * nod;
+        else A.nx += .085 * nod;
+      }
     }
     { const l = this.lnW = damp(this.lnW || 0, st.lean || 0, 1.7, dt); if (Math.abs(l) > .004) { A.sz += -l * .15; A.nz += -l * .34; A.nx += .07 * Math.abs(l); A.hz += -l * .03; } }
     A.m = A.m || 0; A.hug = A.hug || 0; A.rub = A.rub || 0; A.sh = A.sh || 0; A.ro = A.ro || 0; A.qL = A.qL || 0; A.qR = A.qR || 0; A.yL = A.yL || 0; A.yR = A.yR || 0; let spin = 0, lift = 0;
@@ -1283,7 +1416,13 @@ export class Person {
     }
     // Aim the palms after posing both legs. On a cut to a seated pose,
     // last frame's standing shins can be half a metre below the new knees.
-    const hug = pose === 'sit' && st.flat && !this.clip && !st.free; if (hug && !this.hugH) this.hugH = Object.fromEntries(['L', 'R'].map(k => [k, this.kneeH(k)])); for (const k of ['L', 'R']) { const h = this.hands[k] || (hug ? this.hugH[k] : null); if (hug && !this.hands[k]) h.w = !st.restKnees && k === 'R' && talk && (this.cu || 0) < .6 && Math.sin(t * 1.1) > -.35 ? .06 : 1; this.hw[k] = damp(this.hw[k], h ? h.w ?? 1 : 0, h ? h.rate : this.hl[k]?.back ?? 8, dt); if (h) this.hl[k] = h;
+    const hug = pose === 'sit' && st.flat && !this.clip && !st.free;
+    if (hug && !this.hugH) this.hugH = Object.fromEntries(['L', 'R'].map(k => [k, this.kneeH(k)]));
+    for (const k of ['L', 'R']) {
+      const h = this.hands[k] || (hug ? this.hugH[k] : null);
+      if (hug && !this.hands[k]) h.w = k === 'R' ? 1 - .94 * liftHand : 1;
+      this.hw[k] = damp(this.hw[k], h ? h.w ?? 1 : 0, h ? h.rate : this.hl[k]?.back ?? 8, dt);
+      if (h) this.hl[k] = h;
       // A riding hand is the base pose. Authored gestures, props and reaches
       // lift just the hands they need, then settle back onto the same scale.
       if (st.ride) {
@@ -1303,12 +1442,19 @@ export class Person {
       // swing and relaxes as it drops. Leave placed hands to their grips.
       const stride = pose === 'idle' && !this.clip && !st.ride
         ? mv * (1 - Math.max(this.pw || 0, this.bw || 0, this.kw || 0)) : 0;
-      const curl = stride * (.074 + .12 * smooth(.9, 3.9, q0) + .40 * run);
+      // Let the fingers relax after the wrist. Placed hands and prop
+      // grips retain their authored shapes.
+      const gesture = !this.clip && !st.ride && (pose === 'idle' || pose === 'talk')
+        ? trail * still : 0;
+      const curl = stride * (.074 + .12 * smooth(.9, 3.9, q0) + .40 * run)
+        + gesture * (this.expr === 'worry' || this.expr === 'sad' ? .36 : .14);
+      const splay = .52 * catchAir + .25 * gesture;
       const follow = stride * (.042 + .05 * run) * Math.cos(TAU * (ph + .17 * run - .08));
-      curlHand(this, 'L', this.hands.L?.curl ?? (curl - follow) * (1 - clamp(this.hw.L)), dt);
+      curlHand(this, 'L', this.hands.L?.curl ?? (curl - follow) * (1 - clamp(this.hw.L)),
+        dt, false, this.hands.L || this.hw.L > .01 ? 0 : splay);
       const freeR = !prop && !this.hands.R && !st.ride;
       const waving = freeR && (pose === 'wave' || this.clip?.n === 'wave');
-      const fan = waving ? .76 + .16 * Math.sin(t * 8.5 - 1.2) : 0;
+      const fan = waving ? .76 + .16 * Math.sin(t * 8.5 - 1.2) : freeR && this.hw.R < .01 ? splay : 0;
       curlHand(this, 'R', prop ? 1 : this.hands.R?.curl ?? (curl + follow) * (1 - clamp(this.hw.R)),
         dt, freeR && pose === 'point', fan);
       this.limbs.update(dt);

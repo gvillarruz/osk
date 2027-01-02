@@ -60,20 +60,32 @@ export async function testCoat() {
   }
   // Pivot in place across the angle wrap, reverse, stop, then cut.
   // The free hem follows the pivot even when linear velocity is zero.
-  const state = p.limbs.net.motion;
+  const net = p.limbs.net, state = net.motion;
+  const back = ((net.NT - 1) * net.NA + Math.floor(net.NA / 2)) * 3;
+  const hem = V();
+  let before, reversal, after;
   for (const rate of [0, 4, -4, 0]) {
     for (let i = 0; i < 24; i++) {
       p.root.rotation.y = Math.atan2(Math.sin(p.root.rotation.y + rate / 30), Math.cos(p.root.rotation.y + rate / 30));
       p.update(1 / 30, { pose: 'idle', speed: 0, yawRate: rate });
+      // Measure the centre stitch in belt space rather than counting
+      // hip rotation as a swing of the hem. After reversing, the heavy
+      // edge should keep moving on the old side for at least 100 ms.
+      hem.fromArray(net.P, back).applyMatrix4(p.limbs.I.hips);
+      if (rate === 4 && i === 23) before = hem.x;
+      if (rate === -4 && i === 2) reversal = hem.x;
+      if (rate === -4 && i === 23) after = hem.x;
       const depth = measure();
       if (depth > peak) { peak = depth; worst = 'pivot frame ' + i; }
       frames++;
     }
     if (rate ? state.twist * Math.sign(rate) < .10 : Math.abs(state.twist) > .002) throw Error('Coat failed to follow pivot');
   }
+  if (!(before < -.01 && reversal < -.005 && after > .01 && Math.abs(hem.x) < .007))
+    throw Error('Coat snapped or failed to settle after turning');
   p.root.rotation.y += Math.PI;
   p.update(1 / 30, { pose: 'idle', speed: 0 });
-  if (state.twist !== 0) throw Error('Hard cut spun the hem');
+  if (state.twist !== 0 || state.trail !== 0 || state.drift !== 0) throw Error('Hard cut spun the hem');
   frames++;
   if (peak > 2) throw Error(`Juniper ${worst}: leg through coat by ${peak.toFixed(2)} mm`);
   return { who: p.who, frames, maxDepthMm: peak };

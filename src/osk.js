@@ -17,7 +17,7 @@ vec3 mossy(vec3 w){ vec3 a=facing(w),f=floorTone(w,a); f*=.72+.50*tri(w,a,5.2); 
 `;
 const HID = '{ if(uCamo>.004){ float l=dot(diffuseColor.rgb,vec3(.3,.6,.1)),e=smoothstep(0.,.3,uCamo*1.3-vn(vWP.xz*1.7+vWP.y)*.3); diffuseColor.rgb=mix(diffuseColor.rgb,floorTone(vWP,facing(vWP))*(.52+1.45*l),e*.84); } }';
 const skinned = o => toon({ ...o, uniforms: { ...(o.uniforms || {}), ...CAMO }, fhead: CAMH + (o.fhead || ''), frag: (o.frag || '') + HID });
-const BONES = ['body', 'chest', 'neck', 'head', 'hip', 't0', 't1', 't2', 't3', 't4', 't5', 'legFL', 'shinFL', 'legFR', 'shinFR', 'legBL', 'shinBL', 'legBR', 'shinBR'], B = Object.fromEntries(BONES.map((n, i) => [n, i]));
+const BONES = ['body', 'chest', 'neck', 'head', 'hip', 't0', 't1', 't2', 't3', 't4', 't5', 'legFL', 'shinFL', 'legFR', 'shinFR', 'legBL', 'shinBL', 'legBR', 'shinBR', 'pawFL', 'pawFR', 'pawBL', 'pawBR'], B = Object.fromEntries(BONES.map((n, i) => [n, i]));
 const FRONT = [[-1.0, .5, 'chest'], [-2.35, .42, 'neck'], [-3.2, .2, 'head']], REAR = [[1.0, .5, 'hip'], [2.35, .42, 't0'], [3.25, .34, 't1'], [4.09, .32, 't2'], [4.86, .3, 't3'], [5.57, .28, 't4'], [6.21, .24, 't5']];
 // Weights along the spine
 const spineW = z => { const ch = z < 0 ? FRONT : REAR, s = z < 0 ? -1 : 1, f = ch.map(([b, h]) => smooth(s * b - h, s * b + h, s * z)), w = [[B.body, 1 - f[0]]]; for (let i = 0; i < ch.length; i++) w.push([B[ch[i][2]], f[i] * (1 - (f[i + 1] ?? 0))]); return w; };
@@ -303,11 +303,76 @@ vec3 headCol(vec3 q,vec3 b){ vec3 c=b; float ax=abs(q.x),aa=max(fwidth(q.y),fwid
 const sculpt = (x, y, z) => { const f = Math.max(0, -z), k = smooth(.22, 1, f), ax = Math.abs(x), ck = Math.exp(-((ax - .72) ** 2) / .06 - ((y + .28) ** 2) / .08 - ((z + .45) ** 2) / .16); return V(x * .83 * (1 - .49 * k) + Math.sign(x) * ck * .10, y * .77 * (1 - .47 * k) - .17 * k + .05 * Math.exp(-((z + .9) ** 2) / .03), z * .82 - k * .80 - ck * .03); };
 // Moods: eye open, smile in the eyes, brow slant (+ worried), pupil, mouth curl, mouth open, blush, ears (+ up, - drooped), leaf ruffle, wet eyes
 const MOOD = { yawn: [0, .55, .5, 1, .4, 0, .7, -.55, .30, .15], ouch: [0, .25, 1.2, 1, -.6, .30, .2, -.8, .28, .3], calm: [1.0, .04, .08, 1.08, .5, 0, .2, 0, 0, 0], happy: [.0, 1, .1, 1, 1.15, .35, 1, .5, .32, 0], glad: [1.02, .20, .16, 1.18, 1, .25, .8, .4, .15, 0], wow: [1.1, 0, .35, 1.22, .3, .55, .4, .85, .4, 0], sad: [.62, .06, 1.1, 1.18, -.75, 0, .15, -1, -.02, .85], worry: [.94, 0, .95, 1.18, -.3, 0, .1, -.45, .1, .2], sleep: [0, 0, 0, 1, .55, 0, .45, -.25, 0, 0], brave: [.88, 0, -.7, .95, .3, 0, .2, .55, .3, 0], tender: [0, .95, .35, 1.1, .95, 0, .8, -.1, .08, .35] };
+// Walk and gallop in the slope frame, independent of the rider and
+// collision rig. A separate ankle lets the sole stay flat during support.
+class Paw {
+  constructor(J, name) {
+    this.name = name;
+    this.front = name[0] === 'F';
+    this.left = name[1] === 'L';
+    this.leg = J['leg' + name];
+    this.shin = J['shin' + name];
+    this.paw = J['paw' + name];
+    this.length = -this.paw.position.y;
+    this.inv = new THREE.Matrix4();
+    this.ankle = V();
+    this.knee = V();
+    this.down = V(0, -1, 0);
+    this.turn = new THREE.Quaternion();
+    this.lower = new THREE.Quaternion();
+    this.sole = new THREE.Quaternion();
+    this.axis = V(1, 0, 0);
+  }
+  step(K, rest, phase) {
+    const { name, leg, shin, paw, front, left, length } = this;
+    leg.rotation.set(K[name], 0, K['s' + name]);
+    shin.rotation.set(K['k' + name], 0, 0);
+    paw.quaternion.identity();
+    shin.position.y = -.85;
+    paw.position.y = -length;
+    // Release just the affected limb for a paw wave, scratch or jump.
+    const gesture = Math.abs(K[name] - rest[name]) + Math.abs(K['k' + name] - rest['k' + name]);
+    const blend = K.planted * (1 - smooth(0, .34, gesture));
+    if (blend < .001) return;
+    const { stepLength: stride, stepLift: move, gallop: run } = K;
+    const offset = front ? (left ? 0 : lerp(.5, .12, run)) : (left ? lerp(.75, .52, run) : lerp(.25, .62, run));
+    const p = phase + offset - Math.floor(phase + offset);
+    const duty = Math.min(.62, 1.19 / Math.max(.1, stride));
+    const q = clamp((p - duty) / (1 - duty));
+    const lift = Math.sin(q * PI) ** 2 * move;
+    // Match both position and speed as the heel leaves the ground.
+    const z = stride * (p - .5 * duty - q*q*(3 - 2*q));
+    const roll = lift * (.64 * q - .45);
+    const parent = leg.parent, spine = parent.parent;
+    // Cancel the breathing scale at the pad, not just at the ankle.
+    const height = .312 * spine.scale.y + lift * lerp(.36, .53, run);
+    this.inv.multiplyMatrices(spine.matrix, parent.matrix).invert();
+    const goal = this.ankle.set(leg.position.x, height, (front ? -1.6 : 1.5) + z)
+      .applyMatrix4(this.inv).sub(leg.position);
+    // Bend the front elbow back and the hind knee forward. The crook
+    // deepens as the leg shortens, without a snap at full extension.
+    const reach = Math.max(.001, goal.length()), f = .85 / (.85 + length);
+    const bend = (.025 + .15 * lift + .14 * smooth(1.14, .68, reach)) * (front ? 1 : -1);
+    const knee = this.knee.copy(goal).multiplyScalar(f);
+    knee.z += bend * -goal.y / reach;
+    knee.y += bend * goal.z / reach;
+    shin.position.y = lerp(-.85, -knee.length(), blend);
+    paw.position.y = lerp(-length, -goal.sub(knee).length(), blend);
+    const upper = this.turn.setFromUnitVectors(this.down, knee.normalize());
+    const lower = this.lower.setFromUnitVectors(this.down, goal.normalize());
+    leg.quaternion.slerp(upper, blend);
+    shin.quaternion.slerp(upper.invert().multiply(lower), blend);
+    const flat = this.sole.copy(spine.quaternion).multiply(parent.quaternion).multiply(lower).invert();
+    flat.multiply(upper.setFromAxisAngle(this.axis, roll));
+    paw.quaternion.slerp(flat, blend);
+  }
+}
+
 export class Osk {
   constructor() {
     const root = this.root = new THREE.Group(), J = this.J = {}, j = (n, p, x, y, z) => { const q = new THREE.Bone(); q.position.set(x, y, z); q.rotation.order = 'YXZ'; (p ? J[p] : lie).add(q); J[n] = q; return q; }; const lie = this.lie = new THREE.Group(); lie.rotation.order = 'YXZ'; root.add(lie); this.gd = { p: 0, r: 0, y: 0, t: 0, h: 0, x: 1e9, z: 0 };
     j('body', null, 0, 1.85, 0); j('chest', 'body', 0, .02, -1.0); j('neck', 'chest', 0, .1, -1.35); j('head', 'neck', 0, .16, -.95); j('hip', 'body', 0, 0, 1.0); { let par = 'hip', z = 1.35; for (let i = 0; i < 6; i++) { j('t' + i, par, 0, i ? 0 : -.12, z); par = 't' + i; z = (.98 - i * .07) * .92; } j('fan', par, 0, .02, .62); }
-    for (const [n, x, z, p] of [['FL', -1, -.6, 'chest'], ['FR', 1, -.6, 'chest'], ['BL', -1, .5, 'hip'], ['BR', 1, .5, 'hip']]) { j('leg' + n, p, x * .8, -.45, z); j('shin' + n, 'leg' + n, 0, -.85, 0); }
+    for (const [n, x, z, p] of [['FL', -1, -.6, 'chest'], ['FR', 1, -.6, 'chest'], ['BL', -1, .5, 'hip'], ['BR', 1, .5, 'hip']]) { j('leg' + n, p, x * .8, -.45, z); j('shin' + n, 'leg' + n, 0, -.85, 0); j('paw' + n, 'shin' + n, 0, p === 'chest' ? -.27 : -.25, 0); }
     root.updateMatrixWorld(true); this.skel = new THREE.Skeleton(BONES.map(n => J[n])); const u = this.u = { uSoak: { value: 0 }, uRf: { value: 0 }, uSwH: { value: V() }, uFl: { value: .5 }, uE: { value: new THREE.Vector4(1, 0, 0, 0) }, uG: { value: new THREE.Vector4(0, 0, 1, 0) }, uM: { value: new THREE.Vector4(.4, 0, .2, 0) }, uJ: { value: 0 } };
     const lit = 'outgoingLight+=diffuseColor.rgb*(uAmb*.16+uSunCol*.03);' + KNEE;
     const fur = this.fur = skinned({ key: 'oskfur', soak: this.u.uSoak, wsc: 6, wdk: .34, wgl: .34, vc: true, rim: .55, uniforms: u, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: 'varying vec3 vHP;' + TICK, frag: FURF, post: lit });
@@ -316,8 +381,24 @@ export class Osk {
     // Body -------------------------------------------------------------------------
     const S = new Skin(), CR = col('#f8e6c4'), PE = col('#f3b98d'), GR = col('#3d5a2c'), MX = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1); S.loft(BODY.map(([z, a, b, y]) => [z, a, b, 0, -y]), { n: 40, sub: 96, m: MX, cap0: 1, cap1: 1, b: v => spineW(v.z), col: (a, t, v, C) => { const q = prof(v.z), up = (v.y - q[2]) / q[1], lim = -.40 + .55 * smooth(-1.9, -2.7, v.z); C.copy(CR).lerp(PE, smooth(-.35, -1, up) * .55 * smooth(-2.6, -1, v.z)); return C.lerp(GR, smooth(lim, lim + .12, up)); } });
     for (const [n, s, x, z, up] of [['FL', -1, -.8, -1.6, 'chest'], ['FR', 1, .8, -1.6, 'chest'], ['BL', -1, -.8, 1.5, 'hip'], ['BR', 1, .8, 1.5, 'hip']]) {
-      const f = n[0] === 'F', w = v => { const a = smooth(1.55, 1.15, v.y), k = smooth(.70, .42, v.y); return [[B[up], 1 - a], [B['leg' + n], a * (1 - k)], [B['shin' + n], a * k]]; }, g = f ? 1 : 1.1; S.loft([[1.95, .30, .42, x * .85, z], [1.65, .43 * g, .54 * g, x * .98, z], [1.3, .45 * g, .53 * g, x * 1.04, z], [.95, .385 * g, .45 * g, x * 1.05, z], [.60, .335, .37, x * 1.06, z], [.38, .35, .39, x * 1.06, z - .03], [.20, .40, .49, x * 1.06, z - .13], [.07, .405, .51, x * 1.06, z - .15], [.0, .34, .44, x * 1.06, z - .14]], { n: 24, sub: 40, dir: -1, cap1: 1, b: w, col: (a, t, v, C) => C.copy(CR).lerp(PE, .25 + .35 * smooth(.35, .0, v.y)) });
-      for (let i = -1; i <= 1; i++) { const X = x * 1.06 + i * .235, Z = z - (i ? .50 : .57); bone(S, paint(place(new THREE.SphereGeometry(1, 14, 10), X, .125, Z, 0, 0, 0, .135, .135, .165), '#f5cfa2'), B['shin' + n]); const L = f ? .46 : .30, cl = tube([V(X, .15, Z - .09), V(X + i * .02, .19, Z - .09 - L * .45), V(X + i * .03, .06, Z - .09 - L)], .062, '#6b4a3a', 10, 8, t => 1.05 - t * .92); paint(cl, '#6b4a3a', (c, a, b, d) => c.lerp(TMPC.set('#f2dcb6'), smooth(Z - .12, Z - .09 - L, d))); bone(S, cl, B['shin' + n]); }
+      const f = n[0] === 'F', w = v => { const a = smooth(1.55, 1.15, v.y), k = smooth(.82, .45, v.y), pad = smooth(.47, .18, v.y); return [[B[up], 1 - a], [B['leg' + n], a * (1 - k)], [B['shin' + n], a * k * (1 - pad)], [B['paw' + n], pad]]; }, g = f ? 1 : 1.1; S.loft([[1.95, .30, .42, x * .85, z], [1.65, .43 * g, .54 * g, x * .98, z], [1.3, .45 * g, .53 * g, x * 1.04, z], [.95, .385 * g, .45 * g, x * 1.05, z], [.60, .335, .37, x * 1.06, z], [.38, .35, .39, x * 1.06, z - .03], [.20, .40, .49, x * 1.06, z - .13], [.07, .405, .51, x * 1.06, z - .15], [.0, .34, .44, x * 1.06, z - .14]], { n: 24, sub: 40, dir: -1, cap1: 1, b: w, col: (a, t, v, C) => C.copy(CR).lerp(PE, .25 + .35 * smooth(.35, .0, v.y)) });
+      // Paired heel lobes and toe pads show from below in flight. Keep
+      // them on the same skin and material as the cream fur.
+      const paw = B['paw' + n];
+      const pad = (X, Z, rx, rz) => bone(S, paint(place(new THREE.SphereGeometry(1, 10, 6),
+        X, .028, Z, 0, 0, 0, rx, .040, rz), '#a36150'), paw);
+      for (const side of [-1, 1]) pad(x * 1.06 + side * .084, z - .024, .166, .191);
+      for (let i = -1; i <= 1; i++) {
+        const X = x * 1.06 + i * .235, Z = z - (i ? .49 : .565);
+        bone(S, paint(place(new THREE.SphereGeometry(1, 14, 10), X, .135, Z,
+          0, -.09 * i, 0, .14, .139, .178), '#f5cfa2'), paw);
+        pad(X, Z + .048, .091, .117);
+        const L = f ? .36 : .265;
+        const claw = tube([V(X, .15, Z - .09), V(X + i * .02, .18, Z - .09 - L * .45),
+          V(X + i * .048, .074, Z - .09 - L)], .061, '#6b4a3a', 10, 8, t => 1.05 - t * .92);
+        paint(claw, '#6b4a3a', (c, a, b, d) => c.lerp(TMPC.set('#f2dcb6'), smooth(Z - .12, Z - .09 - L, d)));
+        bone(S, claw, paw);
+      }
     }
     skin(S, fur, .016);
     // Leaves -----------------------------------------------------------------------
@@ -349,6 +430,7 @@ export class Osk {
     this.buildHead(J, fur, scP, lit, skinned({ key: 'oskleaf2', soak: this.u.uSoak, wsc: 6, wdk: .22, wgl: .80, vc: true, rim: .35, side: THREE.DoubleSide, back: .55, vhead: 'varying vec3 vLv;', fhead: 'varying vec3 vLv;', vert: 'vLv=vec3(uv,fract(position.x*3.7+position.z*2.3));', frag: 'if(vLv.x*vLv.x+vLv.y*vLv.y>.00001)' + VEIN, post: lit })); this.trim(J); this.garden(J);
     this.seat = new THREE.Object3D(); this.seat.position.set(0, 1.12, -.75); J.chest.add(this.seat); this.seat2 = new THREE.Object3D(); this.seat2.position.set(0, 1.22, -.1); J.body.add(this.seat2);
     this.umb = blossom(); this.umb.visible = false; root.add(this.umb);
+    this.paws = ['FL', 'FR', 'BL', 'BR'].map(n => new Paw(J, n));
     this.pose = 'stand'; this.cur = {}; this.t = 0; this.ph = 0; this.speed = 0; this.happy = 0; this.mood = null; this.md = MOOD.calm.slice(); this.gazePoint = V(); this.gx = 0; this.gy = 0; this.sT = 0; this.ox = 0; this.oy = 0; this.lp = V(); this.hv = V(); this.hp = V(); this.lag = [0, 0]; this.lagV = [0, 0]; this.bl = 0; this.blT = 2; this.lidMin = 0; this.root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
   }
   leafWing(L, W, c1, c2, c0) { const g = new THREE.PlaneGeometry(1, 1, 10, 16), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) * 2, t = p.getY(i) + .5, lobe = 1 + .06 * Math.sin(t * 34) * smooth(.15, .4, t), w = W * .62 * (.12 + Math.pow(Math.sin(PI * Math.pow(t, .82)), .9) * .98) * lobe, v = Math.abs(x); p.setXYZ(i, x * w, .10 * Math.sin(t * 3) + .16 * W * v ** 1.5 * Math.sin(t * PI) - (v < .01 ? .03 : 0) + .02 * Math.sin(t * 40 - v * 9) * v, t * L); } g.computeVertexNormals(); fixN(g); const u = g.attributes.position; return paint(g, c1, (c, x, y, z, i) => { const t = z / L, v = Math.abs((i % 11) / 5 - 1); c.lerp(TMPC.set(c0), smooth(.25, 0, t) * .7); c.lerp(TMPC.set(c2), smooth(.15, 1, t) * .8 + .2 * v); if (v < .01) c.lerp(TMPC.set('#fff6c8'), .55); else if (Math.sin(t * 40 - v * 9) > .72) c.lerp(TMPC.set('#fff6c8'), .16); }); }
@@ -496,8 +578,14 @@ export class Osk {
   update(dt, s = {}) {
     dt = Math.min(dt, .08); const J = this.J; this.t += dt; const t = this.t, pose = s.pose || this.pose, sp = this.speed = s.speed ?? this.speed, asp = Math.abs(sp), run = smooth(4, 8, asp);
     // Stride by distance on the ground; breathing and wing beats by time (periods from the supplied motion kit)
-    const rate = pose === 'fly' ? 1 / 2.992 : asp > .25 ? clamp(asp / lerp(2.1, 5.2, smooth(1, 8, asp)), .35, 1.75) : 1 / 3.927; this.ph += dt * rate * TAU * (sp < 0 ? -1 : 1); const a = this.ph, S = Math.sin(a), C = Math.cos(a), mv = clamp(asp / 1.5), still = 1 - mv;
-    const A = { by: 1.85, bx: 0, bz: 0, bY: 0, px: 0, chx: 0, chy: 0, nx: 0, ny: 0, hx: 0, hy: 0, hz: 0, hpx: 0, hpy: 0, tx: -.04, ty: 0, tw: .045, FL: 0, FR: 0, BL: 0, BR: 0, kFL: 0, kFR: 0, kBL: 0, kBR: 0, sFL: 0, sFR: 0, sBL: 0, sBR: 0, open: 0, lz: 0, el: 0, sw: 0, cu: 0, am: 0, rip: 0, pl: 0, tb: 0, fan: .25, br: Math.sin(t * 1.6) * .016 };
+    const rate = pose === 'fly' ? 1 / 2.992 : clamp(asp / lerp(2.1, 5.2, smooth(1, 8, asp)), 1 / 3.927, 2.35); this.ph += dt * rate * TAU * (sp < 0 ? -1 : 1); const a = this.ph, S = Math.sin(a), C = Math.cos(a), mv = clamp(asp / 1.5), still = 1 - mv;
+    const ground = pose === 'stand' && !s.afloat && s.over?.FL == null && s.over?.FR == null && s.over?.BL == null && s.over?.BR == null;
+    const A = {
+      planted: ground ? 1 : 0,
+      stepLength: ground ? Math.min(5.6, asp / rate) : 0,
+      stepLift: ground ? mv : 0,
+      gallop: ground ? run : 0,
+      by: 1.85, bx: 0, bz: 0, bY: 0, px: 0, chx: 0, chy: 0, nx: 0, ny: 0, hx: 0, hy: 0, hz: 0, hpx: 0, hpy: 0, tx: -.04, ty: 0, tw: .045, FL: 0, FR: 0, BL: 0, BR: 0, kFL: 0, kFR: 0, kBL: 0, kBR: 0, sFL: 0, sFR: 0, sBL: 0, sBR: 0, open: 0, lz: 0, el: 0, sw: 0, cu: 0, am: 0, rip: 0, pl: 0, tb: 0, fan: .25, br: Math.sin(t * 1.6) * .016 };
     if (pose === 'stand') {
       // Each leg: an even push through the stance, then a quick lifted swing
       const duty = lerp(.62, .42, run), w = lerp(.40, .80, run) * mv, leg = (k, h) => { const p = (((a / TAU + h) % 1) + 1) % 1; if (p < duty) A[k] = lerp(w, -w * 1.1, p / duty); else { const q = (p - duty) / (1 - duty), e = q * q * (3 - 2 * q); A[k] = lerp(-w * 1.1, w, e); A['k' + k] = -Math.sin(q * PI) * lerp(.62, 1.25, run) * mv * (k[0] === 'F' ? 1 : .9); } }; leg('FL', 0); leg('FR', lerp(.5, .12, run)); leg('BL', lerp(.75, .52, run)); leg('BR', lerp(.25, .62, run));
@@ -539,7 +627,10 @@ export class Osk {
     J.body.position.set(K.px, by, pz); J.body.rotation.set(K.bx, K.bY, K.bz); const b = 1 + K.br; J.body.scale.set(b, b, 1 + K.br * .3); J.chest.rotation.set(K.chx, K.chy, 0); J.neck.rotation.set(K.nx, K.ny, 0); J.hip.rotation.set(K.hpx, K.hpy, 0);
     // Tail and ears follow late, and overshoot
     const tv = [K.ty + (K.hy + K.ny) * -.04, K.tx + e[7] * -.03]; for (let i = 0; i < 2; i++) { this.lagV[i] += ((tv[i] - this.lag[i]) * 26 - this.lagV[i] * 4.2) * dt; this.lag[i] += this.lagV[i] * dt; } for (let i = 0; i < 6; i++) J['t' + i].rotation.set(this.lag[1] + (pose === 'stand' ? (i < 2 ? -.05 : .05) : 0) + (i < 2 ? K.tb - this.gd.t * .5 : 0) + Math.sin(t * 1.3 - i * .7) * K.tw * .35, this.lag[0] + Math.sin(t * 1.7 - i * .62) * K.tw, 0);
-    for (const n of ['FL', 'FR', 'BL', 'BR']) { J['leg' + n].rotation.set(K[n], 0, K['s' + n]); J['shin' + n].rotation.x = K['k' + n]; }
+    // Target in the plane already fitted to the slope. The spine and
+    // saddle may twist and breathe without displacing a planted paw.
+    if (K.planted > .0009) { J.body.updateMatrix(); J.chest.updateMatrix(); J.hip.updateMatrix(); }
+    for (const paw of this.paws) paw.step(K, K0, a / TAU);
     for (const [w, q] of this.fan) { w.rotation.y = q * lerp(.12, 1.15, K.fan); w.rotation.x = -.08 * Math.abs(q) + Math.sin(t * 2.1 + q * 2) * .04; } { const ro = this.roof || 0; { const T = this.wing || 0; this.rfv = (this.rfv || 0) + ((T - ro) * 11 - (this.rfv || 0) * 5.2) * Math.min(dt, .04); this.roof = Math.max(0, ro + this.rfv * Math.min(dt, .04)); if (!T && this.roof < .002) this.roof = this.rfv = 0; } const F = this.fl, o = K.open, th = F ? F.ph + .38 * Math.sin(F.ph) : a, bk = K.bz || 0; for (const [w, sd, i] of this.sails) { const lag = i * .30, up = K.el + Math.sin(th - lag) * K.am * (1.12 - i * .05) + sd * bk * .16 + K.lz * 1.5 + Math.sin(t * 1.1 + i * .8 + sd) * .018; w.rotation.y = sd * lerp(.1, 1.62 - i * .165 - K.sw * (1.0 - i * .07) + Math.cos(th - lag) * K.am * .16, o); w.rotation.z = -sd * lerp(1.15, -up, o); w.rotation.x = lerp(.1, .02 - Math.cos(th - lag) * K.am * .42 + K.el * .3, o); w.scale.setScalar(lerp(.30, 1, o)); if (sd > 0 && this.bend) this.bend[i].value.set(o * (K.cu + Math.cos(th - lag - .8) * -K.am * .25), o * K.rip); if (sd < 0 && ro > .001) { const r = smooth(0, 1, ro * 1.55 - i * .09), br = Math.sin(t * .9 - i * .35) * .025; w.rotation.y = lerp(w.rotation.y, -1.86 + i * .125, r); w.rotation.x = lerp(w.rotation.x, -.17 - Math.sin(clamp(ro) * PI) * .55 + br, r); w.rotation.z = lerp(w.rotation.z, .16, r); w.scale.setScalar(lerp(w.scale.x, 1, r)); this.bend[i].value.lerp(this.rb ||= new THREE.Vector2(), r); this.rb.set(-.34 + br * 2 - this.rfv * .05, .12); } } }
     // Head with a small spring of its own
     const h = J.head, root = this.root; h.rotation.set(K.hx, K.hy, K.hz); const vx = (root.position.x - this.lp.x) / Math.max(dt, .004), vy = (root.position.y - this.lp.y) / Math.max(dt, .004), vz = (root.position.z - this.lp.z) / Math.max(dt, .004); this.lp.copy(root.position); const ry = root.rotation.y, fw = clamp(-vx * Math.sin(ry) - vz * Math.cos(ry), -30, 30), W = U.uWind.value; this.hv.x += ((W * .03 - this.hp.x) * 60 - this.hv.x * 7) * dt; this.hv.z += ((clamp(fw * .012, -.05, .22) + W * .015 - this.hp.z) * 60 - this.hv.z * 7) * dt; this.hv.y += ((clamp(-vy * .012, -.1, .12) - this.hp.y) * 60 - this.hv.y * 7) * dt; this.hp.addScaledVector(this.hv, dt); const u = this.u; u.uSwH.value.copy(this.hp); u.uFl.value = clamp(.6 + W * .5 + asp * .06 + (pose === 'fly' ? 1.4 : 0), 0, 3); u.uRf.value = damp(u.uRf.value, e[8] * .32 + (pose === 'fly' ? .05 : 0), 8, dt);

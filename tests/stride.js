@@ -85,3 +85,39 @@ export async function testStride() {
   }
   return results;
 }
+
+// Reproduce the normal gravity change at the apex. Check the actual shoe
+// on the first frame back on the floor, before the next running stride.
+export function testLanding() {
+  const p = new Person('tansy'), results = [], shoes = [shoe(p, 'L'), shoe(p, 'R')];
+  p.ground = () => 0;
+  p.root.visible = false;
+  p.sT = p.blinkT = 100;
+  for (const fps of [20, 30, 60]) for (const speed of [0, 5, 7]) {
+    const dt = 1 / fps;
+    let frames = 0, vy = 7.7, y = 0, low = Infinity;
+    p.ph = 0;
+    for (let i = -fps; i < fps * 2; i++) {
+      if (i >= 0) {
+        vy -= dt * (vy > 0 ? 15.5 : 21);
+        y = Math.max(0, y + vy * dt);
+      }
+      p.root.position.set(0, y, -speed * i * dt);
+      const pose = y <= 0 ? 'idle' : vy > 0 ? 'jump' : 'fall';
+      p.update(dt, { pose, speed, air: y > 0, vy, clearance: y });
+      frames++;
+      if (i < 0) continue;
+      if (p.strike) throw Error('Duplicate footstep in jump or landing');
+      if (y) continue;
+      for (const { bone, points } of shoes) {
+        bone.updateWorldMatrix(true, false);
+        const m = bone.matrixWorld.elements;
+        for (const v of points) low = Math.min(low, m[1]*v.x + m[5]*v.y + m[9]*v.z + m[13]);
+      }
+      break;
+    }
+    if (!(Math.abs(low) < .004)) throw Error('Missed landing ' + [fps, speed, low]);
+    results.push({ fps, speed, frames, touchdownMm: low * 1000 });
+  }
+  return results;
+}

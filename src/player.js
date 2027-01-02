@@ -127,7 +127,10 @@ export class Player extends Actor {
     else this.state = this.grounded ? 'ground' : 'air';
     if (cr) pose = 'crouch'; else if (this.grounded) pose = 'idle'; else if (this.glide) pose = 'glide'; else pose = v.y > 0 ? 'jump' : this.airT > .28 ? 'fall' : 'idle';
     if (this.grounded && !this.floorC?.bounce && !this.floorC?.unsafe && p.y > wl - .4) { this.safeT += dt; if (this.safeT > .35) { this.safe.copy(p); this.safeT = 0; g.crumb(p, this.yaw, false); } } else this.safeT = 0; if (p.y < g.killY) this.respawn();
-    this.fidget(dt, pose, sp, mag); g.edge(p); this.finish(dt, pose, sp); this.foot(sp);
+    this.fidget(dt, pose, sp, mag); g.edge(p); this.finish(dt, pose, sp, {
+      air: !this.grounded, vy: v.y, clearance: Math.max(0, p.y - bed)
+    });
+    this.foot(sp);
   }
   // Left alone she finds something to do, and what she does depends on where she is. Stopping short from a run makes her skid
   fidget(dt, pose, sp, mag) {

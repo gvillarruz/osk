@@ -71,7 +71,7 @@ export class Game {
   oskSide() { const J = this.osk.J, p = this.pl.pos; let b = null, bd = 1e9; for (const n of ['neck', 'chest', 'body', 'hip', 't0']) { const v = J[n].getWorldPosition(V()), d = hyp(v.x - p.x, v.z - p.z); if (d < bd) { bd = d; b = v; } } return b; }
   // Something for the body to do with what is being said: only when they are standing about with both hands free
   gesture(a, who, expr, text) {
-    const P = a.p; if (P.pose !== 'idle' || (a.pose && a.pose !== 'idle') || P.clip || P.hands.L || P.hands.R || a.held && who === 'Tansy' && this.pl.mode !== 'foot' || hyp(P.vel.x, P.vel.z) > .5) return;
+    const P = a.p; if (!/[a-z]/i.test(text) || P.pose !== 'idle' || (a.pose && a.pose !== 'idle') || P.clip || P.hands.L || P.hands.R || a.held && who === 'Tansy' && this.pl.mode !== 'foot' || hyp(P.vel.x, P.vel.z) > .5) return;
     const L = { joy: who === 'Gran' ? ['clap', 'nod'] : ['hop', 'clap', 'laugh'], wow: ['gasp'], cry: ['wipe'], brave: ['nod'], happy: who === 'Tansy' ? ['hop', 'nod'] : ['nod', 'hips'], tender: ['nod'], shout: ['shout'], hurt: ['flinch'], silly: ['face'], low: [], mask: [], empty: [], soft: [], sad: /^(No|I (can|don|did)n.t)/.test(text) ? ['shake'] : [] }[expr]; if (!L?.length) return;
     const n = this.gi = (this.gi || 0) + 1; P.play(L[n % L.length], { any: true, say: true });
   }
@@ -128,7 +128,7 @@ export class Game {
   // Eyes: listeners watch whoever is talking, the speaker looks at whoever is closest, and everyone notices Osk
   gaze() {
     const P = [this.pl, this.juni, this.gran].filter(a => a.p.root.visible), hd = a => a.p.headM.getWorldPosition(a.lookV ||= V()), W = this.talkW, sp = { Tansy: this.pl, Juniper: this.juni, Gran: this.gran }[W], ok = this.osk.root.visible, oh = ok ? this.osk.J.head.getWorldPosition(this.oV || (this.oV = V())) : null, near = (a, r) => { let b = null, bd = r; for (const q of P) if (q !== a) { const d = q.pos.distanceTo(a.pos); if (d < bd) { bd = d; b = hd(q); } } if (oh && oh.distanceTo(a.pos) < Math.min(bd, 6)) b = oh; return b; };
-    for (const a of P) { a.p.inScene = this.cut; a.p.listening = !!W && a !== sp; let l = typeof a.p.gaze === 'function' ? a.p.gaze() : a.p.gaze || null; if (l && !Number.isFinite(l.x + l.y + l.z)) l = null; if (!l) { if (W && a !== sp) l = sp ? hd(sp) : W === 'Osk' ? oh : W === 'Morrow' && this.ferry.root.visible ? this.ferry.head.getWorldPosition(this.fV || (this.fV = V())) : null; else if (W) l = near(a, 9); else if (this.cut) l = near(a, 3); else if (a !== this.pl) l = near(a, 7); else if (this.pl.mode === 'foot' && hyp(a.vel.x, a.vel.z) < .4) l = near(a, 3.4); if (!l && a === this.pl && !this.cut && !W && this.pl.mode === 'foot') l = this.wild.eye(a.pos, a.yaw); if (l && l.distanceTo(a.pos) > 24) l = null; } a.p.look = l; }
+    for (const a of P) { a.p.inScene = this.cut; a.p.listening = !!W && a !== sp; a.p.heard = sp?.p.line; let l = typeof a.p.gaze === 'function' ? a.p.gaze() : a.p.gaze || null; if (l && !Number.isFinite(l.x + l.y + l.z)) l = null; if (!l) { if (W && a !== sp) l = sp ? hd(sp) : W === 'Osk' ? oh : W === 'Morrow' && this.ferry.root.visible ? this.ferry.head.getWorldPosition(this.fV || (this.fV = V())) : null; else if (W) l = near(a, 9); else if (this.cut) l = near(a, 3); else if (a !== this.pl) l = near(a, 7); else if (this.pl.mode === 'foot' && hyp(a.vel.x, a.vel.z) < .4) l = near(a, 3.4); if (!l && a === this.pl && !this.cut && !W && this.pl.mode === 'foot') l = this.wild.eye(a.pos, a.yaw); if (l && l.distanceTo(a.pos) > 24) l = null; } a.p.look = l; }
   }
   async lines(list) { for (const l of list) await this.say(...l); }
   goal(t, sub, at, why) { this.ui.goal(t, sub, why); this.target = at || null; if (t) this.audio.s('ui'); }
@@ -206,7 +206,7 @@ export class Game {
       // A review jump can leave the doorstep before its costume cleanup.
       p.barefoot(false);
       p.talk = 0;
-      p.line = null;
+      p.line = p.heard = null;
     }
     this.audio.level(1); this.osk.lidMin = 0; this.oskScript = false; this.oskGoal = null; this.ferry.root.visible = false; this.newt?.off(); for (const s of this.sprouts) { s.root.visible = false; s.target = null; s.onArrive = null; s.joy = 0; } this.canFly = this.canDodge = false; this.flyMin = this.rim = 0; this.flyAssist = null; this.dodgeUntil = 0; this.pl.dg = this.pl.onDodge = null; this.slideOn = true; this.killY = -40; this.water.level = this.floodT = 0; this.water.calm(); this.slo = null; this.phys.water = 0; this.ferry.hlK = 1; this.newt.two = null; this.newt.free = false; this.hl.visible = this.beam.visible = this.spot.visible = false; this.gust = null; this.flyMul = 1; this.b.setBeacon(1); this.b.beamAuto = true; this.b.beam2.visible = true; for (const l of this.b.lamps) l.userData.light(true); for (const i of this.b.isles) i.lantern.userData.light(true); this.b.ferryGlow.material.opacity = .8; for (const c of this.b.chimes) c.ring = c.hint = 0; for (const w of this.wish) w.visible = false; U.uLamp.value.set(0, -999, 0, 0); this.audio.ambient('fly', 0); this.log(true); this.roam = false; this.cam.off = 0; this.sky.shadowSize(34); this.osk.lookAt = false;
   }

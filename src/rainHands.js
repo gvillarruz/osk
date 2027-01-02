@@ -1,4 +1,4 @@
-import { V } from './util.js';
+import { V, smooth } from './util.js';
 
 // Leave Tansy enough elbow bend to hold on even when a line turns her
 // shoulders away. Keep the same marks in both camera setups and rig tests.
@@ -18,8 +18,12 @@ export function joinHands(g, at, forward, side) {
     const f = forward.clone().multiplyScalar(.55).addScaledVector(side, -sign).normalize();
     actor.p.reach(k, () => {
       const t = g.t - start;
+      // Tansy offers her palm from below. Give Juniper room to bring
+      // her cuff over the fingertips before their palms settle together.
+      const approach = sign * .060 * (1 - smooth(0, .52, t));
       point.copy(centre).addScaledVector(n, .012).addScaledVector(forward, .009 * Math.sin(t * 1.95));
-      point.y += .017 * Math.sin(t * 2.35) + .006 * Math.sin(t * 4.65);
+      point.addScaledVector(side, approach);
+      point.y += approach + .017 * Math.sin(t * 2.35) + .006 * Math.sin(t * 4.65);
       return point;
     }, { n, f, rate: 6, back: 6, up: -.6, curl: .26 });
   }

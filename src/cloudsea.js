@@ -49,7 +49,7 @@ export function cloudGrid() {
 
 export class CloudSea {
   constructor(g, y0 = 104) {
-    this.g = g; this.y0 = y0; this.B = bake(g.gfx.r); const u = this.u = { ...U, tH: { value: this.B.tex }, y0: { value: y0 }, isle: { value: new THREE.Vector4(0, 0, 0, 0) }, drift: { value: new THREE.Vector2() }, bod: { value: Array.from({ length: BODIES }, () => new THREE.Vector4()) }, way: { value: Array.from({ length: BODIES }, () => new THREE.Vector4(0, 1, 0, 0)) }, cA: { value: new THREE.Color('#ffe8de') }, cB: { value: new THREE.Color('#edabcc') }, cC: { value: new THREE.Color('#6562bc') } };
+    this.g = g; this.y0 = y0; this.B = bake(g.gfx.r); const u = this.u = { ...U, tH: { value: this.B.tex }, y0: { value: y0 }, isle: { value: new THREE.Vector4(0, 0, 0, 0) }, drift: { value: new THREE.Vector2() }, bod: { value: Array.from({ length: BODIES }, () => new THREE.Vector4()) }, way: { value: Array.from({ length: BODIES }, () => new THREE.Vector4(0, 1, 0, 0)) }, cA: { value: new THREE.Color('#fff6ea') }, cB: { value: new THREE.Color('#f6c9cf') }, cC: { value: new THREE.Color('#a2b0ec') } };
     const G = cloudGrid();
     this.m = new THREE.Mesh(G, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide,
       vertexShader: GLSL + HEAD + `varying vec3 wp;
@@ -78,13 +78,7 @@ export class CloudSea {
         float lit=clamp(l*.80+.24,0.,1.)*mix(.30,1.,shd); float hollow=smoothstep(.05,.62,a.r*.72+b.r*.34-k0*.25);
         vec3 c=mix(cC,cB,smoothstep(.06,.30,lit+.08*hollow)); c=mix(c,mix(cB,cA,.70),smoothstep(.20,.42,lit)); c=mix(c,cA,smoothstep(.44,.80,lit)); c=mix(c,mix(cC,cB,.45),(1.-hollow)*.50); c=mix(c,cB,(1.-smoothstep(.30,.86,a.r*.80+b.r*.36))*.46);
         // Thin at the edges, so the sun comes through them
-        vec3 vd=normalize(wp-cameraPosition); float sd=max(dot(vd,L),0.),thin=pow(1.-abs(dot(vd,n)),3.); c+=uFogSun*(pow(sd,5.)*thin*.42+pow(sd,2.)*thin*.10);
-        // The rays comb light into the hollows. Use the same troughs
-        // that displace the clouds, including the arcs in the wheel.
-        float trail=smoothstep(.03,.53,k0);
-        float foam=smoothstep(.015,.19,-k0);
-        c=mix(c,vec3(.068,.37,.59),trail*.70);
-        c+=vec3(.12,.60,.58)*trail*(.4+d.r)+vec3(.94,.56,.15)*foam*.60;
+        vec3 vd=normalize(wp-cameraPosition); float sd=max(dot(vd,L),0.),thin=pow(1.-abs(dot(vd,n)),3.); c+=uFogSun*(pow(sd,5.)*thin*.85+pow(sd,2.)*thin*.14); c+=cA*thin*.10;
         c=mix(c,mix(uFogCol,uFogSun,pow(sd,4.)),smoothstep(260.,1050.,dist)*.86); gl_FragColor=vec4(safe3(c*(uSunCol*.24+.66)),1.); }` }));
     this.m.frustumCulled = false; this.m.renderOrder = -3; g.add(this.m); this.t = 0; this.puffs = new Puffs(g, this.u); this.on(false); this.upd = g.each(dt => this.update(dt));
   }
@@ -92,6 +86,11 @@ export class CloudSea {
   top(x, z) { const { h, lo } = this.B, D = this.u.drift.value, I = this.u.isle.value, sh = I.w <= 0 ? 1 : smooth(I.w + 3, I.w + 62, hyp(x - I.x, z - I.y)), a = x + D.x, b = z + D.y, c = x + D.x * 1.6, d = z + D.y * 1.6; return this.y0 + (pick(h, N, a / LA, b / LA) * HA + pick(h, N, (c * CA - d * SA) / LB + .37, (c * SA + d * CA) / LB + .37) * HB) * sh + pick(this.B.lo, 16, (x + D.x * .4) / LC + .21, (z + D.y * .4) / LC + .21) * HC; }
   // Nobody can see the ground from up here, so there is no need to paint it
   world(v) {
+    // The review picker can remove the sea before the dive restores the landscape.
+    if (!v && !this.restoreLandscape) {
+      this.restoreLandscape = () => this.world(true);
+      this.m.addEventListener('removed', this.restoreLandscape);
+    }
     if (v) { for (const [m, k] of this.hid || []) m.layers.mask = k; this.hid = null; return; } if (this.hid) return; const L = this.hid = [], s = new THREE.Sphere(), keep = new Set([this.m, this.puffs.m, this.g.sky.dome]); this.g.scene.updateMatrixWorld();
     for (const c of this.g.scene.children) { if (keep.has(c) || c.isLight) continue; let top = -1e9, wide = 0; c.traverse(m => { if (!m.geometry) return; if (m.isInstancedMesh) { if (!m.boundingSphere) m.computeBoundingSphere(); s.copy(m.boundingSphere); } else { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); s.copy(m.geometry.boundingSphere); } s.applyMatrix4(m.matrixWorld); const t = s.center.y + s.radius; if (t > top) top = t; if (s.radius > wide) wide = s.radius; }); if (top < this.y0 - 8 && top > -1e8 || wide > 380 || c === this.g.ter?.group) c.traverse(m => { L.push([m, m.layers.mask]); m.layers.mask = 0; }); }
   }

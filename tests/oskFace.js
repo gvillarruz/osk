@@ -109,6 +109,52 @@ function run(actor, fps) {
   return { fps, frames, closedFrames: closed, maxEarRadPerSec: maxFlick, maxFlex };
 }
 
+// The ankle may be clear when a claw is buried. Probe every rigid
+// vertex below the ankle, including all three toe pads and claws.
+function checkPaws(actor, fps) {
+  const { position, skinIndex, skinWeight } = actor.hideable[0].geometry.attributes;
+  const paws = actor.paws.map(({ paw }) => {
+    const id = actor.skel.bones.indexOf(paw);
+    const points = [];
+    for (let i = 0; i < position.count; i++) {
+      if (skinIndex.getX(i) !== id || skinWeight.getX(i) < .999) continue;
+      points.push(V().fromBufferAttribute(position, i).applyMatrix4(actor.skel.boneInverses[id]));
+    }
+    if (!points.length) throw Error('Missing paw geometry');
+    return { paw, points };
+  });
+  actor.root.rotation.set(0, 0, 0);
+  actor.root.position.set(0, 0, 0);
+  let frames = 0, minHeight = Infinity, maxSlide = 0;
+  for (const speed of [0, 2.6, 8.4, 13]) {
+    for (const p of paws) { p.last = null; p.contacts = 0; p.peak = 0; }
+    for (let i = 0; i < 4 * fps; i++) {
+      actor.root.position.z -= speed / fps;
+      actor.update(1 / fps, { pose: 'stand', speed });
+      actor.root.updateMatrixWorld(true);
+      frames++;
+      if (i < 2 * fps) continue; // Steady stride, after the change in speed.
+      for (const p of paws) {
+        const m = p.paw.matrixWorld.elements;
+        let y = Infinity;
+        for (const v of p.points) y = Math.min(y, m[1]*v.x + m[5]*v.y + m[9]*v.z + m[13]);
+        minHeight = Math.min(minHeight, y);
+        p.peak = Math.max(p.peak, y);
+        if (Math.abs(y) < .0001) {
+          if (p.last !== null) maxSlide = Math.max(maxSlide, Math.abs(p.last - m[14]));
+          p.contacts++;
+          p.last = m[14];
+        } else p.last = null;
+      }
+    }
+    for (const p of paws) {
+      if (!p.contacts || (speed && p.peak < .18)) throw Error('Lost paw support or swing at ' + speed);
+    }
+  }
+  if (!(minHeight >= -.001 && maxSlide < .003)) throw Error('Paw clearance or slip ' + [minHeight, maxSlide]);
+  return { frames, fps, minHeight, maxSlide };
+}
+
 export function testOskFace() {
   const { gMoss, glow } = tex;
   tex.gMoss ??= { mean: V(.2, .2, .2) };
@@ -117,7 +163,7 @@ export function testOskFace() {
     const actor = new Osk();
     checkShell(actor.ears[0].children[0].geometry);
     const checks = [20, 30, 60, 120].map(fps => run(actor, fps));
-    return [...checks, checkLids(actor)];
+    return [...checks, checkLids(actor), checkPaws(actor, 20), checkPaws(actor, 60)];
   } finally {
     tex.gMoss = gMoss;
     tex.glow = glow;
