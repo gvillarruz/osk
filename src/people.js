@@ -161,6 +161,10 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     // The softer lower curve keeps the jaw round as the mouth opens.
     float lip=sm*mix(.074,.035,openness)*edge*(1.-.48*turn)-sm*.020+tremble;
     lip+=grin*mt*(.004-.010*uFreck)*(1.-turn);
+    // A shallow dip at the centre of the resting lip, fading into the
+    // near cheek in profile. Keep the corners level with the centre.
+    float rest=(1.-smoothstep(.03,.35,abs(sm)))*(1.-openness)*(1.-turn);
+    lip+=rest*edge*(1.-edge)*(.024+mt*(.014-.028*uFreck));
     float tp=lip+uMo.z*mix(.036,.084,uMo.w)*arc;
     float depth=mix(.181+grin*(.012*uFreck-.024*uOld),.120,uMo.w);
     float bt=lip-uMo.z*depth*pow(arc,1.1-.22*grin-.10*turn)*(1.-.15*turn);
@@ -337,7 +341,6 @@ export const HAIRV = `{ float hk=pow(lk.y,1.5); transformed+=uSwH*hk; transforme
 export const HAIRC = `{ float a=vLk.z*9.+vLk.x*61.,b=vLk.z*23.+vLk.x*37.; float s1=vn(vec2(a,vLk.y*1.3+vLk.x*7.)),s2=vn(vec2(b,vLk.y*1.8+3.)); float w=clamp(1.4-length(fwidth(vec2(b,vLk.y)))*1.6,0.,1.); diffuseColor.rgb*=mix(.93,1.05,smoothstep(.2,.8,s1)); diffuseColor.rgb*=1.-.30*smoothstep(.40,.22,s2)*w*smoothstep(.02,.2,vLk.y+.1); diffuseColor.rgb*=1.+.16*smoothstep(.62,.80,s2)*w; float s3=vn(vec2(vLk.z*52.+vLk.x*19.,vLk.y*2.2)); diffuseColor.rgb*=1.+(s3-.5)*.20*clamp(1.3-fwidth(vLk.z*52.)*1.5,0.,1.); diffuseColor.rgb*=mix(vec3(.86,.80,.84),vec3(1.05,1.03,1.),smoothstep(-.9,.75,(vHq.y-uHr.x)/uHr.y)); }`;
 const HAIRP = `{ float a=vLk.z*3.+vLk.x*61.; float s1=vn(vec2(a,vLk.y*1.1+vLk.x*7.)); diffuseColor.rgb*=mix(.90,1.06,smoothstep(.30,.62,s1)); float fz=fwidth(vLk.z); for(int i=0;i<2;i++){ float fi=float(i),q=vLk.z*(1.6+fi*1.3)+vLk.x*17.+fi*.37; float d=abs(fract(q)-.5-.16*sin(vLk.y*4.+floor(q)*2.4)); float on=smoothstep(.55,.70,h21(vec2(floor(q),fi+floor(vLk.x*97.)))); diffuseColor.rgb*=1.-(.40+.12*smoothstep(.35,.8,diffuseColor.g))*on*(1.-smoothstep(0.,fz*2.2+.014,d))*smoothstep(1.2,.2,fz*9.); } { float qf=vLk.z*2.3+vLk.x*23.,id=floor(qf),u=fract(qf)-.5,yc=.20+.36*h21(vec2(id,floor(vLk.x*97.)+3.)),on=step(.42,h21(vec2(id+7.,floor(vLk.x*89.)))); float d=length(vec2(u*2.4,(vLk.y-yc)/.040)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.5,1.75,1.9)+vec3(.05,.035,.03),on*(1.-smoothstep(.55,.85,d))*.85*(1.-smoothstep(.05,.12,fz))*(1.-smoothstep(.30,.60,diffuseColor.g))); } diffuseColor.rgb*=mix(vec3(.84,.76,.78),vec3(1.04,1.02,1.),smoothstep(-.95,.35,(vHq.y-uHr.x)/uHr.y)); }`;
 export const HAIRF = `{ vec3 sd=normalize((viewMatrix*vec4(uSunDir,0.)).xyz); vec3 hv=normalize(normalize(vViewPosition)+sd*.7+vec3(0.,.55,0.)); float hb=dot(normal,hv); float br=.05*sin(vLk.x*40.)+.10*(vn(vec2(vLk.z*13.+vLk.x*51.,1.))-.5); hb=normal.y*.86+dot(normal,sd)*.16; float tk=vn(vec2(vLk.z*30.+vLk.x*83.,2.)); br+=.09*(tk-.5); float ring=smoothstep(.47+br,.56+br,hb)*smoothstep(.80+br*1.8,.70+br*1.8,hb)*(.45+.55*smoothstep(-.2,.7,dot(normal,sd)))*(.6+.4*smoothstep(.3,.6,tk)); outgoingLight+=(diffuseColor.rgb*1.9+vec3(.24,.19,.14))*ring*(uSunCol*.40+uAmb*.32); float nl=dot(normal,sd); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.5,.2,.08)*exp(-nl*nl*9.)*.35; }`;
-// Expressions: eyes open, smile in the eyes, brow height, brow slant (+ worried, - fierce), mouth curve, width, open, round, blush, tears, pupil
 // Gestures: values are poses to blend toward (arms) or offsets to add (body and head)
 // Response order from the collarbone out. Free arms take a curved path;
 // props, hand targets and collision correction are applied on top of it.
@@ -469,9 +472,22 @@ const CLIPS = {
   blow: [1.5, (A, u, k) => { mix(A, { aR: 1.02, aRy: .30, aRz: .02, fR: 1.50, wR: -1.0, sx: -.12, nx: -.06, uL: .14, uR: .14 }, k * bell(u, 0, .22, .92, 1)); mix(A, { sx: .22, nx: .06, ro: 1.0 }, k * bell(u, .34, .46, .70, .84)); }],
   prize: [2.6, (A, u, k) => mix(A, { sx: -.06, nx: .10, nz: -.06, hy: .006 }, k * bell(u, 0, .16, .84, 1))]
 };
+// Expressions: eyes open, smile in the eyes, brow height, brow slant (+ worried, - fierce), mouth curve, width, open, round, blush, tears, pupil
 // mask: a smile that stops at the mouth. low: nobody is looking, so there isn't one. empty: the same, on a face that isn't used to it. soft: small, tired and real
-const EX = { mask: [.95, .16, .26, .66, .95, .205, .26, 0, .20, 0, .98], low: [.76, .02, -.06, .62, -.16, .100, 0, 0, .04, 0, .96], empty: [.86, 0, .10, .95, -.34, .090, 0, 0, 0, .16, 1.02], soft: [.80, .40, .22, .42, .62, .145, 0, 0, .55, .22, 1.06], silly: [1.16, 0, 1.5, -.9, 1.0, .24, 1.0, 0, .8, 0, .62], shout: [.62, .10, -.25, -1.2, -.80, .215, 1.18, 0, .8, .7, .92], hurt: [1.02, 0, .55, 1.35, -.40, .080, .16, .3, .10, .45, 1.10],
-  worry: [1.03, .02, .70, 1.10, -.50, .088, .10, .25, .3, .18, 1.08], laugh: [1.02, .14, .60, .10, 1.0, .275, 1.14, 0, .9, 0, 1.03], bliss: [0, 1, .30, .20, .95, .20, 0, 0, .8, 0, 1], calm: [.95, .12, 0, .05, .5, .125, 0, 0, .15, 0, 1], happy: [1.0, .30, .42, .04, 1.08, .205, .66, 0, .85, 0, 1.04], joy: [0, 1, .6, .1, 1.1, .215, .85, 0, .9, 0, 1], wow: [1.12, 0, 1.15, .15, .1, .10, .55, 1, .4, 0, 1.1], sad: [.90, .10, .30, 1.45, -.85, .098, 0, 0, .35, .62, 1.13], brave: [.84, .08, -.35, -1.05, .3, .135, 0, 0, .45, 0, .97], sleep: [0, 0, -.1, .2, .3, .08, 0, 0, .35, 0, 1], cry: [.80, .34, .50, 1.75, -.95, .135, .26, .35, 1, 1, 1.14], tender: [.80, .50, .35, .75, .85, .135, 0, 0, .7, .45, 1.1] };
+const EX = { mask: [.95, .16, .26, .66, .95, .205, .26, 0, .20, 0, .98], low: [.76, .02, -.06, .62, -.16, .100, 0, 0, .04, 0, .96], empty: [.86, 0, .10, .95, -.34, .090, 0, 0, 0, .16, 1.02], soft: [.83, .31, .22, .42, .17, .123, 0, 0, .55, .22, 1.06], silly: [1.16, 0, 1.5, -.9, 1.0, .24, 1.0, 0, .8, 0, .62], shout: [.62, .10, -.25, -1.2, -.80, .215, 1.18, 0, .8, .7, .92], hurt: [1.02, 0, .55, 1.35, -.40, .080, .16, .3, .10, .45, 1.10],
+  worry: [1.03, .02, .70, 1.10, -.50, .088, .10, .25, .3, .18, 1.08], laugh: [.91, .35, .60, .10, 1.0, .243, .99, 0, .9, 0, 1.03], bliss: [0, 1, .30, .20, .95, .20, 0, 0, .8, 0, 1], calm: [.95, .05, 0, .05, 0, .117, 0, 0, .15, 0, 1], happy: [1.0, .30, .42, .04, 1.0, .187, .49, 0, .85, 0, 1.04], joy: [0, 1, .6, .1, 1.1, .215, .85, 0, .9, 0, 1], wow: [1.12, 0, 1.15, .15, .1, .10, .55, 1, .4, 0, 1.1], sad: [.90, .10, .30, 1.45, -.85, .098, 0, 0, .35, .62, 1.13], brave: [.84, .02, -.35, -1.05, -.08, .122, 0, 0, .45, 0, .97], sleep: [0, 0, -.1, .2, 0, .087, 0, 0, .35, 0, 1], cry: [.80, .34, .50, 1.75, -.95, .135, .26, .35, 1, 1, 1.14], tender: [.82, .42, .35, .75, .31, .13, 0, 0, .7, .45, 1.1] };
+// A smile is a gesture within the mood. Let the lips meet first, then
+// soften the corners while the eyes and brows retain the emotion.
+const SMILE = {
+  happy:  { hold: .68, settle: 2.28, curve: .11 },
+  laugh:  { hold: .87, settle: 2.52, curve: .16 },
+  joy:    { hold: .89, settle: 2.65, curve: .17 },
+  soft:   { hold: .58, settle: 1.71, curve: .02 },
+  tender: { hold: .82, settle: 1.98, curve: .08 },
+  bliss:  { hold: 1.13, settle: 2.65, curve: .25 },
+  // Juniper puts on a smile for Tansy. Let it falter slowly.
+  mask:   { hold: 1.74, settle: 3.66, curve: .29 }
+};
 // Plan a few gestures from the words, once per line. Neighbouring short
 // phrases share a gesture, with a stronger beat on a stressed word.
 function speechBeats(text) {
@@ -728,7 +744,7 @@ export class Person {
     this.root.updateMatrixWorld(true); this.skel = new THREE.Skeleton(BN.map(n => J[n]));
     const v4 = (a, b, c, d) => ({ value: new THREE.Vector4(a, b, c, d) }), cl = c => ({ value: col(c) });
     this.hairTurn = new HairTurn();
-    const u = this.u = { uTurn: { value: V() }, uSwB: { value: V() }, uSwH: { value: V() }, uFl: { value: .4 }, uRn: { value: 0 }, uSoak: { value: 0 }, uEy: v4(1, 1, 0, 0), uGz: v4(0, 0, 1, 0), uBr: v4(0, 0, 0, 0), uMo: v4(.5, .12, 0, 0), uFx: v4(.2, 0, 0, 0), uTear: { value: 0 }, uSk: cl(o.skin), uI1: cl(o.i1), uI2: cl(o.i2), uBC: cl(o.brow), uLC: cl(o.lash), uOld: { value: o.old || 0 }, uEs: { value: o.es || .75 }, uFreck: { value: o.freck }, uFr: { value: who === 'gran' ? -3 : 1 }, uHr: { value: new THREE.Vector2(o.HR * .985, o.HR) }, uCgO: { value: null }, uCgN: { value: null }, uCgS: { value: new THREE.Vector2(1, 1) } }; const cape = true; /* all three of them have something that hangs: a cape, a shawl, the skirts of a coat */ this.cape = cape;
+    const u = this.u = { uTurn: { value: V() }, uSwB: { value: V() }, uSwH: { value: V() }, uFl: { value: .4 }, uRn: { value: 0 }, uSoak: { value: 0 }, uEy: v4(1, 1, 0, 0), uGz: v4(0, 0, 1, 0), uBr: v4(0, 0, 0, 0), uMo: v4(...EX.calm.slice(4, 8)), uFx: v4(.2, 0, 0, 0), uTear: { value: 0 }, uSk: cl(o.skin), uI1: cl(o.i1), uI2: cl(o.i2), uBC: cl(o.brow), uLC: cl(o.lash), uOld: { value: o.old || 0 }, uEs: { value: o.es || .75 }, uFreck: { value: o.freck }, uFr: { value: who === 'gran' ? -3 : 1 }, uHr: { value: new THREE.Vector2(o.HR * .985, o.HR) }, uCgO: { value: null }, uCgN: { value: null }, uCgS: { value: new THREE.Vector2(1, 1) } }; const cape = true; /* all three of them have something that hangs: a cape, a shawl, the skirts of a coat */ this.cape = cape;
     const SH = 'attribute float sway;uniform vec3 uSwB;uniform float uFl,uRn;varying vec3 vHP;', FH = 'varying vec3 vHP;';
     this.mSkin = toon({ key: 'skin', soak: u.uSoak, wsc: 26, wdk: .10, wgl: .72, vc: true, uniforms: u, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: FH, post: CEL(1, '1.,.90,.80', '.35'), rim: .5 });
     this.fab = FAB[who] ||= new Fabric(2048, { tansy: 2048, juniper: 2560, gran: 2560 }[who]); this.mCloth = toon({ key: cape ? 'clothC' : 'cloth', soak: u.uSoak, wsc: 17, wdk: .40, wgl: .62, vskin: cape ? CAPEV : '', vc: true, map: this.fab.tex, side: THREE.DoubleSide, uniforms: u, vhead: (cape ? '#define CAPEN\n' + CAPEH : '') + SH, vert: 'vHP=position;' + SWAY, fhead: FH, frag: 'diffuseColor.rgb*=.965+.07*vn(vHP.xy*vec2(26.,17.)+vHP.z*21.);', post: CEL(0, '1.,.93,.86', '.55'), back: .12 });
@@ -739,7 +755,7 @@ export class Person {
     this.hair(who, o); this.strands = []; if (who === 'juniper') this.trail(o);
     this.digits = { geometry: mS.geometry, poses: S.fingers };
     this.limbs = new Limbs(this, BN, mS.geometry, mK.geometry, cape ? { ...K.cape, BN } : null); if (cape) { const c = this.limbs.net; u.uCgO.value = c.tO; u.uCgN.value = c.tN; u.uCgS.value.set(1 / c.NA, c.NT); }
-    this.hands = { L: null, R: null }; this.hw = { L: 0, R: 0 }; this.hl = { L: null, R: null }; this.clip = null; this.cur = {}; this.expr = 'calm'; this.ex = EX.calm.slice(); this.ph = Math.random(); this.t = Math.random() * 20; this.talk = 0; this.blinkT = 1 + Math.random() * 2; this.pose = 'idle'; this.ik = 1; this.lp = V(); this.vel = V(); this.acc = V(); this.sq = 0; this.sqV = 0; this.hp = V(); this.hv = V(); this.bp = V(); this.bv = V(); this.lean = 0; this.look = null; this.gy = 0; this.gp = 0; this.ey = 0; this.ep = 0; this.sT = 0; this.sx = 0; this.sy = 0; this.settle = 1; this.wv = V(); this.air = 0; this.gd = { L: 0, R: 0 };
+    this.hands = { L: null, R: null }; this.hw = { L: 0, R: 0 }; this.hl = { L: null, R: null }; this.clip = null; this.cur = {}; this.expr = 'calm'; this.faceAge = 0; this.ex = EX.calm.slice(); this.ph = Math.random(); this.t = Math.random() * 20; this.talk = 0; this.blinkT = 1 + Math.random() * 2; this.pose = 'idle'; this.ik = 1; this.lp = V(); this.vel = V(); this.acc = V(); this.sq = 0; this.sqV = 0; this.hp = V(); this.hv = V(); this.bp = V(); this.bv = V(); this.lean = 0; this.look = null; this.gy = 0; this.gp = 0; this.ey = 0; this.ep = 0; this.sT = 0; this.sx = 0; this.sy = 0; this.settle = 1; this.wv = V(); this.air = 0; this.gd = { L: 0, R: 0 };
   }
   // Sitting on a seat. A long skirt can't just follow the bones: the front of it lies along her thighs and drops from the knee, and she sits on the rest
   lapOf(q, S) {
@@ -794,6 +810,12 @@ export class Person {
     if (e !== this.expr && (e === 'wow' || e === 'hurt' || e === 'worry' || e === 'brave')) {
       this.holdEyes(.56);
       this.reaction = 1;
+    }
+    // Riding and walking can reaffirm a mood every frame. Only a new
+    // reaction should lift the corners and open the jaw again.
+    if (e !== this.expr) {
+      this.faceAge = 0;
+      this.jawReleased = false;
     }
     this.expr = e;
     this.faceN = (this.faceN || 0) + 1;
@@ -1426,6 +1448,17 @@ export class Person {
     }
     if (st.over) Object.assign(A, st.over);
     if (st.add) for (const n in st.add) A[n] = (A[n] || 0) + st.add[n];
+    // The gust from the lighthouse runs along the landing, in the same
+    // direction as its stream of petals. Brace without moving either foot.
+    const restored = clamp(this.restoredWind || 0);
+    if (restored) {
+      const brace = restored * (old ? .044 : .079);
+      const across = brace * (.93 * cy - .37 * sy);
+      const along = brace * (.93 * sy + .37 * cy);
+      A.sz += across;
+      A.sx += along;
+      A.nx -= .45 * along;
+    }
     const constrained = pose === 'ride' || pose === 'cling' || pose === 'climb' || pose === 'push' ||
       pose === 'hug' || pose === 'kneelhug' || pose === 'sit' && st.flat || pose === 'swim';
     const motion = constrained ? 1 : calm ? mv : 0;
@@ -1610,7 +1643,22 @@ export class Person {
     this.joints();
     // Face
     const X = EX[this.expr] || EX.calm, ek = 1 - Math.exp(-dt * 9), e = this.ex, u = this.u;
-    for (let i = 0; i < X.length; i++) e[i] += (X[i] - e[i]) * ek;
+    const smilePose = SMILE[this.expr];
+    const faceTime = this.faceAge += dt;
+    const rest = smilePose ? smooth(smilePose.hold, smilePose.settle, faceTime) : 0;
+    // Once speech takes over the jaw, don't reopen into the old grin
+    // when the reveal ends or the player advances the conversation.
+    if (phrase || this.listening) this.jawReleased = true;
+    for (let i = 0; i < X.length; i++) {
+      let target = X[i];
+      if (smilePose) {
+        if (i === 4) target = lerp(target, smilePose.curve, rest);
+        if (i === 5) target = lerp(target, EX.calm[5], rest);
+        if (i === 6) target *= this.jawReleased ? 0 : 1 - smooth(smilePose.hold * .69, smilePose.hold + .61, faceTime);
+        if (this.expr === 'joy' && i < 2) target = lerp(target, EX.happy[i], smooth(.66, 1.23, faceTime));
+      }
+      e[i] += (target - e[i]) * ek;
+    }
     this.eyeHold = Math.max(0, (this.eyeHold || 0) - dt);
     this.reaction = damp(this.reaction || 0, 0, 4.5, dt);
     this.blinkT -= dt;
@@ -1656,7 +1704,7 @@ export class Person {
     this.mw = damp(this.mw ?? e[5], mw, 16 + 6 * voice, dt);
     this.ro = damp(this.ro ?? e[7], ro, 16 + 8 * voice, dt);
     // A rounded vowel releases the smile before the next syllable.
-    const smile = e[4] * (1 - .79 * this.ro);
+    const smile = e[4] * (1 - .79 * this.ro) * (e[4] > 0 ? 1 - .55 * voice : 1);
     u.uMo.value.set(smile, this.mw, this.mo, this.ro);
     this.accent = damp(this.accent || 0, voice * (mo - .21), 8, dt);
     // Lower the upper lid on a close or downward look. Let the brows dip
@@ -1680,19 +1728,33 @@ export class Person {
     this.talk = Math.max(0, this.talk - dt);
     // Hair and cloth lag behind the body, then swing past it
     if (!R.visible) { this.hairTurn.ready = false; return; }
-    R.updateMatrixWorld(true); const wi = U.uWind.value, driven = this.wv.lengthSq() > 0, wx = driven ? this.wv.x : wi * .9, wz = driven ? this.wv.z : wi * .4, gust = .6 + .4 * Math.sin(t * 1.3) + .2 * Math.sin(t * 3.1); u.uFl.value = clamp(.25 + wi * .25 + sp * .07 + (st.wind || 0) * .09, 0, 1.6) * (1 - .62 * u.uSoak.value);
-    const spr = (P, Vv, kx, c, gA, gV, gW, cap) => { const tx = clamp(-this.vel.x * gV + wx * gW * gust, -cap, cap), ty = clamp(-this.vel.y * gV * 1.4, -cap, cap), tz = clamp(-this.vel.z * gV + wz * gW * gust, -cap, cap); const steps = Math.max(1, Math.ceil(dt * 90)), h = dt / steps;
+    R.updateMatrixWorld(true);
+    const wi = U.uWind.value, driven = this.wv.lengthSq() > 0;
+    const wx = driven ? this.wv.x : wi * .9, wz = driven ? this.wv.z : wi * .4;
+    const gust = .6 + .4 * Math.sin(t * 1.3) + .2 * Math.sin(t * 3.1);
+    // Keep the panel pulse separate from ambient wind. Otherwise it can
+    // disappear at a lull. The lighter locks respond before the heavier hem.
+    const updraft = restored * (1 - .38 * u.uSoak.value);
+    const sweep = updraft ? updraft * (7.2 + 1.1 * Math.sin(t * 6.2)) : 0;
+    u.uFl.value = clamp(.25 + wi * .25 + sp * .07 + (st.wind || 0) * .09 + .92 * restored, 0, 1.6) * (1 - .62 * u.uSoak.value);
+    const spr = (P, Vv, kx, c, gA, gV, gW, cap, rise) => {
+      const tx = clamp(-this.vel.x * gV + wx * gW * gust + sweep * gW * .93, -cap, cap);
+      const ty = clamp(-this.vel.y * gV * 1.4 + updraft * rise, -cap, cap);
+      const tz = clamp(-this.vel.z * gV + wz * gW * gust + sweep * gW * .37, -cap, cap);
+      const steps = Math.max(1, Math.ceil(dt * 90)), h = dt / steps;
       for (let i = 0; i < steps; i++) {
         Vv.x += ((tx - P.x) * kx - Vv.x * c - this.acc.x * gA) * h;
         Vv.y += ((ty - P.y) * kx - Vv.y * c - this.acc.y * gA) * h;
         Vv.z += ((tz - P.z) * kx - Vv.z * c - this.acc.z * gA) * h;
         P.addScaledVector(Vv, h).clampLength(0, cap * 1.25);
       } };
-    spr(this.hp, this.hv, 90, 9, .10, .014, .007, .11); spr(this.bp, this.bv, 70, 9, .08, .012, .006, .10); const Q = TQ; u.uSwB.value.copy(this.bp).applyQuaternion(J.hips.getWorldQuaternion(Q).invert()).divideScalar(S); if (w === 'juniper') { u.uSwB.value.multiplyScalar(1 + 2.3 * run); u.uRn.value += (run * mv - u.uRn.value) * (1 - Math.exp(-5 * dt)); } u.uSwB.value.y += Math.cos((ph - duty / 2 - .13) * TAU * 2) * lerp(.012, .034, run) * mv;
+    spr(this.hp, this.hv, 90, 9, .10, .014, .007, .11, old ? .015 : .038);
+    spr(this.bp, this.bv, 70, 9, .08, .012, .006, .10, kid ? .065 : .038);
+    const Q = TQ; u.uSwB.value.copy(this.bp).applyQuaternion(J.hips.getWorldQuaternion(Q).invert()).divideScalar(S); if (w === 'juniper') { u.uSwB.value.multiplyScalar(1 + 2.3 * run); u.uRn.value += (run * mv - u.uRn.value) * (1 - Math.exp(-5 * dt)); } u.uSwB.value.y += Math.cos((ph - duty / 2 - .13) * TAU * 2) * lerp(.012, .034, run) * mv;
     this.hairTurn.step(u.uTurn.value, J.head.getWorldQuaternion(Q), dt);
     u.uSwH.value.copy(this.hp).applyQuaternion(Q.invert()).divideScalar(S);
     if (!old) { u.uSwH.value.multiplyScalar(1 + (kid ? .70 : .45) * run); u.uSwH.value.y += ((kid ? .066 : .055) + .018 * Math.sin(t * 7.3)) * run; }
-    if (this.strands.length) { const inv = TM.copy(this.g.matrixWorld).invert(), c0 = J.chest.getWorldPosition(CP[0].a), h0 = J.hips.getWorldPosition(CP[0].b); CP[0].r = .098 * S; c0.y += .06 * S; CP[1].a.copy(h0); CP[1].b.copy(h0); CP[1].b.y -= .22 * S; CP[1].r = .15 * S; const wind = V(wx * 1.1, 0, wz * 1.1).addScaledVector(this.vel, -.95); wind.y = clamp(-this.vel.y * .6, -3, 6); for (const s of this.strands) { const vis = !(s.scarf && this.noScarf); s.q.visible = vis; if (!vis) { s.S.on = false; continue; } const b = J[s.bone], a = b.localToWorld(V().copy(s.a)), d = V().copy(s.dir).applyQuaternion(b.getWorldQuaternion(Q)).normalize();
+    if (this.strands.length) { const inv = TM.copy(this.g.matrixWorld).invert(), c0 = J.chest.getWorldPosition(CP[0].a), h0 = J.hips.getWorldPosition(CP[0].b); CP[0].r = .098 * S; c0.y += .06 * S; CP[1].a.copy(h0); CP[1].b.copy(h0); CP[1].b.y -= .22 * S; CP[1].r = .15 * S; const wind = V(wx * 1.1 + .93 * sweep, 0, wz * 1.1 + .37 * sweep).addScaledVector(this.vel, -.95); wind.y = clamp(-this.vel.y * .6 + 2.4 * updraft, -3, 6); for (const s of this.strands) { const vis = !(s.scarf && this.noScarf); s.q.visible = vis; if (!vis) { s.S.on = false; continue; } const b = J[s.bone], a = b.localToWorld(V().copy(s.a)), d = V().copy(s.dir).applyQuaternion(b.getWorldQuaternion(Q)).normalize();
       // Hung from where she is heading, not from every bob and twist of her walk: only the root of it feels those
       d.applyAxisAngle(UP, -yaw); if (!s.S.on || !s.dl) (s.dl ||= V()).copy(d); else s.dl.lerp(d, 1 - Math.exp(-6 * dt)).normalize(); d.copy(s.dl).applyAxisAngle(UP, yaw); s.S.step(dt, a, d, wind, t, CP, S, inv, this.vel, yaw); } }
   }

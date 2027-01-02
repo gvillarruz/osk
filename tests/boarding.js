@@ -1,6 +1,7 @@
 // Run the real cockpit and arm rigs on a moving ferry, without a renderer.
 import { Group, Texture } from 'three';
-import { Newt } from '../src/newt.js';
+import { DRAFT, Newt } from '../src/newt.js';
+import { berthDistance } from '../src/farewell.js';
 import { Ferry } from '../src/creatures.js';
 import { Person, handLantern } from '../src/people.js';
 import { Player } from '../src/player.js';
@@ -113,6 +114,27 @@ async function run(ferry, p, rider, fps, skip = false) {
   return { fps, skip, frames, peak, reach, passenger, impact, sweep, grip, clip, look };
 }
 
+// Sweep the real head from the level approach through the embrace.
+function checkBerth(ferry) {
+  const point = V(), pos = ferry.faceM.geometry.attributes.position;
+  let clearance = Infinity;
+  ferry.head.rotation.set(-.03, 0, .02);
+  for (let i = 0; i <= 130; ++i) {
+    const pitch = i * .002;
+    // Lowest point in the bob, maximum bow-down roll. In the local
+    // shore frame the shelf ends at z=.525, .386 m above the water.
+    ferry.root.rotation.set(pitch - .006, 0, .012);
+    ferry.root.position.set(0, -DRAFT - .035 * (1 - Math.min(1, pitch * 5) * .7), berthDistance(pitch));
+    ferry.faceM.updateWorldMatrix(true, false);
+    for (let j = 0; j < pos.count; ++j) {
+      point.fromBufferAttribute(pos, j).applyMatrix4(ferry.faceM.matrixWorld);
+      clearance = Math.min(clearance, Math.max(point.z - .525, point.y - .386));
+    }
+  }
+  if (!(clearance > .01)) throw Error('Morrow struck the landing shelf: ' + clearance);
+  return { frames: 131, clearance };
+}
+
 export async function testBoarding() {
   const { gMoss, glow } = tex;
   tex.gMoss ??= { mean: V(.2, .2, .2) };
@@ -121,6 +143,7 @@ export async function testBoarding() {
     const ferry = new Ferry(), p = new Person('tansy'), rider = new Person('juniper'), results = [];
     for (const fps of [20, 30, 60]) results.push(await run(ferry, p, rider, fps));
     results.push(await run(ferry, p, rider, 20, true));
+    results.push(checkBerth(ferry));
     return results;
   } finally {
     tex.gMoss = gMoss;

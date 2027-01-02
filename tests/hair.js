@@ -1,7 +1,7 @@
 // From the game page, run await (await import('./tests/hair.js')).testHair()
 import { BufferGeometry, Mesh, Raycaster } from 'three';
 import { Person } from '../src/people.js';
-import { V } from '../src/util.js';
+import { V, smooth } from '../src/util.js';
 
 // The hair shader multiplies every wind, flutter and soak displacement by
 // a function of lk.y that vanishes at zero. Check only anchored triangles
@@ -14,6 +14,38 @@ function fixedHair(person, maxSway = 0) {
     if (Math.max(lk.getY(a), lk.getY(b), lk.getY(c)) <= maxSway) faces.push(a, b, c);
   }
   return new Mesh(new BufferGeometry().setAttribute('position', position).setIndex(faces), person.mHair);
+}
+
+// The pulse must reach the springs even between ambient gusts. Exercise
+// the turning cape as well as the stationary braid, scarf and pinned bun.
+function checkPanelWind(p) {
+  const dt = .05, frames = 90, tip = V();
+  p.root.rotation.y = p.who === 'tansy' ? -1.41 : -.5;
+  p.t = 0;
+  p.wv.set(.001, 0, 0);
+  let hair = 0, hem = 0, flick = 0, link = 0, flutter = 0;
+  const ends = p.strands.map(() => V());
+  for (let i = 0; i < frames; i++) {
+    const t = i * dt;
+    p.restoredWind = smooth(.6, 1, t) * smooth(2.75, 2.1, t);
+    if (i === 14 && p.who === 'tansy') p.play('twirl', { any: true });
+    p.update(dt, { pose: 'idle', held: true });
+    hair = Math.max(hair, p.hp.y);
+    hem = Math.max(hem, p.bp.y);
+    flutter = Math.max(flutter, p.u.uFl.value);
+    p.strands.forEach(({ S }, j) => {
+      if (i === 11) ends[j].copy(S.P[S.n]);
+      if (i >= 12) flick = Math.max(flick, tip.copy(S.P[S.n]).distanceTo(ends[j]));
+      for (let n = 1; n <= S.n; n++)
+        link = Math.max(link, Math.abs(S.P[n].distanceTo(S.P[n - 1]) - S.L * p.s));
+    });
+  }
+  if (!(hair > .012 && hem > .032 && flutter > 1 && link < .00001))
+    throw Error('Missing or stretched wind response ' + p.who + ' ' + [hair, hem, flutter, link]);
+  if (p.strands.length && !(flick > .10)) throw Error('Scarf stood still');
+  if (!(p.hp.length() < .002 && p.bp.length() < .002))
+    throw Error('Gust did not settle ' + p.who);
+  return { frames, hair, hem, flick };
 }
 
 export function testHair() {
@@ -59,7 +91,8 @@ export function testHair() {
         probes++;
       }
     }
-    return { who, frames: 1, probes, minCrownMm: crown * radius * 1000 };
+    const wind = checkPanelWind(p);
+    return { who, frames: 1 + wind.frames, probes, minCrownMm: crown * radius * 1000, wind };
   });
 }
 

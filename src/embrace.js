@@ -91,16 +91,36 @@ export function cradle(actors, leaving = false) {
 
 export async function rescueHug(g, line) {
   const { pl, juni } = g, dx = pl.pos.x - juni.pos.x, dz = pl.pos.z - juni.pos.z;
-  const yaw = Math.atan2(dx, dz), at = (d, t, out) => step(g, pl, juni.pos.x + Math.sin(yaw) * d, juni.pos.z + Math.cos(yaw) * d, yaw, t, cradle([pl, juni], out));
+  const yaw = Math.atan2(dx, dz);
+  const at = (d, t, arms) => step(g, pl, juni.pos.x + Math.sin(yaw) * d, juni.pos.z + Math.cos(yaw) * d, yaw, t, arms);
   juni.yaw = juni.yawT = yaw + Math.PI;
   const lean = () => ({ sz: .20, hz: .04, nz: .34, ny: .68, nx: .085, sx: .035 });
   const leave = [embrace(pl, lean()), embrace(juni, lean(), 'kneelhug')];
   // Tansy's palms on the scarf, Juniper's lower down, below the cape.
   hold(pl.p, juni.p, { L: [1.04, .81, .012, .04], R: [-.865, .81, .011, -.06], up: .28, wrap: .24 });
   hold(juni.p, pl.p, { L: [1.16, .19, .038], R: [-1.14, .21, .029], up: -.80, wrap: .24 });
-  await at(.246, .58);
+  await at(.246, .82, cradle([pl, juni]));
   await line();
-  await at(.68, .78, true);
+  // While stepping apart, Tansy draws her hands back to her face,
+  // Juniper to her lap. Dropping both arms to neutral first made them
+  // spring straight back up when the dialogue pose took over.
+  const open = cradle([pl, juni], true);
+  const fold = (a, u, pitch, turn, bend) => {
+    const pose = a.st.over;
+    for (const k of ['L', 'R']) {
+      const arm = 'a' + k, side = k === 'L' ? -1 : 1;
+      const w = smooth(.36, .95, u - (k === 'R' ? .04 : 0));
+      pose[arm] = lerp(pose[arm], pitch, w);
+      pose[arm + 'y'] = lerp(pose[arm + 'y'], side * turn, w);
+      pose[arm + 'z'] = lerp(pose[arm + 'z'], side * .06, w);
+      pose['f' + k] = lerp(pose['f' + k], bend, w);
+    }
+  };
+  await at(.68, 1.08, u => {
+    open(u);
+    if (pl.p.expr === 'cry') fold(pl, u, 1.05, .35, 1.73);
+    fold(juni, u, .50, .30, .80);
+  });
   leave.forEach(release => release());
 }
 

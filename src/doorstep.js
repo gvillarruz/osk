@@ -2,162 +2,61 @@
 // in front of it, and is sitting there watching it rain. Their shoes are outside on the step, because that is where shoes go
 import * as THREE from 'three';
 import { U, mesh, outline, glowSprite, tex } from './gfx.js';
-import { V, lerp, ease, TAU, clamp, damp, smooth } from './util.js';
-import { DoorstepFrog } from './pond.js';
+import { V, ease, smooth } from './util.js';
+import { Sprout } from './creatures.js';
 import { flower } from './home.js';
 import { emptyShoes, handLantern } from './people.js';
 import { limber, shuffle, sink, scoot, curl } from './settle.js';
 import { doorstepQuilt } from './quilt.js';
 const R = Math.random;
-// A toe-sized frog. Keep its gaze, throat pulses, foot contacts and the
-// little give of the red shoe on one clock, including during frame stepping.
-function visitor(g, floor, shoe) {
-  const frog = new DoorstepFrog(g), body = frog.root;
-  const from = V(), to = V();
-  // Settle astride the strap with the forefeet on the rounded toe box.
-  const toe = V(0, .069, -.029).applyQuaternion(shoe.quaternion).add(shoe.position);
-  const perchYaw = shoe.rotation.y - Math.PI;
-  const pos = body.position.set(.55, floor, 5.75);
-  body.scale.setScalar(.195);
-  // Keep a contact shadow even when the porch roof hides the sun.
-  const shade = new THREE.Mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2),
-    new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { alpha: { value: 0 } },
-      vertexShader: `varying vec2 p;
-        void main(){p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `uniform float alpha;varying vec2 p;
-        void main(){gl_FragColor=vec4(.034,.012,.025,alpha*(1.-smoothstep(.12,1.,length(p))));}`
-    }));
+// A little sprout shelters by the red shoes. The rain taps one leaf,
+// then the other, and it finally works out how to make an umbrella.
+export async function sproutVisit(g, at) {
+  const s = new Sprout(), size = .48;
+  s.root.name = 'doorstep-sprout';
+  s.root.scale.setScalar(size);
+  s.b.rotation.order = 'YXZ';
+  s.pos.copy(at);
+  s.t = 3.2; s.blT = 2.8;
+  g.add(s.root);
+  const shade = new THREE.Mesh(new THREE.PlaneGeometry(.45, .30), new THREE.MeshBasicMaterial({
+    map: tex.glow, color: 0x301421, transparent: true, opacity: .66, depthWrite: false
+  }));
+  shade.rotation.x = -Math.PI / 2;
+  shade.position.copy(at); shade.position.y += .003;
   g.add(shade);
-  shade.geometry.addEventListener('dispose', () => shade.material.dispose());
-  let time = 0, call = -1, move = null, landed = false, perch = 0;
-  let yaw = 2.1, look = 0, tilt = 0, watch = 0, up = 0;
-  const cues = [];
-  let next = 0;
-  const croak = (v, at = time) => {
-    call = at;
-    g.audio.s('frog', { f: 2.2, v, pan: -.1 });
-  };
-  const pose = {};
-  const pulse = (a, b, c, age) => smooth(a, b, age) * (1 - smooth(b, c, age));
-  const follow = dt => {
-    look = damp(look, watch, 10, dt);
-    tilt = damp(tilt, up, 9, dt);
-  };
+  const duration = 6.6;
+  const seat = (x, y, z) => V(at.x + x, at.y + y, at.z + z);
+  g.shot(seat(.36, .25, .93), seat(.10, .13, 0), seat(.04, .14, .66), seat(0, .13, 0), duration, ease.io, 36);
+  // Keep both leaf tips in shot on a phone.
+  g.cam.shot.low = 1;
+  g.cam.shot.fv = 360 / Math.PI * Math.atan(Math.max(.32, .30 / g.gfx.cam.aspect));
+  let t = 0;
+  const pulse = (a, b, c) => smooth(a, b, t) * smooth(c, b, t);
+  const flutter = age => age > 0 ? Math.sin(15 * age) * Math.exp(-5 * age) : 0;
   const update = dt => {
-    let sampled = time;
-    time += dt;
-    while (next < cues.length && time >= cues[next].at) {
-      const cue = cues[next++];
-      follow(cue.at - sampled);
-      sampled = cue.at;
-      cue.play(cue.at);
-    }
-    follow(time - sampled);
-    let flight = 0, squash = 0;
-    if (move) {
-      const m = move, age = time - m.start, t = age - m.windup;
-      const u = clamp(t / m.air), since = t - m.air;
-      const prep = smooth(0, m.windup, age);
-      const turn = m.perch ? smooth(.16, .96, u) : 0;
-      yaw = lerp(m.yaw, m.heading, prep) + (perchYaw - m.heading) * turn;
-      perch = m.perch ? smooth(.72, .98, u) : 0;
-      flight = u;
-      pos.lerpVectors(from, to, u);
-      pos.y += .5 * 9.81 * m.air * m.air * u * (1 - u);
-      squash = .84 * prep * (1 - smooth(-.052, .024, t))
-        + smooth(-.015, .055, since) * (1 - smooth(.055, .22, since));
-      if (since >= 0 && !landed) {
-        landed = true;
-        g.audio.s(m.perch ? 'pat' : 'squish', { v: m.perch ? .26 : .13 });
-      }
-      if (m.perch && since >= 0) {
-        const give = Math.sin(since * 24) * Math.exp(-since * 10);
-        shoe.scale.y = 1 - .102 * give;
-        shoe.rotation.z = .035 * give;
-        pos.y = floor + (toe.y - floor) * shoe.scale.y;
-      }
-      if (since >= .35) {
-        pos.copy(to); move = null;
-        shoe.scale.y = 1; shoe.rotation.z = 0;
-      }
-    }
-    const clearance = smooth(0, .16, pos.y - floor);
-    shade.position.set(pos.x, floor + .003, pos.z);
-    shade.scale.setScalar(.058 + .038 * clearance);
-    shade.material.uniforms.alpha.value = .56 - .43 * clearance;
-    const age = time - call;
-    const puff = .78 * pulse(0, .075, .19, age) + pulse(.19, .29, .51, age);
-    body.rotation.y = yaw;
-    pose.time = time; pose.flight = flight; pose.squash = squash;
-    pose.croak = puff; pose.perch = perch; pose.look = look; pose.tilt = tilt + puff * .07;
-    frog.pose(pose);
+    t += dt;
+    for (const hit of [1.08, 2.64, 4.87]) if (t >= hit && t - dt < hit) g.audio.s('pat', { v: .16 });
+    const left = flutter(t - 1.08), right = flutter(t - 2.64), pat = flutter(t - 4.87);
+    const canopy = smooth(3.4, 4.43, t);
+    s.joy = .45 * smooth(4.92, 5.55, t);
+    s.update(dt);
+    s.root.rotation.y = Math.PI + .84 * (1 - smooth(.08, 1.18, t));
+    s.b.rotation.y = .52 * pulse(1.16, 1.78, 2.83) - .44 * pulse(2.68, 3.16, 4.48);
+    s.b.rotation.x = .24 * pulse(1.12, 1.87, 3.23) + .33 * pulse(3.24, 4.46, 5.77);
+    s.b.rotation.z = .09 * (left - right);
+    // Keep both feet on the step as the body tips back.
+    s.b.position.y = .025 * s.b.scale.y * Math.cos(s.b.rotation.x) - .035 * s.b.scale.z * Math.sin(s.b.rotation.x);
+    s.lv[0].rotation.z += .56 * canopy + .60 * left + .24 * pat;
+    s.lv[1].rotation.z -= .56 * canopy + .60 * right + .24 * pat;
+    s.u.uS.value.x *= 1 - Math.max(pulse(1.08, 1.16, 1.45), pulse(2.64, 2.74, 3.06));
   };
   update(0);
-  g.each(update);
-  return {
-    pos, croak,
-    // Each cue is relative to the start of the shot. A long frame may
-    // cross a cue, but its extra time still counts toward the next arc.
-    visit() {
-      let cursor = 0, previous = pos;
-      const cue = play => cues.push({ at: time + cursor, play });
-      const turn = (angle, pitch, duration) => {
-        cue(() => { watch = angle; up = pitch; });
-        cursor += duration;
-      };
-      const sing = (v, duration) => {
-        cue(at => croak(v, at));
-        cursor += duration;
-      };
-      const hop = (target, height, windup) => {
-        const air = Math.sqrt(2 * height / 9.81) + Math.sqrt(2 * (height + previous.y - target.y) / 9.81);
-        const heading = Math.atan2(target.x - previous.x, target.z - previous.z);
-        cue(start => {
-          from.copy(pos); to.copy(target);
-          move = { air, windup, heading, yaw, start, perch: target === toe };
-          landed = false; watch = up = 0;
-        });
-        previous = target;
-        cursor += windup + air + .36;
-      };
-      turn(.24, .10, .55);
-      hop(V(.98, floor, 5.42), .126, .19);
-      turn(-.46, .16, .33); sing(.66, .62);
-      hop(V(1.285, floor, 4.96), .084, .15);
-      turn(-.49, .18, .60);
-      hop(toe, .155, .26);
-      turn(-.35, .14, .94); turn(.13, .05, .58);
-      turn(-.19, .17, .32); sing(1.1, 1.3);
-      turn(0, .05, .38);
-      return cursor;
-    },
-    finish() {
-      cues.length = next = 0;
-      move = null; perch = 1; yaw = perchYaw; pos.copy(toe);
-      shoe.scale.y = 1; shoe.rotation.z = 0;
-    }
-  };
-}
-
-export async function frogVisit(g, dy, shoe, fr = visitor(g, dy, shoe)) {
-  const sh = shoe.position, narrow = g.gfx.cam.aspect < .9, duration = fr.visit();
-  // One continuous track. Lead the jumps in profile, then push in
-  // once the pads have come down on the shoe, without a lens cut.
-  g.camFn((p, l, e, t) => {
-    const a = smooth(.06, 1.56, t), b = smooth(1.8, 3.38, t), c = smooth(3.4, 4.85, t);
-    const close = smooth(4.28, 6.55, t), settle = smooth(5.68, duration, t);
-    l.set(lerp(.65 + .36 * a + .29 * b + .27 * c, sh.x + .026 - .014 * settle, close),
-      dy + lerp(.085 + .04 * c, .088 + .002 * settle, close),
-      lerp(5.68 - .29 * a - .41 * b + .014 * c, sh.z + .024, close));
-    const track = smooth(0, 4.9, t);
-    const angle = lerp(.76, -.44, smooth(.65, 5.82, t)) + .08 * settle;
-    const d = lerp(lerp(.86, .638, track) * (narrow ? 1.16 : 1), .454 - .074 * settle, close);
-    p.set(l.x + d * Math.sin(angle), dy + lerp(lerp(.305, .256, track), .22 - .043 * settle, close), l.z + d * Math.cos(angle));
-  }, duration, narrow ? 56 : 42, narrow ? 32 : 30);
-  g.cam.shot.low = 1;
+  const tick = g.each(update);
   await g.wait(duration);
-  fr.finish();
+  g.off(tick);
+  // The next shot is back on the sisters.
+  g.drop(shade); g.drop(s.root);
 }
 
 // Gran's lamp. Take the long way round so neither the lamp nor Tansy's
@@ -220,7 +119,7 @@ export async function leaveLamp(g, lamp, floor) {
 }
 
 export async function wetTuesday(g) {
-  const { pl, juni, gran } = g, P = pl.p, Q = juni.p, S = g.audio; g.cut = true; g.ui.hud(false); g.ui.goal(); g.stg.set(2); g.sky.set('rain'); g.b.grey(true); S.level(0, .5); S.full(1); g.spark.set(.56); Q.glad = .25; g.jRide = false; g.oskScript = false; pl.setMode('foot'); pl.brolly = false; g.putOsk(9, 12, 22, 0, 'sleep'); gran.p.root.visible = false;
+  const { pl, juni, gran } = g, P = pl.p, Q = juni.p, S = g.audio; g.cut = true; g.ui.hud(false); g.ui.goal(); g.stg.set(2); g.sky.set('rain'); g.b.grey(true); S.play(null); S.level(0, .5); S.full(1); g.spark.set(.56); Q.glad = .25; g.jRide = false; g.oskScript = false; pl.setMode('foot'); pl.brolly = false; g.putOsk(9, 12, 22, 0, 'sleep'); gran.p.root.visible = false;
   for (const a of [pl, juni]) { a.p.root.visible = true; a.held = true; a.goal = null; a.auto = null; a.p.letGo(); a.p.stop(); a.p.gaze = null; a.st = {}; a.p.barefoot(true); g.soak.force(a.p, 0); } g.soak.snap = 3;
   const fy = g.phys.floor(1.2, 13.4, 3.4).y, top = fy + .045, dy = g.phys.floor(1.2, 13.4, 5.2).y, cx = 1.18, cz = 3.38, F = (x, y, z) => V(cx + x, top + y, cz + z), J0 = F(.24, 0, .02), T0 = F(-.22, 0, .06), out = F(.1, .34, 9), jh = () => Q.J.head.getWorldPosition(V()), th = () => P.J.head.getWorldPosition(V()), sit = (a, p) => { a.held = true; a.pos.copy(p); a.yaw = a.yawT = Math.PI; a.p.root.rotation.y = Math.PI; a.pose = 'sit'; a.st = { flat: true }; };
   const q = doorstepQuilt(); q.position.set(cx - .06, fy, cz + .02); q.rotation.y = .03; g.add(q);
@@ -230,8 +129,6 @@ export async function wetTuesday(g) {
   const shoes = (who, x, z, ry, over) => emptyShoes(who).map((m, i) => { const s = i ? 1 : -1; m.position.set(x + s * (who === 'tansy' ? .068 : .075), dy, z); m.rotation.set(0, ry + s * .05, 0); if (over && i) { m.rotation.set(0, ry + .55, 1.42); m.position.set(x + .16, dy + .05, z + .05); } g.add(m); outline(m, .005); return m; }); shoes('juniper', 1.93, 4.98, Math.PI + .1, true); const red = shoes('tansy', 1.64, 4.97, Math.PI);
   // Rain off the eaves, all along
   let dt0 = 0; g.each(dt => { dt0 += dt * 20; while (dt0 > 1) { dt0--; const i = Math.floor(R() * 17); g.soak.dp.add(V(-.9 + i * .28 + (R() - .5) * .03, dy + 2.62, 6.62 + (R() - .5) * .05), V(0, -.3, 0), .012 + R() * .012, 12.03, 1.3); } });
-  // And somebody small who is having a lovely day
-  const fr = visitor(g, dy, red[0]);
   const lamp = g.add(handLantern()), light = V();
   lamp.name = 'tuesday-lamp';
   lamp.add(glowSprite('#ffb660', 1.12, .46));
@@ -309,8 +206,14 @@ export async function wetTuesday(g) {
     g.shot(F(-.35, .82, 1.54), F(0, .52, 0), F(-.25, .79, 1.44), F(0, .53, 0), 14, ease.io, 49, 46); await g.wait(3.2); await g.say('Juniper', 'You don’t have to stay.', 'low'); await g.wait(1.4); await g.say('Tansy', 'I know.', 'calm'); await g.wait(3.6);
     // Nothing happens, for some time
     g.shot(V(.42, fy + 1.22, .95), F(.02, .50, 1.1), V(.70, fy + 1.08, 1.35), F(.02, .50, 1.1), 14, ease.io, 48, 44); await g.wait(2.4); juni.st = { flat: true, lean: .85 }; await g.wait(1.4); pl.st = { flat: true, curl: 1, lean: -.55 }; g.spark.to(.66, 8); await g.wait(4.4);
-    g.shot(F(-.30, .76, 1.36), F(0, .55, 0), F(-.22, .74, 1.26), F(0, .55, 0), 20, ease.io, 47, 42); Q.setFace('soft'); await g.wait(2.4); fr.croak(.95); await g.wait(.8); const eye = V(); P.gaze = Q.gaze = () => eye.set(fr.pos.x, fr.pos.y + .056, fr.pos.z); P.setFace('wow'); await g.wait(.5); Q.setFace('wow'); await g.wait(1.0);
-    await frogVisit(g, dy, red[0], fr);
+    g.shot(F(-.30, .76, 1.36), F(0, .55, 0), F(-.22, .74, 1.26), F(0, .55, 0), 5, ease.io, 47, 42);
+    Q.setFace('soft'); await g.wait(2.4);
+    const little = red[0].position.clone().add(V(-.245, 0, .05));
+    S.s('pat', { v: .19 });
+    await g.wait(.55); P.gaze = little.clone().add(V(0, .12, 0));
+    await g.wait(.52); Q.gaze = P.gaze; await g.wait(.85);
+    await sproutVisit(g, little);
+    P.gaze = Q.gaze = out;
     // It is only a breath. But it is a laugh
     g.shot(F(-.12, .72, 1.20), F(.06, .58, 0), F(-.08, .70, 1.10), F(.06, .58, 0), 12, ease.io, 43, 39);
     const release = juni.st.add = {}, answer = pl.st.add = {};
@@ -338,4 +241,3 @@ export async function wetTuesday(g) {
   g.off(shine); g.drop(pool); g.drop(lamp); U.uLamp.value.set(0, -999, 0, 0);
   for (const a of [pl, juni]) { a.held = false; a.pose = 'idle'; a.st = {}; a.p.gaze = null; a.p.barefoot(false); g.soak.w.find(q => q.p === a.p).to = null; } g.b.grey(false); g.cut = true; g.ui.hud(false);
 }
-void TAU;

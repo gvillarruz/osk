@@ -27,7 +27,7 @@ export function testDialogue() {
         if (i >= fps * 3) check(p.actW < .01, 'replayed a gesture while reading');
       }
       check(peak > .45, 'missed emphasis');
-      for (const text of ['…', 'I’ll leave a light on. Back by breakfast.']) {
+      for (const text of ['…', 'I’ll keep the lamp lit. Come home to me.']) {
         for (let i = 0; i < fps; i++) {
           tick('idle', text, i, text.length > 1);
           check(p.actW < .01, 'played a gesture on silence or skip');

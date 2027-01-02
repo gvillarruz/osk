@@ -9,7 +9,7 @@ import { granLamp } from './granLamp.js';
 import { Daisy } from './daisy.js';
 import { flat } from './field.js';
 import { hold } from './embrace.js';
-import { thread, chat } from './aloft.js';
+import { chat } from './aloft.js';
 import { Indraft } from './drag.js';
 const LAKE = V(20, 0, -150);
 const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
@@ -30,11 +30,15 @@ export async function withering(g, FM, gal, d, s2) {
   const { pl, juni, b } = g, P = pl.p, Q = juni.p, B = g.blight, M = FM.root, [x, z, y] = PLACES.head;
   const tall = () => g.gfx.cam.aspect < .8, sound = (name, options) => { if (!g.skipping && !g.reviewSeeking) g.audio.s(name, options); };
   const inl = V(LAKE.x - x, 0, LAKE.z - z).normalize(), sd = V(-inl.z, 0, inl.x), from = V(150, 66, -304), hover = V(16, 46, -147), way = hover.clone().sub(from).normalize();
-  const S = { pose: 'fly', flap: .5, rate: .9, eyes: 1, glare: 1.9 }, heart = V(), air = new Indraft(g, hover, 190);
+  const S = { pose: 'fly', flap: .5, rate: .9, eyes: 1, glare: 1.9 }, heart = V(), air = new Indraft(g, hover, g.gfx.q === 'low' || g.gfx.phone ? 105 : 165);
+  air.m.visible = false;
+  const hue = [[.55, 1.5, .5, 1], [1.7, 1.3, .45, 1], [1.7, .75, 1.05, 1], [.7, .95, 1.7, 1]];
+  const origin = V(), velocity = V();
+  let lights = 0;
   let sail = 0, feed = 0, fed = 0, pace = 1, size = 1, t = 0, big = 1, face = null;
   const run = g.each(dt => {
     t += dt;
-    if (sail) { const p = M.position, d = hover.distanceTo(p); p.addScaledVector(way, Math.min(34, d * .62 + 1.5) * dt * sail); if (d < 9 && S.pose === 'fly') S.pose = 'glide'; }
+    if (sail) { const p = M.position, d = hover.distanceTo(p); p.addScaledVector(way, Math.min(36, d * .66 + 1.6) * dt * sail); if (d < 9 && S.pose === 'fly') S.pose = 'glide'; }
     M.rotation.y = dampAng(M.rotation.y, (face ? yawTo(M.position, face) : yawTo(from, hover)) + Math.sin(t * .31) * .08 * (1 - sail), 1.4, dt);
     // Every leaf it drinks makes it bigger, and the light it has swallowed burns higher inside it
     fed = Math.min(1, fed + dt * feed * .05); size = damp(size, 1 + fed * .55, 1.2, dt); M.scale.setScalar(size);
@@ -45,9 +49,24 @@ export async function withering(g, FM, gal, d, s2) {
     // final wash to the expanding front, finishing before the balcony cut.
     if (big === 4) g.spark.ash = smooth(6.2, 13.4, B.age);
     // Light running up out of the ground, from wherever the edge of it has got to
-    if (feed && B.a) {
-      const edge = 16 * (Math.exp(Math.max(0, B.age) / 4) - 1), hue = [[.55, 1.5, .5, 1], [1.7, 1.3, .45, 1], [1.7, .75, 1.05, 1], [.7, .95, 1.7, 1]];
-      for (let i = 0; i < 3 + big; i++) { const a = Math.random() * TAU, r = Math.min(230, edge * (.82 + Math.random() * .3)), X = LAKE.x + Math.cos(a) * r, Z = LAKE.z + Math.sin(a) * r; if (Z < -330) continue; thread(g, V(X, Math.max(heightAt(X, Z), 0) + 1 + Math.random() * 5, Z), heart, 1.5 + Math.random() * 1.1, hue[Math.random() * 4 | 0], (.34 + Math.random() * .5) * big); }
+    // Budget the stream in seconds. A high-refresh display used to emit
+    // hundreds more particles per second than the same shot on a phone.
+    air.m.visible = air.k.value > .008;
+    if (feed && B.a && !g.skipping && !g.reviewSeeking) {
+      const edge = 16 * Math.expm1(Math.max(0, B.age) / 4);
+      const light = g.gfx.q === 'low' || g.gfx.phone;
+      lights += dt * (big === 4 ? 186 : 104) * (light ? .60 : 1);
+      const count = Math.floor(lights);
+      lights -= count;
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * TAU, r = Math.min(230, edge * (.82 + Math.random() * .3));
+        const X = LAKE.x + Math.cos(a) * r, Z = LAKE.z + Math.sin(a) * r;
+        if (Z < -330) continue;
+        const life = 1.35 + Math.random() * .95;
+        origin.set(X, Math.max(heightAt(X, Z), 0) + 1 + Math.random() * 5, Z);
+        velocity.subVectors(heart, origin).multiplyScalar(1 / life);
+        g.fx.add(origin, velocity, life, (.34 + Math.random() * .5) * big, hue[Math.random() * 4 | 0], 0, 0);
+      }
     }
     g.dread = damp(g.dread || 0, feed * .34, 1, dt); g.rumble = feed * .35;
   });
@@ -57,28 +76,39 @@ export async function withering(g, FM, gal, d, s2) {
     g.stg.apply(g.stg.constructor.full); g.spark.set(1); for (const q of [g.bowM, g.figM]) if (q) q.visible = false; g.sky.set('moonlit'); g.nearSea(); U.uClear.value = .55; M.position.copy(from); M.rotation.y = yawTo(from, hover); FM.first = true; FM.core = .5; g.audio.play('wither', 'A'); g.audio.level(1, .1);
     const c0 = from.clone().lerp(hover, .30), look = V(2, 2, -96); c0.y = 41;
     g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 9)); p.copy(c0).addScaledVector(way, tt * 1.1); p.y = lerp(41, 36, e); l.copy(look).lerp(M.position, .34 * smooth(2.8, 6, tt)); }, 60, tall() ? 66 : 54, tall() ? 60 : 48);
-    await g.wait(1.9); sail = 1; sound('wingWash', { v: 1.05 }); await g.wait(1.6); sound('mothBreath', { v: .6, slow: 1.2 }); await g.wait(3.7);
+    await g.wait(1.5); sail = 1; sound('wingWash', { v: 1.05 }); await g.wait(1.3); sound('mothBreath', { v: .6, slow: 1.1 }); await g.wait(3.6);
     // It opens as wide as it goes, and breathes in
-    S.pose = 'maw'; S.k = 1.1; S.pitch = .9; S.neck = 1.2; sail = 0; M.position.copy(hover); B.begin(LAKE.x, LAKE.z, 4, 16); B.age = 1.2; feed = 1; pace = 1; sound('gale', { v: .8 }); sound('drink', { v: 1 }); g.audio.play('wither', 'B');
-    { /* the moon is straight behind it */ const c1 = V(-13, 0, -76); c1.y = heightAt(c1.x, c1.z) + 2.3; face = c1; M.rotation.y = yawTo(hover, c1); g.camFn((p, l, k, tt) => { const e = ease.io(clamp((tt - 1.9) / 3.4)); p.copy(c1).add(V(tt * .22, 0, -tt * .2)); l.copy(heart).add(V(0, lerp(-5, -3, e), 0)).lerp(V(18, 1, -128), e * (tall() ? .50 : .66)); }, 60, tall() ? 66 : 52, tall() ? 72 : 58); }
-    await g.wait(6.6);
+    S.pose = 'maw'; S.k = 1.1; S.pitch = .9; S.neck = 1.2; sail = 0; M.position.copy(hover); B.begin(LAKE.x, LAKE.z, 4, 16); B.age = 1.2; feed = 1; pace = 1.15; sound('gale', { v: .8 }); sound('drink', { v: 1 }); g.audio.play('wither', 'B');
+    { /* the moon is straight behind it */ const c1 = V(-13, 0, -76); c1.y = heightAt(c1.x, c1.z) + 2.3; face = c1; M.rotation.y = yawTo(hover, c1); g.camFn((p, l, k, tt) => { const e = ease.io(clamp((tt - 1.50) / 3.02)); p.copy(c1).add(V(tt * .22, 0, -tt * .2)); l.copy(heart).add(V(0, lerp(-5, -3, e), 0)).lerp(V(18, 1, -128), e * (tall() ? .50 : .66)); }, 60, tall() ? 66 : 52, tall() ? 72 : 58); }
+    await g.wait(5.55);
     // The hill they run down every summer. First the light goes out of it, and then it lets go of everything at once
-    B.age = 5.0; pace = .9; { const c2 = g.at(-39, -61), l0 = V(-33, 0, -99); face = c2; l0.y = heightAt(-45, -99) + 9; g.camFn((p, l, k, tt) => { p.copy(c2).add(V(tt * .25, 2.0 + tt * .05, -tt * .35)); l.copy(l0); if (tall()) l.x += 9; }, 60, tall() ? 70 : 56, tall() ? 66 : 52); }
-    sound('wither', { v: 1 }); await g.wait(3.2); sound('leaves', { v: 1.2 }); await g.wait(3.4);
+    B.age = 5.0; pace = 1.08; { const c2 = g.at(-39, -61), l0 = V(-33, 0, -99); face = c2; l0.y = heightAt(-45, -99) + 9; g.camFn((p, l, k, tt) => { p.copy(c2).add(V(tt * .25, 2.0 + tt * .05, -tt * .35)); l.copy(l0); if (tall()) l.x += 9; }, 60, tall() ? 70 : 56, tall() ? 66 : 52); }
+    sound('wither', { v: 1 }); await g.wait(2.65); sound('leaves', { v: 1.2 }); await g.wait(2.8);
     // One patch of daisies
     const spot = g.at(-37.6, -84.6), bunch = [[0, 0, .34, 0], [-.15, .10, .27, 1], [.17, .07, .29, 2], [.06, -.19, .36, 3], [-.24, -.13, .31, 4], [.30, -.15, .25, 5]].map(([a, c, h, i]) => new Daisy(g, g.at(spot.x + a, spot.z + c), { h, seed: i + 3, lean: .05 }));
     B.age = 1; pace = 0; flat(spot.x, spot.z, 1.15, 1); let wilt = 0; const dying = g.each(dt => { wilt += dt; bunch.forEach((q, i) => { const k = smooth(0, 1.9, wilt - 1.25 - i * .22); q.sad = damp(q.sad, k, 3, dt); q.open = 1 - .25 * k; q.nod = -.25 * smooth(0, .5, wilt - .7) * (1 - k); q.update(); for (let n = 0; n < 3; n++) if (k > .55 + n * .16) q.shed(n * 5 + i); }); if (wilt > .9 && !pace) { B.age = 7.35; pace = .8; } if (wilt > .8 && wilt < 2.9) for (const q of bunch) if (Math.random() < dt * 14) g.fx.add(q.face(V()).add(V((Math.random() - .5) * .05, .01, (Math.random() - .5) * .05)), V(.10, .42 + Math.random() * .4, -.12), 1.3, .010, [1.9, 1.5, .8, 1], 0, .2); });
-    { const c3 = spot.clone().add(V(-.34, 0, .86)); g.camFn((p, l, k, tt) => { p.copy(c3).add(V(tt * .018, .42 - tt * .012, -tt * .022)); l.copy(spot).add(V(.02, .25 - smooth(1.5, 4, tt) * .05, -.03)); }, 60, tall() ? 46 : 38, tall() ? 43 : 35); g.cam.shot.low = 1; } await g.wait(1.1); sound('wither', { v: .6 }); await g.wait(4.1); g.off(dying); bunch.forEach(q => { q.o.visible = false; }); flat(0, 0, 0, 0);
+    { const c3 = spot.clone().add(V(-.34, 0, .86)); g.camFn((p, l, k, tt) => { p.copy(c3).add(V(tt * .018, .42 - tt * .012, -tt * .022)); l.copy(spot).add(V(.02, .25 - smooth(1.5, 4, tt) * .05, -.03)); }, 60, tall() ? 46 : 38, tall() ? 43 : 35); g.cam.shot.low = 1; } await g.wait(1); sound('wither', { v: .6 }); await g.wait(3.75);
+    g.off(dying);
+    for (const q of bunch) {
+      q.o.visible = false;
+      for (const p of q.pet) if (p.fell) p.m.visible = false;
+    }
+    flat(0, 0, 0, 0);
     // Gran's house. The wheel runs down, and the lamps go, one and then another
-    B.age = 8.3; pace = .8; { const c4 = V(33, 0, 27); c4.y = heightAt(c4.x, c4.z) + 7.5; g.camFn((p, l, k, tt) => { p.copy(c4).add(V(-tt * .35, tt * .05, -tt * .2)); l.set(6, 6.2, -3); }, 60, tall() ? 66 : 50, tall() ? 62 : 46); } g.later(1.7, () => { B.darkT = 1; sound('lampOut', { v: .7 }); }); g.later(2.2, () => sound('creak', { v: .9, slow: 1.4 })); await g.wait(5.0);
+    B.age = 8.3; pace = .96; { const c4 = V(33, 0, 27); c4.y = heightAt(c4.x, c4.z) + 7.5; g.camFn((p, l, k, tt) => { p.copy(c4).add(V(-tt * .35, tt * .05, -tt * .2)); l.set(6, 6.2, -3); }, 60, tall() ? 66 : 50, tall() ? 62 : 46); } g.later(1.42, () => { B.darkT = 1; sound('lampOut', { v: .7 }); }); g.later(1.85, () => sound('creak', { v: .9, slow: 1.2 })); await g.wait(4.15);
     // All of it
-    B.age = 6.2; pace = .92; big = 4; face = V(64, 0, 40); g.sky.to('ashen', 8); sound('drink', { v: 1, slow: 1.25 }); { const c5 = V(64, 78, 34); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 10)); p.copy(c5).add(V(-tt * .8, tt * 1.0, tt * .6)); l.set(2, lerp(6, 20, e), -150); }, 60, tall() ? 74 : 52, tall() ? 76 : 54); }
-    await g.wait(8.4); feed = 0; S.pose = 'shut'; S.k = 2.2; pace = 3; sound('mothBreath', { v: 1, slow: .8 }); g.audio.level(0, 1.4); await g.wait(2.6);
+    B.age = 6.2; pace = 1.08; big = 4; face = V(64, 0, 40); g.sky.to('ashen', 6.9); sound('drink', { v: 1, slow: 1.08 }); { const c5 = V(64, 78, 34); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 8.6)); p.copy(c5).add(V(-tt * .8, tt * 1.0, tt * .6)); l.set(2, lerp(6, 20, e), -150); }, 60, tall() ? 74 : 52, tall() ? 76 : 54); }
+    await g.wait(7.15); feed = 0; S.pose = 'shut'; S.k = 2.2; pace = 3; sound('mothBreath', { v: 1, slow: .8 }); g.audio.level(0, 1.4); await g.wait(2.10);
     // And two people on a balcony, who can see all of it from there
     B.waste(); g.spark.ash = 1; pace = 0; g.sky.set('ashen'); g.dread = 0; g.spark.set(.48); U.uClear.value = 1; const A = gal(-3.72, -.15), C = gal(-3.64, .31), yw = Math.atan2(d.x, d.z), T = A.clone().lerp(C, .5).add(V(0, .98, 0)), at = (out, r, h) => T.clone().addScaledVector(d, -out).addScaledVector(s2, r).add(V(0, h, 0));
     for (const [a, p] of [[pl, A], [juni, C]]) { a.held = true; a.goal = a.auto = null; a.pose = 'idle'; a.st = {}; a.pos.copy(p); a.yaw = a.yawT = yw; a.p.root.rotation.y = yw; a.p.root.visible = true; a.p.gaze = null; a.p.letGo(); a.p.stop(); a.p.setFace('worry'); }
     S.pose = 'fly'; S.k = 0; S.pitch = 0; S.neck = 0; M.position.set(-60, 74, -250); sail = 0; const off = g.each(dt => { hover.set(M.position.x + 30, 74, M.position.z - 30); M.position.x -= dt * 9; M.position.z -= dt * 15; M.position.y = 74; M.rotation.y = yawTo(V(), V(-9, 0, -15)); });
-    g.audio.play('wither', 'C'); g.audio.level(.8, .5); { const c0 = tall() ? at(-.62, 1.55, 1.0) : at(-.70, 1.72, .70), l0 = tall() ? at(6, -6.2, -1.1) : at(20, -17, -3.2); g.camFn((p, l, k, tt) => { p.copy(c0).addScaledVector(s2, tt * .03).add(V(0, tt * .012, 0)); l.copy(l0); }, 60, tall() ? 72 : 58, tall() ? 68 : 54); } await g.wait(4.6);
+    g.audio.play('wither', 'C'); g.audio.level(.8, .5); { const c0 = tall() ? at(-.62, 1.55, 1.0) : at(-.70, 1.72, .70), l0 = tall() ? at(6, -6.2, -1.1) : at(20, -17, -3.2); g.camFn((p, l, k, tt) => { p.copy(c0).addScaledVector(s2, tt * .03).add(V(0, tt * .012, 0)); l.copy(l0); }, 60, tall() ? 72 : 58, tall() ? 68 : 54); } await g.wait(3.95);
+    // The reverse angle holds on the sisters for as long as the player
+    // needs to read. The moth and the incoming air are now out of shot.
+    g.off(off); g.off(run);
+    M.visible = air.m.visible = false;
+    B.pull.value.w = g.dread = g.rumble = 0;
     // Nobody says anything for a bit
     g.shot(at(1.95, .30, .56), at(0, .04, -.06), at(1.72, .22, .50), at(0, .05, -.05), 12, ease.io, 42, 38); Q.gaze = at(30, 6, -9); P.gaze = at(30, -4, -9); await g.wait(1.5); P.gaze = () => Q.J.head.getWorldPosition(V()); await g.say('Tansy', 'Juni. Where’s the valley gone?', 'worry'); await g.wait(.8); await g.say('Juniper', 'It’s still there. It’s only…', 'soft'); await g.wait(1.3);
     // One leaf. It comes down into her hand as if it had been looking for her
@@ -115,7 +145,6 @@ export async function withering(g, FM, gal, d, s2) {
     juni.st = { lean: .30 }; P.letGo('L');
     P.gaze = at(30, -2, -7); g.shot(at(1.95, .12, .56), at(0, .06, -.07), at(1.62, .10, .47), at(0, .07, -.06), 16, ease.io, 42, 37); await g.wait(.9); await g.say('Tansy', 'It waited for me. I couldn’t make a sound.', 'low'); await g.wait(.7); Q.gaze = at(30, 3, -3); await g.say('Juniper', 'I was scared too.', 'tender'); await g.wait(1.5);
     P.setFace('brave'); pl.yawT = yw; await g.say('Tansy', 'Then we’re going after it.', 'brave'); Q.gaze = at(1.1, -.22, .10); await g.say('Juniper', 'To get it all back?', 'worry'); await g.wait(.5); P.gaze = () => Q.J.head.getWorldPosition(V()); await g.say('Tansy', 'To get IT back.', 'brave'); await g.wait(.9); P.gaze = null; Q.letGo('R'); juni.st = {}; await g.wait(.3); P.play('call', { any: true }); await g.say('Tansy', 'OSK!', 'shout');
-    g.off(off);
     // Cut down to the keeper’s door. Gran hears the call from the gallery.
     const gran = g.gran, F = V(Math.sin(.5), 0, Math.cos(.5)), R = V(F.z, 0, -F.x);
     const door = V(x - 13, 0, z + 7).addScaledVector(F, 3.16).addScaledVector(R, .08);
@@ -126,10 +155,24 @@ export async function withering(g, FM, gal, d, s2) {
     gran.yawT = gran.p.root.rotation.y = gran.yaw;
     gran.p.root.visible = true; gran.p.gaze = T; gran.p.setFace('worry');
     const unlight = granLamp(g);
-    g.shot(porch(2.75, -.72, 1.06), porch(0, -.06, .95), porch(1.93, -.42, 1.16), porch(0, -.07, .99), 6, ease.io, 39, 38);
-    await g.wait(1.05);
-    await g.say('Gran', 'I’ll leave a light on. Back by breakfast.', 'tender');
+    g.shot(porch(2.75, -.72, 1.06), porch(0, -.06, .95), porch(2.15, -.48, 1.16), porch(0, -.07, .99), 5, ease.io, 39, 38);
+    await g.wait(.55);
+    await g.say('Gran', 'Wait! You saw what it did. I can’t let you go after it.', 'worry');
+    g.shot(at(1.86, .20, .56), at(0, .04, -.06), at(1.66, .15, .48), at(0, .05, -.05), 5, ease.io, 42, 39);
+    P.gaze = Q.gaze = door;
+    await g.say('Tansy', 'But Gran… I never whistled back.', 'low');
+    await g.wait(.35);
+    Q.gaze = () => P.J.head.getWorldPosition(V());
+    await g.say('Juniper', 'I’ll stay with her. I promise.', 'brave');
+    g.shot(porch(2.1, -.48, 1.16), porch(0, -.07, .99), porch(1.72, -.31, 1.19), porch(0, -.07, 1.05), 6, ease.io, 38, 36);
+    gran.p.setFace('low');
+    gran.p.gaze = porch(.7, -.18, .74);
     await g.wait(.85);
+    gran.p.gaze = T;
+    await g.wait(.36);
+    await g.say('Gran', '…Stay together. If you get scared, you turn back.', 'worry');
+    await g.say('Gran', 'I’ll keep the lamp lit. Come home to me.', 'tender');
+    await g.wait(.65);
     await g.fade(1, .9);
     unlight(); gran.p.gaze = null; gran.p.root.visible = false; gran.held = false; void sd; void inl; void x; void y; void z;
   }, 'withering');
@@ -180,14 +223,7 @@ export async function greyHill(g) {
     g.camFn(near(4.4, 1.9, .34), 60, tall() ? 40 : 31, tall() ? 36 : 28); P.gaze = () => o.pos.clone().addScaledVector(A.F, 12).addScaledVector(A.R, -12).add(V(0, -14, 0)); Q.gaze = () => o.pos.clone().addScaledVector(A.F, 20).add(V(0, -6, 0)); await gate(1.5); await g.say('Tansy', 'I don’t recognise ANYTHING.', 'worry'); await gate(1.5); await g.say('Juniper', 'I do.', 'low');
     await gate(2.3);
     Q.gaze = () => P.J.head.getWorldPosition(V());
-    g.camFn(near(3.5, -1.7, .18), 16, tall() ? 43 : 36, tall() ? 40 : 34);
-    await g.say('Juniper', 'You’ve gone quiet.', 'worry');
-    await gate(.7);
-    await g.say('Tansy', 'I’m only tired.', 'low');
-    P.gaze = () => Q.J.head.getWorldPosition(V());
-    await gate(1.2);
-    await g.say('Juniper', '…That’s what I used to say.', 'tender');
-    await gate(1.25);
+    g.camFn(near(3.5, -1.7, .18), 5, tall() ? 43 : 36, tall() ? 40 : 34);
     P.gaze = () => spot; P.setFace('wow'); await gate(.9);
     const point = V(), direction = V(), extend = g.t;
     P.reach('R', () => {

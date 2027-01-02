@@ -28,6 +28,12 @@ export const ATMOS = {
 };
 // The same storm before the rain has started: everything black and violet, and you can see a long way
 ATMOS.squall = { ...ATMOS.storm, rain: 0, wind: 2.6, den: .0036, fog: '#33427e', hemi: 2.1, moon: .15 };
+// The windmill lookout faces the distant beacon. The moon stays in
+// the same place as the light drains, instead of swinging across the shot.
+ATMOS.outlook = { ...ATMOS.moonlit, az: 1.265, el: .203,
+  zen: '#0d1042', mid: '#323b94', hor: '#e4a3a4', fog: '#665ea2', fogS: '#eca6a1',
+  cl: '#b0bce8', cs: '#42408f', amt: .23, star: 1.28, shaft: .10, bloom: .42 };
+ATMOS.eclipse = { ...ATMOS.dread, az: ATMOS.outlook.az, el: ATMOS.outlook.el };
 const COLS = ['zen', 'mid', 'hor', 'sunC', 'hs', 'hg', 'fog', 'fogS', 'cl', 'cs', 'tint', 'water', 'shallow'];
 const parse = a => { const o = { ...a }; for (const k of COLS) o[k] = new THREE.Color(a[k]); return o; };
 

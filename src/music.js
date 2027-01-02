@@ -189,12 +189,55 @@ export class Music {
   open(c, out, rev) { this.c = c; this.out = out; this.rev = rev; this.bufs = new Map(); }
   sample(k, note) { let at = INS[k].at[0]; for (const m of INS[k].at) if (Math.abs(m - note) < Math.abs(at - note)) at = m; const id = k + at; if (!this.bufs.has(id)) { const r = this.raw(k, at), b = this.c.createBuffer(1, r.d.length, SR); b.copyToChannel(r.d, 0); this.bufs.set(id, { b, at, loop: r.loop }); } return this.bufs.get(id); }
   chan(k) { const G = this.gate, m = G.ch; if (m[k]) return m[k]; const c = this.c, i = INS[k] || { p: 0, w: .4 }, g = c.createGain(), s = c.createGain(); s.gain.value = i.w; if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = i.p; g.connect(p); p.connect(G.dry); p.connect(s); } else { g.connect(G.dry); g.connect(s); } s.connect(G.wet); return m[k] = g; }
+  // Sources already scheduled by tick() outlive the JS queue. Retire both
+  // sends, including a beat transition that a quick second jump interrupts.
+  retire(at, fade) {
+    const now = this.c.currentTime;
+    for (const bus of [this.fading, this.gate]) {
+      if (!bus || bus.end <= now) continue;
+      const start = bus === this.gate ? at : now;
+      const end = Math.min(bus.end ?? Infinity, start + fade);
+      for (const node of [bus.dry, bus.wet]) {
+        const gain = node.gain;
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(gain.value, start);
+        gain.linearRampToValueAtTime(0, end);
+      }
+      bus.end = end;
+    }
+    this.fading = this.gate;
+    this.gate = null;
+  }
+  stop() {
+    if (this.c) this.retire(this.c.currentTime, .065);
+    this.name = this.S = this.from = this.last = null;
+    this.i = this.next = 0;
+    this.now = [];
+    this.queue = [];
+  }
   play(name, section) {
-    const c = this.c; if (!c) { this.name = name; return; } if (this.name === name && !section) return; const fresh = this.name !== name; this.name = name; const S = this.S = name ? SONGS[name] : null; const t = c.currentTime;
-    if (fresh) { if (this.gate) { const g = this.gate; g.dry.gain.setTargetAtTime(0, t, .55); g.wet.gain.setTargetAtTime(0, t, .8); } this.gate = { dry: c.createGain(), wet: c.createGain(), ch: {} }; this.gate.dry.connect(this.out); this.gate.wet.connect(this.rev); this.next = t + .5; this.i = 0; this.last = null; this.now = []; }
-    if (S && section) { const i = S.form.findIndex(f => f[0] === section); if (i >= 0) this.i = i; } this.queue = [];
-    // A new part of the same piece comes in on the next beat, instead of waiting for where the old part would have ended
-    if (!fresh && S) { const sp = 60 / S.bpm, a = this.from ?? t; this.next = a + Math.max(0, Math.ceil((t + .06 - a) / sp)) * sp; }
+    if (!name) { this.stop(); return; }
+    const c = this.c;
+    if (!c || (this.name === name && !section)) return;
+    const S = SONGS[name], t = c.currentTime, changePart = this.name === name;
+    let next = t + .15;
+    if (changePart && this.from != null) {
+      // An explicit section change enters on the next beat.
+      const sp = 60 / S.bpm;
+      next = this.from + Math.max(0, Math.ceil((t + .06 - this.from) / sp)) * sp;
+    }
+    this.retire(changePart ? next : t, changePart ? .08 : .45);
+    this.gate = { dry: c.createGain(), wet: c.createGain(), ch: {} };
+    this.gate.dry.connect(this.out);
+    this.gate.wet.connect(this.rev);
+    this.name = name;
+    this.S = S;
+    this.next = next;
+    this.from = null;
+    this.i = section ? Math.max(0, S.form.findIndex(f => f[0] === section)) : 0;
+    if (!changePart) this.last = null;
+    this.now = [];
+    this.queue = [];
   }
   note(k, m, t, d, v, o = {}) {
     const al = ALIAS[k]; if (al) { k = al[0]; m += al[1]; v *= al[2]; } const I = INS[k], c = this.c, s = this.sample(k, m), n = c.createBufferSource(), g = c.createGain(), G = g.gain; n.buffer = s.b; const pr = 2 ** ((m - s.at) / 12); n.playbackRate.value = pr; if (o.gl) { n.playbackRate.setValueAtTime(pr, t); n.playbackRate.setValueAtTime(pr, t + d * .15); n.playbackRate.exponentialRampToValueAtTime(pr * 2 ** (o.gl / 12), t + d); } if (I.bend) { n.playbackRate.setValueAtTime(pr * (1 + I.bend), t); n.playbackRate.exponentialRampToValueAtTime(pr, t + .09); } v *= I.v; let tail = n; if (I.lp) { const F = c.createBiquadFilter(); F.type = 'lowpass'; F.frequency.value = Math.min(11000, 900 + hz(m) * 1.6 + 26000 * I.lp * v); F.Q.value = .3; if (o.sw) { const q = F.frequency; F.Q.value = .8; q.setValueAtTime(150, t); q.exponentialRampToValueAtTime(o.sw, t + d * .34); q.exponentialRampToValueAtTime(170, t + d + .4); } n.connect(F); tail = F; } tail.connect(g); g.connect(o.to || this.chan(k)); let end;

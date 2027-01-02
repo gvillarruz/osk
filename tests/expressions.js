@@ -146,6 +146,36 @@ export async function testExpressions() {
       p.talk = 0;
       p.setFace('calm');
       for (let i = 0; i < fps; i++) tick();
+      const lips = p.u.uMo.value;
+      check(Math.abs(lips.x) < .01 && lips.z < .005, 'smiling at rest');
+      // Ferry and flight code can repeat the same cue every update. A
+      // reaction should peak once and give way to closed lips.
+      for (const mood of ['happy', 'laugh', 'joy']) {
+        for (let i = 0; i < fps * 3; i++) {
+          p.setFace(mood);
+          if (i === fps) p.setFace('blink');
+          if (i === 2 * fps) p.blinkT = 100; // isolate the pose from random idle blinks
+          tick();
+          if (i === Math.floor(fps * .42)) {
+            check(lips.x > .8 && lips.z > .34, 'lost the initial ' + mood);
+          }
+          if (i > fps * 1.95) check(lips.z < .01, 'held or repeated the ' + mood);
+        }
+        check(lips.x > 0 && lips.x < .19 && lips.y < .13, 'frozen smile after ' + mood);
+        check(p.u.uEy.value.x > .75, 'eyes stayed squeezed shut after ' + mood);
+      }
+      p.setFace('happy');
+      say('Hi!');
+      p.talk = 0;
+      for (let i = 0; i < fps; i++) { tick(); check(lips.z < .005, 'jaw reopened after speaking'); }
+      for (const mood of ['soft', 'tender', 'brave', 'sleep']) {
+        p.setFace(mood);
+        for (let i = 0; i < fps * 2.4; i++) tick();
+        check(Math.abs(lips.x) < .11 && lips.z < .005, 'grinning during ' + mood);
+      }
+      p.setFace('mask');
+      for (let i = 0; i < fps; i++) tick();
+      check(lips.x > .8 && p.u.uEy.value.z < .3, 'lost the forced smile');
       // Tears start under the lid, continue through a blink and fade
       // before a fresh expression, even on a long-running game clock.
       p.t = 183.79;

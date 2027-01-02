@@ -4,7 +4,6 @@ import { U, mesh, merge, place, paint, tube, ball, box, cyl, toon, glowSprite } 
 import { V, lerp, smooth, damp, hyp, ease, TAU, col } from './util.js';
 import { plainMat } from './flora.js';
 import { fwd } from './player.js';
-import { Frogs } from './pond.js';
 import { limber, clamber, shuffle, sink, scoot, curl } from './settle.js';
 const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
 // Scene 14. Release the hands while her knees are still bent, then let
@@ -34,9 +33,11 @@ export async function riseFromTwirl(g, pl) {
 // One big daisy with a pink blush, long enough in the stem to hold
 export function flower(pressed = false) {
   const stem = pressed
-    ? [V(.057, .273, -.012), V(.023, .154, -.01), V(.012, .165, 0), V(0, .30, .01)]
+    // The kept daisy has a short, cut stem. Keep it straight in the
+    // grip, with a small bend only beyond the knuckles.
+    ? [V(.012, .151, 0), V(.012, .208, 0), V(.007, .256, .006), V(0, .30, .01)]
     : [V(0, 0, 0), V(.012, .16, 0), V(0, .30, .01)];
-  const stalk = tube(stem, .006, '#527d32', 8, 5);
+  const stalk = tube(stem, pressed ? .0046 : .006, '#527d32', 8, 5);
   const petals = [], blush = col('#dc739b');
   for (let r = 0; r < 2; r++) for (let i = 0; i < 13; i++) {
     const petal = new THREE.SphereGeometry(.024, 7, 5);
@@ -45,7 +46,12 @@ export function flower(pressed = false) {
     // Two layers of petals have been pressed together inside her coat.
     const tilt = pressed ? (i % 4 === 1 ? .37 : -.09 * r) : (r ? -.55 : -.16);
     petal.translate(0, 0, .046).rotateX(tilt).rotateY(i / 13 * TAU + r * .24);
-    if (pressed) petal.scale(.76, .8, .94);
+    if (pressed) {
+      petal.scale(.76, .8, .94);
+      // A little reflected light on the creased petals in the grey valley.
+      const colors = petal.attributes.color.array;
+      for (let i = 0; i < colors.length; i++) colors[i] *= 1.38;
+    }
     petals.push(petal.translate(0, r * .004, 0));
   }
   petals.push(place(ball(.021, '#dc8b26', 12, 8), 0, .01, 0, 0, 0, 0, 1, .7, 1));
@@ -179,6 +185,10 @@ export function reassureJuniper(gran, juni) {
     normal.set(0, 1, 0).addScaledVector(axis, -axis.y).normalize();
     across.crossVectors(normal, axis);
     if (across.dot(side.subVectors(target, gran.root.position)) < 0) across.negate();
+    // Roll the palm a little toward Gran, so her fingertips curl over
+    // the top of the sleeve instead of cutting through its far side.
+    normal.addScaledVector(across, -.23).normalize();
+    across.addScaledVector(normal, -across.dot(normal)).normalize();
     fingers.copy(across).addScaledVector(axis, .25).normalize().negate();
     frame.makeBasis(normal, fingers, side.crossVectors(normal, fingers));
     turn.setFromRotationMatrix(frame).slerp(grip, 1 - t);
@@ -186,13 +196,18 @@ export function reassureJuniper(gran, juni) {
     // following the forearm while Juniper shifts her weight on the bench.
     const elapsed = gran.t - start;
     const stroke = smooth(.94, 1.58, elapsed) * smooth(2.37, 1.58, elapsed);
-    J.foreL.localToWorld(target.set(0, -.048 - .016 * stroke, 0)).addScaledVector(normal, .046);
+    // The puffed coat is wider than the arm. Follow the outside of
+    // the wool just above the turned cuff, in Juniper's model scale.
+    J.foreL.localToWorld(target.set(0, -.055 - .013 * stroke, 0)).addScaledVector(normal, (.0678 + .002 * stroke) * juni.s);
     target.lerp(from, 1 - t);
-    target.y += .068 * 4 * t * (1 - t);
+    // As the grip fades, clear the roll before the elbow folds back
+    // to the lap. A direct blend takes a shortcut through the sleeve.
+    const release = 1 - gran.hw.R;
+    target.y += .086 * 4 * t * (1 - t) + .30 * release * (1 - .45 * release);
     normal.set(1, 0, 0).applyQuaternion(turn);
     fingers.set(0, -1, 0).applyQuaternion(turn);
     return target;
-  }, { n: normal, f: fingers, up: -.9 });
+  }, { n: normal, f: fingers, up: -.9, back: 3 });
 }
 
 // "Can we just sit for a bit?" And there is a button for everything but that
@@ -200,8 +215,15 @@ export async function cheer(g, Y) {
   const { pl, juni } = g, seat = V(1.15, Y - .18, 6.74), front = V(1.15, 12, 8.55), J = juni.p, P = pl.p; juni.auto = null; juni.goal = null; const smile = (k = 1) => J.setFace(k ? 'mask' : 'low');
   const jc = (d = 8, a = 1) => g.shot(V(seat.x + .62 * a, seat.y + .71, seat.z + 1.75), V(seat.x, seat.y + .62, seat.z), V(seat.x + .5 * a, seat.y + .70, seat.z + 1.5), V(seat.x, seat.y + .62, seat.z), d, ease.io, 40, 36); g.goal('');
   await g.scene_(async () => {
-    juni.held = true; juni.pose = 'sit'; juni.st = { flat: false, seat: .20 }; juni.pos.copy(seat); juni.yaw = Math.PI; J.root.rotation.set(0, Math.PI, 0); smile(0); const a = V(1.45, Y, 4.6); pl.put(a.x, Y, a.z, Math.PI); pl.pos.y = Y + .02; pl.yaw = pl.yawT = Math.PI; P.setFace('joy');
-    g.shot(V(-2.3, 13.0, 10.9), V(.9, 13.05, 6.4), V(-1.5, 12.85, 10.3), V(1.0, 12.95, 6.8), 6, ease.io, 48, 42); await g.wait(.9); pl.st = { plane: true }; pl.to(V(2.5, 12, 8.9), 4.4); await g.wait(1.5); pl.st = {}; await g.say('Juniper', 'Can we just sit for a bit?', 'soft'); pl.face(seat); P.setFace('wow'); P.play('hop', { any: true }); await g.say('Tansy', 'SIT? We’ve only just GOT here!', 'joy'); smile(); jc(5); await g.wait(.7); await g.say('Juniper', '…No. You’re right.', 'mask');
+    // Start seated at the cut. A leftover standing foot target swings
+    // her knee up through the sleeve before the first line.
+    J.ik = 0;
+    J.limbs.fresh = true;
+    juni.held = true; juni.pose = 'sit'; juni.st = { flat: false, seat: .20 };
+    juni.pos.copy(seat); juni.yaw = Math.PI; J.root.rotation.set(0, Math.PI, 0); smile(0); const a = V(1.45, Y, 4.6); pl.put(a.x, Y, a.z, Math.PI); pl.pos.y = Y + .02; pl.yaw = pl.yawT = Math.PI; P.setFace('joy');
+    g.shot(V(-2.3, 13.0, 10.9), V(.9, 13.05, 6.4), V(-1.5, 12.85, 10.3), V(1.0, 12.95, 6.8), 6, ease.io, 48, 42);
+    await g.wait(.9);
+    pl.st = { plane: true }; pl.to(V(2.5, 12, 8.9), 4.4); await g.wait(1.5); pl.st = {}; await g.say('Juniper', 'Can we just sit for a bit?', 'soft'); pl.face(seat); P.setFace('wow'); P.play('hop', { any: true }); await g.say('Tansy', 'SIT? We’ve only just GOT here!', 'joy'); smile(); jc(5); await g.wait(.7); await g.say('Juniper', '…No. You’re right.', 'mask');
     pl.to(front, 2.4); await g.wait(.6); g.shot(V(seat.x - .55, Y + 1.02, seat.z - .75), V(front.x, 12.86, front.z), V(seat.x - .5, Y + 1.0, seat.z - .6), V(front.x, 12.86, front.z), 6, ease.io, 42, 38); pl.face(seat); await g.wait(.6); P.gaze = J.J.head.getWorldPosition(V()); P.setFace('worry'); await g.wait(.9); await g.say('Tansy', 'You need CHEERING UP.', 'brave');
   }, 'front-step');
   P.gaze = null; g.cam.behind(0, .16); const why = 'She’s gone quiet, and you know just what to do'; let n = 0; const task = (q, at) => g.goal('Cheer Juniper up', `${n} of 3 · ${q}`, at, why); juni.held = true;

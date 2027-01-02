@@ -58,16 +58,21 @@ export async function testEmbrace() {
     }
     let done = false, frames = 0, peak = 0, gap = 0, clearance = Infinity;
     const wrists = new Map();
-    let jump = 0, twist = 0;
+    const rescue = name === 'rescue';
+    let jump = 0, twist = 0, elbowStep = 0, releaseStep = 0;
     function sample(p) {
       for (const k of ['L', 'R']) {
         const palm = p.palm(k).sub(p.J['arm' + k].getWorldPosition(V()));
+        const elbow = p.J['fore' + k].getWorldPosition(V()).sub(p.J['arm' + k].getWorldPosition(V()));
         const wrist = p.J['hand' + k], prev = wrists.get(wrist);
         if (prev) {
-          jump = Math.max(jump, palm.distanceTo(prev.palm));
+          const step = palm.distanceTo(prev.palm);
+          jump = Math.max(jump, step);
+          elbowStep = Math.max(elbowStep, elbow.distanceTo(prev.elbow));
+          if (done) releaseStep = Math.max(releaseStep, step);
           twist = Math.max(twist, wrist.quaternion.angleTo(prev.rotation));
         }
-        wrists.set(wrist, { palm, rotation: wrist.quaternion.clone() });
+        wrists.set(wrist, { palm, elbow, rotation: wrist.quaternion.clone() });
       }
     }
     if (!lift) for (const a of actors) sample(a.p);
@@ -78,6 +83,10 @@ export async function testEmbrace() {
       U.uFlat.value.copy(flat);
       done = true;
     };
+    if (rescue) for (const { p } of actors) {
+      p.inScene = true;
+      p.setFace('cry');
+    }
     const action = family ? familyHug(g, V()) : lift ? swing(g, juni, pl, V(), Math.PI, land) : rescueHug(g, () => g.wait(1.5));
     action.then(() => { done = true; });
     while (!done && frames < 180) {
@@ -106,9 +115,21 @@ export async function testEmbrace() {
       } else await new Promise(resolve => setTimeout(resolve, 0));
     }
     if (!done || (!lift && updates.size) || waits.size || actors.some(a => (lift ? a.pose !== 'lie' : a.held) || a.p.hands.L || a.p.hands.R)) throw Error(name + ' failed to release');
+    // The first dialogue frames used to pop both arms up again. The
+    // original contact test stopped on the frame the grips were released.
+    if (rescue) {
+      for (let i = 0; i < 14; i++) {
+        for (const a of actors) a.p.update(dt, { pose: a.pose, scene: true });
+        contacts.update();
+        for (const { p } of actors) sample(p);
+      }
+      for (const { p } of actors) { p.inScene = false; p.setFace('calm'); }
+      if (!(elbowStep < .040 && releaseStep < .045)) throw Error('Rescue arm twitch ' + [elbowStep, releaseStep]);
+    }
     if (!(peak < .005 && clearance > 0 && gap < .012)) throw Error(name + ' contact failure ' + JSON.stringify({ peak, clearance, gap }));
     if (!(jump < .095 && twist < 1.35)) throw Error(name + ' abrupt reach ' + [jump, twist]);
     report.push({ name, frames, maxDepthMm: peak * 1000, maxHoldGapMm: gap * 1000, minHeadClearanceMm: clearance * 1000,
+      ...(rescue ? { maxElbowStepMm: elbowStep * 1000, maxReleaseStepMm: releaseStep * 1000 } : {}),
       ...(lift ? {} : { maxPalmStepMm: jump * 1000, maxWristDegrees: twist * 180 / Math.PI }) });
   }
   // The cut after the swing must open on the grass immediately. A

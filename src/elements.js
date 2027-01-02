@@ -28,7 +28,18 @@ async function wind(g, P, L, out, K) {
   const f = g.each(dt => { t += dt; W.t.value = t; K.whirl += dt * 16 * smooth(0, .7, t) * smooth(5, 2.2, t);
     // Every loose petal on the headland gets up and goes along
     em += dt * 46 * smooth(.1, .6, t) * smooth(5.6, 4.2, t); while (em > 1) { em--; const u = Math.random(), h = lerp(c0.y, y + 24, u), a = Math.atan2(out.z, out.x) + 13 * u + rr(-.4, .4), r = lerp(4.8, 11, u) + rr(-1, 1.6), v = 7 + u * 5, q = V(x + Math.cos(a) * r, h + rr(-.5, .8), z + Math.sin(a) * r), F = Math.random() < .66 ? pet : leaf, k = F === pet ? PK : LK; F.add(q, V(-Math.sin(a) * v + Math.cos(a) * 3, rr(-1, 2.4), Math.cos(a) * v + Math.sin(a) * 3), rr(.13, .24), k[Math.random() * 3 | 0], rr(3, 5)); }
-    U.uWind.value = lerp(w0, 1.9, smooth(1.2, 2.4, t) * smooth(11, 7, t)); const fr = Math.max(0, t - 3.5); U.uPush.value.set(x, z, 4 + fr * 15, 1.25 * smooth(0, .5, fr) * smooth(5.2, 3.2, fr)); });
+    // The first rush circles the lantern room. The outward pulse bows
+    // the pines and the grass together, then a last curl catches Tansy.
+    const rush = smooth(.24, 1.34, t) * smooth(6.45, 4.72, t);
+    const curl = smooth(6.06, 7.36, t) * smooth(9.32, 8.04, t);
+    const lift = rush * (.84 + .12 * Math.sin(4.1 * t)) + curl * (.88 + .11 * Math.sin(5.42 * t));
+    pl.p.restoredWind = lift;
+    juni.p.restoredWind = gran.p.restoredWind = rush * smooth(2.5, 3.76, t);
+    const settled = lerp(w0, 1.15, smooth(1, 6, t));
+    U.uWind.value = g.sky.cur.wind = settled + 1.12 * lift;
+    const front = Math.max(0, t - 2.72);
+    U.uPush.value.set(x, z, front * 15, 1.2 * smooth(0, .61, front) * smooth(6.4, 4.65, front));
+  });
   // Up out of the paint, and past her ears
   g.fx.burst(c0.clone().addScaledVector(out, .25), 22, [1.3, 1.6, 1.5], 2, .04); for (let i = 0; i < 26; i++) pet.add(P.localToWorld(V(rr(-1.1, 1.1), rr(-.5, .5), .12)), out.clone().multiplyScalar(rr(.6, 2.2)).addScaledVector(side, rr(-1.4, 1.4)).add(V(0, rr(.3, 2), 0)), rr(.05, .09), PK[i % 3], 3);
   g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 2)), d = Math.max(2.5, 1.46 / (g.gfx.cam.aspect * .554)); p.copy(c0).addScaledVector(out, lerp(d, d + .5, e)).addScaledVector(side, lerp(0, tall ? .5 : 1.1, e)).add(V(0, lerp(.1, .35, e), 0)); l.copy(c0).addScaledVector(side, lerp(0, -.2, e)); }, 60, tall ? 58 : 44, tall ? 60 : 50); g.cam.shot.low = 1; await g.wait(1.75);
@@ -37,7 +48,14 @@ async function wind(g, P, L, out, K) {
   // And her, up on her landing, in the middle of it
   const q = L.p.clone(), at = (a, r, h) => q.clone().addScaledVector(out, a).addScaledVector(side, r).add(V(0, h, 0)); pl.pos.copy(at(.35, 0, 0)); pl.yaw = pl.yawT = yawTo(q, at(1.6, 2.4, 0)); pl.held = true; pl.p.setFace('laugh'); pl.p.play('twirl', { any: true }); for (let i = 0; i < 30; i++) pet.add(at(rr(-.3, 2.6), rr(-6, -1.5), rr(.2, 2)), side.clone().multiplyScalar(rr(3, 7)).add(V(0, rr(-.3, 1), 0)), rr(.07, .13), PK[i % 3], 2.6);
   g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 3)); p.copy(at(lerp(.25, .1, e), lerp(2.9, 2.3, e) * (tall ? .84 : 1), lerp(1.25, 1.02, e))); l.copy(at(tall ? .4 : .75, 0, tall ? .86 : .84)); }, 60, tall ? 62 : 46, tall ? 58 : 42); g.cam.shot.low = 1; await g.wait(2.5);
-  return () => { g.off(f); W.m.visible = false; U.uPush.value.set(0, 0, 0, 0); g.sky.cur.wind = 1.15; U.uWind.value = 1.15; for (const a of [juni, gran]) { a.p.gaze = null; a.p.setFace('calm'); } };
+  // Clean up inside the scene. Review playback stops at its last frame
+  // without returning to the chapter's panel loop.
+  g.off(f);
+  W.m.visible = false;
+  U.uPush.value.set(0, 0, 0, 0);
+  g.sky.cur.wind = U.uWind.value = 1.15;
+  for (const a of [pl, juni, gran]) a.p.restoredWind = 0;
+  for (const a of [juni, gran]) { a.p.gaze = null; a.p.setFace('calm'); }
 }
 
 // Years of salt on the lamp room windows. It comes off in one long sheet, from the top

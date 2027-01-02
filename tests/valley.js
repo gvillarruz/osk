@@ -1,5 +1,6 @@
 // Verify action targets on the actual rigs without loading a chapter.
-import { Group, PerspectiveCamera } from 'three';
+import { Group, Matrix4, PerspectiveCamera } from 'three';
+import { keptDaisy } from '../src/keptDaisy.js';
 import { Cam } from '../src/player.js';
 import { catchRaindrop } from '../src/elements.js';
 import { Person } from '../src/people.js';
@@ -84,6 +85,50 @@ function checkRainCatch() {
   }
   if (!(peak < 1.5)) throw Error('Hand jumped during rain catch: ' + peak);
   return { name: 'Rain on the lighthouse landing', frames, peak };
+}
+
+// Scene 62. Measure both the cut end and the section emerging from
+// Juniper's fingers in the moving hand frame, including the pocket return.
+async function checkKeptDaisy(n, w) {
+  const Q = new Person('juniper'), at = (a, r, h = 0) => V(0, h, 0).addScaledVector(n, a).addScaledVector(w, r);
+  const pose = { held: true, pose: 'kneel', add: { sx: .16 }, over: { aL: .28, aR: .24, fL: .52, fR: .63 } };
+  Q.inScene = true;
+  Q.root.position.copy(at(-.08, -.54));
+  Q.root.rotation.y = Math.atan2(Q.root.position.x, Q.root.position.z);
+  const dt = 1 / 30, hand = new Matrix4(), v = V(), face = at(0, 0, .25);
+  let bloom, follow, frames = 0, radius = 0, bottom = -Infinity;
+  const g = {
+    t: 0, cam: { shot: {} }, shot() {}, pl: { p: { setFace() {} } }, juni: { p: Q },
+    add(o) { return bloom = o; }, each(fn) { return follow = fn; }, off() { follow = null; },
+    say() { return this.wait(1); },
+    async wait(seconds) {
+      for (let i = 0; i < Math.ceil(seconds / dt); i++) {
+        this.t += dt;
+        Q.look = Q.gaze;
+        Q.update(dt, pose);
+        follow?.();
+        if (!bloom.visible || bloom.scale.y < .99) continue;
+        const mesh = bloom.children[0], { position, color } = mesh.geometry.attributes;
+        mesh.updateWorldMatrix(true, false);
+        hand.copy(Q.J.handL.matrixWorld).invert().multiply(mesh.matrixWorld);
+        let above = false;
+        for (let j = 0; j < position.count; j++) {
+          if (color.getY(j) <= color.getX(j)) continue;
+          v.fromBufferAttribute(position, j).applyMatrix4(hand);
+          bottom = Math.max(bottom, v.z);
+          if (v.z < -.057) continue;
+          if (v.z < -.028) above = true;
+          radius = Math.max(radius, Math.hypot(v.x - .018, v.y + .042));
+        }
+        if (!above) throw Error('Missing daisy stem above the fingers');
+        frames++;
+      }
+    }
+  };
+  await keptDaisy(g, at, n, w, face);
+  if (!(frames > 60 && radius < .007 && bottom > 0 && bottom < .018) || bloom.visible || Q.hands.L || follow)
+    throw Error('Daisy slipped through the grip ' + JSON.stringify({ frames, radius, bottom }));
+  return { name: 'Kept daisy', frames, stemRadiusMm: radius * 1000 };
 }
 
 export async function testValley() {
@@ -177,6 +222,22 @@ export async function testValley() {
   if (updates.size !== 3) throw Error('Repeated petal');
   for (let i = 0; i < 60; i++) for (const step of updates) step(dt);
   if (updates.size) throw Error('Petals did not settle');
+  // The whole plant loses its colour, including petals already on the ground.
+  // A neighbouring daisy with the same geometry must keep its own colour.
+  const survivor = lastDaisy(g);
+  survivor.sad = .22;
+  survivor.update();
+  for (const sad of [.22, .55, .95, 0]) {
+    flower.sad = sad;
+    flower.update();
+    scene.traverse(m => {
+      if (!m.isMesh) return;
+      const ash = m.material.userData.def.uniforms.uWilt.value;
+      if (sad <= .22 ? ash !== 0 : sad === .95 ? ash !== 1 : !(ash > 0 && ash < 1))
+        throw Error('Daisy colour at droop ' + sad);
+    });
+    if (survivor.wilt.value !== 0) throw Error('Wilt spread to the last daisy');
+  }
   for (const m of g.scope.o) {
     const geom = m.geometry.attributes.position;
     for (let i = 0; i < geom.count; i++) {
@@ -185,5 +246,5 @@ export async function testValley() {
       if (!(dy > -.003 && dy < .021)) throw Error('Petal off slope ' + dy);
     }
   }
-  return [checkFraming(), checkRainCatch(), checkSunrise(), daisy, { name: 'Catch and release', frames: 225, gap, wrist, clip, motion }, gasp, { name: 'Petal landing', frames: 60 }];
+  return [checkFraming(), checkRainCatch(), checkSunrise(), daisy, await checkKeptDaisy(n, w), { name: 'Catch and release', frames: 225, gap, wrist, clip, motion }, gasp, { name: 'Petal landing', frames: 60 }];
 }
