@@ -1,6 +1,6 @@
 // Juniper's coat is one garment. Driving its two halves with opposite shin
 // rotations pulled the back inside out at the passing position of a run.
-import { clamp, damp, smooth, V } from './util.js';
+import { angDiff, clamp, damp, smooth, V } from './util.js';
 
 export function swingCoat(net, dt) {
   const { B, P, L, NA, NT } = net, { M, I, o } = L, actor = L.P;
@@ -28,6 +28,14 @@ export function swingCoat(net, dt) {
   const gust = clamp(breeze.z, -.05, .1);
   const pivot = B[1] - o.hip;
   const ground = M.hips.elements[13] < .34;
+  // The belt turns with her, the back hem trails the pivot. Use the
+  // body's yaw so a stationary turn works too, even with no crosswind.
+  const yaw = actor.root.rotation.y, angle = angDiff(state.yaw ?? yaw, yaw);
+  state.yaw = yaw;
+  const rate = clamp(angle / Math.max(.001, dt), -5, 5);
+  state.twist = net.first || Math.abs(angle) > .78 ? 0
+    : damp(state.twist || 0, rate * .049 * (1 - .48 * wet), 9, dt);
+  const turn = state.twist * smooth(.30, .52, M.hips.elements[13]);
   const lifted = smooth(.01, .09, Math.max(M.shinL.elements[13], M.shinR.elements[13]) - M.hips.elements[13]);
   const away = Math.max(state.part, lifted);
   for (let r = 0; r < NT; r++) {
@@ -39,8 +47,8 @@ export function swingCoat(net, dt) {
       const x = B[i], z = B[i + 2], y = B[i + 1] - B[1];
       const a = Math.atan2(x, -z), u = Math.abs(a) / Math.PI;
       const spread = away * (1 - u) * smooth(0, .42 - .225 * lifted, t);
-      const theta = a + Math.sign(a) * spread * 1.03;
       const radius = Math.hypot(x, z), tail = smooth(.24, .89, u);
+      const theta = a + Math.sign(a) * spread * 1.03 + turn * tail * free;
       const ripple = Math.sin(phase + a * 4) * wave;
       const swing = state.lift * (.16 + .69 * tail) * smooth(0, .42, t)
         + free * (.06 * ripple + gust * .58);

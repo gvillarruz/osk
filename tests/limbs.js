@@ -32,12 +32,15 @@ function handDepth(person) {
 // the drop of the fringe below Gran's last row of shawl stitches.
 async function checkBowl(p) {
   const { bowl, reassureJuniper, SEAT } = await import('../src/home.js');
-  const who = p.who, actor = { p }, dt = 1 / 24;
+  const who = p.who, dt = 1 / 24;
   const seated = { pose: 'sit', held: true, seat: SEAT + .03 };
+  const actor = { p, st: seated };
   p.inScene = true;
   for (let i = 0; i < 20; i++) p.update(dt, seated);
   const ticks = [];
-  const g = { add() {}, drop() {}, each(f) { ticks.push(f); return f; }, off() {} };
+  let placed = 0;
+  const g = { add() {}, drop() {}, each(f) { ticks.push(f); return f; }, off() {},
+    audio: { s(key) { if (key === 'pat') placed++; } } };
   if (who === 'gran') g.gran = actor;
   const dish = bowl(g, actor), net = p.limbs.net, local = new Matrix4(), v = V();
   // Gran releases one side of the bowl and touches the moving forearm
@@ -52,10 +55,13 @@ async function checkBowl(p) {
     for (let i = 0; i < 20; i++) juni.update(dt, seated);
     other = bowl(g, { p: juni });
   }
-  const bowlFrames = 108;
+  const bowlFrames = who === 'gran' ? 108 : 150;
+  const edge = p.root.localToWorld(V(who === 'tansy' ? -.37 : .38, -.042, -.085));
+  const hand = who === 'tansy' ? 'L' : 'R';
   let gap = Infinity, error = 0;
   for (let frame = 0; frame < bowlFrames; frame++) {
     if (frame === 18 && who === 'tansy') dish.sip();
+    if (frame === 108) dish.set(edge, hand);
     if (frame === 45 && juni) {
       dish.lap('L'); seated.lean = -.55;
       reassureJuniper(p, juni);
@@ -63,7 +69,6 @@ async function checkBowl(p) {
     if (juni) juni.update(dt, { ...seated, lean: frame < 45 ? 0 : .30 });
     p.look = V(2 * Math.sin(frame * .05), .1, p.root.position.z - 1.3);
     p.update(dt, seated);
-    for (const tick of ticks) tick(dt);
     if (juni) {
       const palm = p.palm('R');
       if (frame >= 45) peakSpeed = Math.max(peakSpeed, palm.distanceTo(last) / dt);
@@ -77,9 +82,14 @@ async function checkBowl(p) {
       const radius = v.y < .018 ? .058 : v.y < .04 ? .088 : v.y < .068 ? .106 : .113;
       gap = Math.min(gap, Math.max(Math.hypot(v.x, v.z) - radius, v.y - drop - .096, -v.y));
     }
-    for (const side of ['L', 'R']) if (p.hands[side])
-      error = Math.max(error, p.palm(side).distanceTo(p.hands[side].p()));
+    if (!placed) {
+      if (frame >= 108 && !p.hands[hand]) throw Error('Bowl dropped before reaching the bench');
+      for (const side of ['L', 'R']) if (p.hands[side])
+        error = Math.max(error, p.palm(side).distanceTo(p.hands[side].p()));
+    } else if (dish.o.position.distanceTo(edge) > .001) throw Error('Bowl slid after placement');
+    for (const tick of ticks) tick(dt);
   }
+  if (who !== 'gran' && (placed !== 1 || p.hw[hand] > .05)) throw Error('Bowl was not released once');
   dish.off();
   other?.off();
   if (!(peakSpeed < 1.2)) throw Error('Gran jumped from bowl to sleeve at ' + peakSpeed + ' m/s');

@@ -1043,7 +1043,12 @@ async function light(g) {
     g.shot(V(gp.x + 1.65, gp.y + 1.57, gp.z + 2.45), m, V(gp.x + .92, gp.y + 1.36, gp.z + 2.18), m, 4, ease.io, 39, 34);
     await familyHug(g, gp);
     gran.p.setFace('joy');
-    { const a = Math.atan2(.25, 1.42), b2 = Math.atan2(-1.0, .72); pl.put(gp.x + .25, null, gp.z + 1.42, a); pl.yawT = a; juni.put(gp.x - 1.0, null, gp.z + .72, b2); juni.yawT = b2; } const m2 = V(gp.x - .05, gp.y + 1.12, gp.z + .72); g.shot(V(gp.x + 3.1, gp.y + 1.45, gp.z + .95), m2, V(gp.x + 2.7, gp.y + 1.38, gp.z + .85), m2, 16, ease.io, 42, 38); juni.p.gaze = () => osk.J.head.getWorldPosition(V());
+    // Keep the last footfalls of the embrace in the reverse shot.
+    pl.face(gran.pos); juni.face(gran.pos);
+    const m2 = V(gp.x - .08, gp.y + .98, gp.z + .32);
+    g.shot(V(gp.x + 2.80, gp.y + 1.61, gp.z - .18), m2,
+      V(gp.x + 2.44, gp.y + 1.51, gp.z - .08), m2, 16, ease.io, 40, 37);
+    juni.p.gaze = () => osk.J.head.getWorldPosition(V());
     await g.say('Juniper', 'Gran… you know Osk?', 'wow');
     juni.p.gaze = null;
     await g.say('Gran', 'Who do you think stitched his flower back together?', 'joy');
@@ -1075,9 +1080,20 @@ async function light(g) {
     gran.p.gaze = at(.2, .5, 1.5); pl.p.gaze = eye(gran); pl.p.setFace('calm'); g.shot(at(.55, 1.12, 2.0), at(0, 1.02, 0), at(.30, 1.10, 1.45), at(0, 1.05, 0), 17, ease.io, 38, 32); await g.wait(1.0); await g.say('Gran', 'Mine went, once. A whole winter.', 'calm'); await g.wait(1.1); await g.say('Gran', 'I could hear the kettle singing, and I couldn’t think what it was FOR.', 'soft'); await g.wait(1.9); juni.p.gaze = eye(gran); pl.p.gaze = eye(gran); pl.p.setFace('worry'); g.shot(at(.95, .98, 1.75), at(.55, .84, 0), at(.85, .96, 1.6), at(.5, .84, 0), 9, ease.io, 40, 37); await g.say('Tansy', 'What did you DO?', 'worry'); gran.p.gaze = eye(pl); await g.wait(.5); await g.say('Gran', 'Nothing. Your grandad came in every evening and sat down.', 'tender'); await g.wait(1.2); await g.say('Tansy', 'Is that ALL?', 'wow'); await g.say('Gran', 'That was all. He wasn’t even QUIET. He whistled through his teeth.', 'happy'); pl.p.setFace('laugh'); await g.wait(1.4);
     keep(g, 'soup', [[pl.p.root, 'tansy'], [gran.p.root, 'gran', { k: .8 }], [juni.p.root, 'juniper']], { at: at(0, 0, 0), s: .95 }); juni.p.gaze = eye(gran); g.shot(at(-1.25, 1.12, 1.55), at(-.55, .98, 0), at(-1.1, 1.08, 1.35), at(-.6, .98, 0), 12, ease.io, 38, 34); await g.wait(1.0); await g.say('Juniper', 'And then it came back?', 'worry'); gran.p.gaze = eye(juni); await g.say('Gran', 'In bits.', 'tender'); await g.wait(.8); await g.say('Gran', 'One morning I was cross about the washing. And I thought, oh! THERE you are.', 'joy'); juni.p.setFace('soft'); g.audio.s('sigh', { v: .5 }); await g.wait(2.4);
     // All three of them look round at the window
-    const lamp = at(0, 1.45, -.62); for (const a of [pl, juni, gran]) { a.p.gaze = lamp; a.p.setFace('tender'); } pl.yawT = pl.yaw - .6; g.shot(at(1.05, .86, 2.6), at(-.05, 1.22, -.4), at(.7, .95, 2.0), at(-.05, 1.32, -.5), 8, ease.io, 46, 38); g.cam.shot.fk = .84; await g.wait(1.4); await g.say('Gran', 'That’s what the lamp in the window is for. It was never about seeing in the dark.', 'tender'); await g.wait(3.2); g.spark.to(.82, 5); gran.p.letGo(); gran.st = seated(); juni.st = seated(); pl.yawT = pl.yaw = ry + Math.PI; for (const a of [pl, juni, gran]) a.p.gaze = null;
+    const lamp = at(0, 1.45, -.62); for (const a of [pl, juni, gran]) { a.p.gaze = lamp; a.p.setFace('tender'); } pl.yawT = pl.yaw - .6; g.shot(at(1.05, .86, 2.6), at(-.05, 1.22, -.4), at(.7, .95, 2.0), at(-.05, 1.32, -.5), 8, ease.io, 46, 38); g.cam.shot.fk = .84; await g.wait(1.4); await g.say('Gran', 'That’s what the lamp in the window is for. It was never about seeing in the dark.', 'tender'); await g.wait(3.2); g.spark.to(.82, 5); gran.p.letGo('R'); gran.st = seated(); juni.st = seated(); pl.yawT = pl.yaw = ry + Math.PI; for (const a of [pl, juni, gran]) a.p.gaze = null;
     // And then there is the work
-    g.audio.play('home'); g.audio.level(1, 2); g.shot(at(2.5, 1.2, 3.6), at(.05, .84, 0), at(2.15, 1.15, 3.2), at(.05, .84, 0), 14, ease.io, 42, 39); gran.p.setFace('brave'); await g.say('Gran', 'There! Now, there are moths lost at sea tonight, and they need the big light to bring them in.', 'brave'); await g.say('Gran', 'It needs three things put right first: the Wind, the Rain and the Sky. And my knees won’t do those stairs twice in one night.', 'calm'); const by2 = r => { const p = cot(r, 0, 2.96); p.y = by + SEAT - .012; return p; }; B[0].set(by2(3.19), 'L'); await g.wait(.35); await g.say('Tansy', 'MINE will.', 'brave'); B[1].set(by2(1.42), 'R'); await g.wait(.5); g.off(crack); await g.fade(1, .5);
+    g.audio.play('home'); g.audio.level(1, 2); g.shot(at(2.5, 1.2, 3.6), at(.05, .84, 0), at(2.15, 1.15, 3.2), at(.05, .84, 0), 14, ease.io, 42, 39); gran.p.setFace('brave'); await g.say('Gran', 'There! Now, there are moths lost at sea tonight, and they need the big light to bring them in.', 'brave'); await g.say('Gran', 'It needs three things put right first: the Wind, the Rain and the Sky. And my knees won’t do those stairs twice in one night.', 'calm');
+    const benchEdge = r => {
+      const p = cot(r, 0, 3.025);
+      p.y = by + SEAT - .012;
+      return p;
+    };
+    B[0].set(benchEdge(3.19), 'L');
+    await g.wait(.5);
+    await g.say('Tansy', 'MINE will.', 'brave');
+    B[1].set(benchEdge(1.42), 'R');
+    await g.wait(1.2);
+    g.off(crack); await g.fade(1, .5);
     for (const dish of B) dish.off();
   }, 'soup'); for (const a of [pl, juni, gran]) { a.held = false; a.pose = 'idle'; a.st = {}; a.p.gaze = null; } { const p = cot(3.4, 0, 5.4), q = cot(1.0, 0, 4.6), r2 = cot(1.9, 0, 3.6); pl.put(p.x, null, p.z, yawTo(p, b.steps[0])); juni.put(q.x, null, q.z, ry + Math.PI); gran.put(r2.x, null, r2.z, ry + Math.PI); } g.fade(0, .6);
   juni.auto = null; g.salt = saltGlass(g); const [w, r, s] = b.landings; g.cam.behind(yawTo(pl.pos, b.steps[0]), .2); const foot = b.steps[0]; g.goal('Climb the lighthouse', 'The stairs start by the door', foot.clone().add(V(0, 1.5, 0)), 'The moths need Gran’s light to get home'); await g.near(foot, 3.5, 4); g.ui.hint('Some steps have fallen. Jump the gaps, or hold {jump} to glide.', 6);

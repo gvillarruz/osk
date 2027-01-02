@@ -52,12 +52,13 @@ const SWAY = `transformed.xz+=uSwB.xz*sway; transformed.y+=uSwB.y*sway*.6; { flo
 // Face: eyes, brows, mouth and blush as smooth shapes, so every feeling can blend into the next
 const FACE = `uniform vec4 uEy,uGz,uBr,uMo,uFx;uniform vec3 uSk,uI1,uI2,uBC,uLC;uniform float uOld,uFreck,uFr,uEs;varying vec3 vHP;varying vec3 vCam;
 float gFE=1.,gND=1.;
-float ln(float d,float w,float a){return smoothstep(w+a,w-a,d);}
+float ln(float d,float w,float a){return 1.-smoothstep(w-a,w+a,d);}
 // The lash roots ride the same curve as the lid, even mid-blink.
 float lidSlant(float op){return .016-.045*uOld-uBr.y*.030*smoothstep(.2,.6,op);}
 float upperLid(float t,float a,float op){
-  float shut=mix(-.028-.062*a*a,.082*a*a-.047,uEy.z)+.009*t;
-  float arch=(.232-.074*uOld+.03*uEy.w+.048*uGz.y)*pow(a,.65);
+  // The outer corner stays put while the two lids slide over the eye.
+  float shut=mix(-.011-.070*a*a,.10*a*a-.015,uEy.z)+.009*t;
+  float arch=(.232-.074*uOld+.03*uEy.w+.058*uGz.y)*a*(1.+.29*(1.-a));
   return mix(shut,arch+t*lidSlant(op),op);
 }
 vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=clamp(max(fwidth(p.x),fwidth(p.y))*.58,.001,.022); float s=p.x<0.?-1.:1.,ax=abs(p.x); vec3 sha=uSk*vec3(.88,.62,.58); float va=atan(vCam.x,-vCam.z),sv=va*s,profile=smoothstep(.34,1.56,abs(va)),ex0=.352+.253*smoothstep(.48,1.65,sv)*(1.-uOld)-.024*uOld-.035*smoothstep(.25,.95,-sv)*(1.-uOld),ew=1.+.25*smoothstep(.65,1.6,sv)*(1.-.5*uOld),far=smoothstep(-1.05,-.92,sv);
@@ -65,30 +66,51 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
   { float fy=.47+.035*sin(p.x*13.+1.)+.02*sin(p.x*29.)-uFr*.10*ax*ax; c=mix(c,sha,smoothstep(fy-.02-aa,fy+.035+aa,p.y)*.75*step(0.,uFr)); c=mix(c,sha,smoothstep(.72,1.02,ax+.04*sin(p.y*7.))*smoothstep(-.85,-.3,p.y)*.30); }
   vec2 ck=(vec2(ax,p.y)-vec2(.58+.12*profile,-.328))/vec2(.26,.147); float bl=exp(-dot(ck,ck)*1.35); c=mix(c,vec3(.97,.34,.20),bl*(.36+.38*uFx.x)*(1.-.60*uGz.w)); { vec2 h=vec2(ax-.58-.12*profile,p.y+.325); float st=0.; for(int i=-1;i<=1;i++){ vec2 o=h-vec2(float(i)*.062,0.); st=max(st,ln(abs(o.x-o.y*.42),.006,aa*1.6)*smoothstep(.042,.026,abs(o.y))); } c=mix(c,vec3(.80,.17,.13),st*smoothstep(.25,.9,uFx.x)*.5); }
   if(uFreck>.5){ vec2 g=vec2(ax,p.y+.27)*13.; vec2 id=floor(g),f=fract(g)-.5; float r=h21(id+3.); c=mix(c,vec3(.60,.25,.12),ln(length(f+vec2(h21(id)-.5,h21(id+7.)-.5)*.5),.13+.08*r,.08)*step(.40,r)*smoothstep(.17,.08,abs(p.y+.30))*smoothstep(.74,.50,ax)*smoothstep(.25,.44,ax)*.49); }
+  // In a close profile the lens sees the eye from a much steeper angle
+  // than the centre of the skull. Reveal the iris with the near cheek.
+  float rake=smoothstep(1.09,1.60,sv)*(1.-smoothstep(2.3,6.3,length(vCam)))*(1.-uOld);
+  ex0+=.089*rake;
   vec2 e=vec2((ax-ex0)/ew,p.y+.072)/uEs; aa=min(aa/uEs,.034);
   float op=s<0.?uEy.x:uEy.y, w=.170-.012*uOld;
   float t=clamp(e.x/w,-1.,1.),a=sqrt(max(0.,1.-t*t));
   float up=upperLid(t,a,op);
   // Both lids meet at the canthi, even when the brow slopes or the eyes
   // look down. Keep the bottom lid lower than the lash on a partial blink.
-  float lower=-(.183-.046*uOld)*pow(a,.82)+(.064*uEy.z+.024*uGz.y)*a;
+  float lower=-(.183-.046*uOld)*a*(1.+.2*(1.-a))+(.064*uEy.z+.033*uGz.y)*a;
   lower+=t*mix(-.006,lidSlant(op),smoothstep(.72,1.,abs(t)));
   float lo=mix(upperLid(t,a,0.),lower,op);
-  float ins=smoothstep(-aa,aa,up-e.y)*smoothstep(-aa,aa,e.y-lo)*step(abs(e.x),w)*gFE*smoothstep(.01,.04,up-lo);
+  float rim=ln(abs(e.x),w,aa);
+  float ins=smoothstep(-aa,aa,up-e.y)*smoothstep(-aa,aa,e.y-lo)*rim*gFE*smoothstep(.01,.04,up-lo);
   vec3 c0=c;
   c=mix(c,uSk*vec3(.92,.70,.64),.26*exp(-dot(vec2(e.x,e.y-.02)/vec2(.25,.26),vec2(e.x,e.y-.02)/vec2(.25,.26))*1.4));
   if(ins>0.){
-    vec3 y=mix(vec3(1.,.99,.97),vec3(.66,.68,.82),smoothstep(.085,.045,up-e.y)*.8);
+    vec3 y=mix(vec3(1.,.986,.96),vec3(.65,.65,.79),(1.-smoothstep(.024,.10,up-e.y))*.8);
     // A close gaze brings both pupils towards the nose. Ease the effect
     // in profile so the visible iris stays under its lid at grazing angles.
     float inward=.010+.019*profile+.017*uFx.y*(1.-.65*profile);
-    vec2 g=vec2(e.x-(uGz.x*s*.054-inward),e.y-(uGz.y*.054+.012)); vec2 r=vec2(.110,.176)*uGz.z*(1.-.16*uOld); float d=length(g/r); float v=g.y/r.y; vec3 ir=mix(uI1,uI2,smoothstep(-.35,.45,v)); ir=mix(ir,uI1*1.55+vec3(.05,.03,.01),smoothstep(1.,.18,length((g-vec2(0.,-r.y*.65))/(r*vec2(.81,.39))))*.90*(1.-.65*uGz.w)); float an=atan(g.y,g.x+1e-5); ir*=1.+.10*sin(an*19.+sin(an*5.)*2.)*smoothstep(.4,.7,d); ir=mix(ir,uI2*.30,smoothstep(.84,.98,d)); ir=mix(ir,vec3(.016,.009,.013),smoothstep(.56,.48,length(g/(r*vec2(1.,1.04))))); y=mix(y,ir,smoothstep(1.+aa*6.,1.-aa*6.,d)); y=mix(y,y*vec3(.52,.50,.62),smoothstep(.062,.040,up-e.y));
-    vec2 hq=vec2(g.x*s+.014*uGz.x,g.y+.010*uGz.y); float h1=length((hq-vec2(-.034,.066))/vec2(1.,1.30)); float h2=length(hq-vec2(.036,-.070)); float hs=smoothstep(.16,.44,gND); y=mix(y,vec3(1.5),smoothstep(.031+aa,.031-aa,h1)*hs*(1.-.86*uGz.w)); y=mix(y,vec3(1.2),smoothstep(.013+.014*uFx.w+aa,.013+.014*uFx.w-aa,h2)*.9*hs*(1.-uGz.w)); y=mix(y,vec3(1.25,1.3,1.4),smoothstep(.013+aa,.013-aa,length(hq-vec2(-.052,-.052)))*uFx.w); float wet=smoothstep(.034+uFx.w*.02,.004,e.y-lo)*smoothstep(.95,.5,abs(t)); y=mix(y,vec3(1.35,1.4,1.5),wet*uFx.w*(.65+.35*sin(e.x*60.+uTime*5.))); c=mix(c,y,ins); }
+    float aim=mix(uGz.x*s*.054-inward,.01+uGz.x*s*.030,rake);
+    vec2 g=vec2(e.x-aim,e.y-(uGz.y*.054+.012));
+    vec2 r=vec2(.110,.176)*uGz.z*(1.-.16*uOld);
+    float d=length(g/r), v=g.y/r.y;
+    vec3 ir=mix(uI1,uI2,smoothstep(-.38,.39,v));
+    float pool=length((g-vec2(0.,-r.y*.65))/(r*vec2(.81,.39)));
+    ir=mix(ir,uI1*1.66+vec3(.075,.047,.012),(1.-smoothstep(.18,1.,pool))*.91*(1.-.65*uGz.w));
+    float an=atan(g.y,g.x+1e-5);
+    ir*=1.+.105*sin(an*19.+sin(an*5.)*2.)*smoothstep(.4,.7,d)*(1.-smoothstep(.003,.012,aa));
+    ir=mix(ir,uI2*.30,smoothstep(.84,.98,d));
+    float pupil=length(g/(r*vec2(1.,1.04)))-uFx.z;
+    ir=mix(ir,vec3(.016,.009,.013),1.-smoothstep(.48,.56,pupil));
+    y=mix(y,ir,ln(d,1.,aa*6.));
+    y=mix(y,y*vec3(.52,.50,.62),1.-smoothstep(.026,.071,up-e.y));
+    vec2 hq=vec2(g.x*s+.014*uGz.x,g.y+.010*uGz.y); float h1=length((hq-vec2(-.034,.066))/vec2(1.,1.30)); float h2=length(hq-vec2(.036,-.070)); float hs=smoothstep(.16,.44,gND); y=mix(y,vec3(1.5),ln(h1,.031,aa)*hs*(1.-.86*uGz.w)); y=mix(y,vec3(1.2),ln(h2,.013+.014*uFx.w,aa)*.9*hs*(1.-uGz.w)); y=mix(y,vec3(1.25,1.3,1.4),ln(length(hq-vec2(-.052,-.052)),.013,aa)*uFx.w); float wet=(1.-smoothstep(.004,.034+uFx.w*.02,e.y-lo))*(1.-smoothstep(.5,.95,abs(t))); y=mix(y,vec3(1.35,1.4,1.5),wet*uFx.w*(.65+.35*sin(e.x*60.+uTime*5.))); c=mix(c,y,ins); }
   // lashes and lids
   {
-    float th=mix(.012,.033,smoothstep(-1.,.5,t))*mix(.72,1.,op);
-    float en=smoothstep(w+.012,w-.009,abs(e.x));
-    float dd=abs(up-e.y)*mix(1.,.57,smoothstep(.75,1.,abs(t))*min(op,1.));
+    float th=mix(.012,.031,smoothstep(-1.,.5,t))*mix(.73,1.,op);
+    // Let the stroke taper at the tear duct, with a soft corner on the
+    // heavier outside lash. Narrow poses retain their outline.
+    float en=1.-smoothstep(w-.008-aa,w+.005+aa,abs(e.x));
+    float dd=abs(up-e.y)*mix(1.,.56,smoothstep(.75,1.,abs(t))*min(op,1.));
+    th*=mix(.42,1.,smoothstep(-1.,-.59,t))*mix(.65,1.,1.-smoothstep(.82,1.,t));
     c=mix(c,uLC,ln(dd,th,aa*1.4)*en);
     for(int i=0;i<2;i++){
       float fi=float(i), tx=.92-.14*fi;
@@ -99,8 +121,9 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
       float width=(.015-.003*fi)*(1.-.30*uOld)*sqrt(max(0.,1.-clamp(fa/ln0,0.,1.)));
       c=mix(c,uLC,ln(fb2,width,aa)*smoothstep(-.014,.0,fa)*step(fa,ln0));
     }
-    c=mix(c,uLC,ln(abs(e.y-lo),.0055,aa*1.3)*step(abs(e.x),w)*smoothstep(-.35,.8,t)*.62*op);
-    c=mix(c,uSk*vec3(.70,.42,.36),ln(abs(e.y-up-.053),.006,aa*1.4)*smoothstep(.95,.5,abs(t))*.5*op);
+    float lowerInk=ln(abs(e.y-lo),.0055,aa*1.3)*rim*op;
+    c=mix(c,mix(uLC,uBC,.38),lowerInk*(.19+.49*smoothstep(-.42,.8,t)));
+    c=mix(c,uSk*vec3(.70,.42,.36),ln(abs(e.y-up-.053),.006,aa*1.4)*(1.-smoothstep(.5,.95,abs(t)))*.5*op);
   }
   // brows
   { float bx=(e.x+.004-.012*uOld)/(.207+.063*uOld); float by=.337+.086*uOld-.105*uOld*max(bx,0.)*bx+(uBr.x+s*uBr.w)*.075-uBr.y*bx*.066+max(uBr.y,0.)*.020*smoothstep(-.2,-1.,bx)+(1.-bx*bx)*.040*(1.+uBr.z)-smoothstep(0.,1.2,bx)*.024; float bw=(.030+.008*uOld)*sqrt(max(0.,1.-bx*bx))*mix(1.12,.45,smoothstep(-.6,1.,bx)); c=mix(c,uBC,ln(abs(e.y-by),bw,aa*2.2)*step(abs(bx),1.)*.9); }
@@ -464,22 +487,38 @@ const SF = V(), SE = V(), SC = V(), SX = V(), SG = V(), UP3 = new THREE.Vector3(
 // A braid or a scarf end. Every link leans toward where gravity, wind and her own movement would settle it, a little later than the link
 // above, and swings past it once at most. Links never push each other, so there is nothing that could build up into a whirl.
 class Strand {
-  constructor(n, L, o = {}) { this.n = n; this.L = L; this.o = o; this.P = Array.from({ length: n + 1 }, () => V()); this.D = this.P.map(() => V(0, -1, 0)); this.W = this.P.map(() => V()); this.on = false; this.la = V(); this.av = V(); this.aa = V(); this.wd = new THREE.Vector2(1, 0); this.bones = Array.from({ length: n }, (_, i) => { const b = new THREE.Bone(); b.position.y = -i * L; return b; }); }
+  constructor(n, L, o = {}) { this.n = n; this.L = L; this.o = o; this.P = Array.from({ length: n + 1 }, () => V()); this.D = this.P.map(() => V(0, -1, 0)); this.W = this.P.map(() => V()); this.on = false; this.la = V(); this.av = V(); this.aa = V(); this.wd = new THREE.Vector2(); this.bones = Array.from({ length: n }, (_, i) => { const b = new THREE.Bone(); b.position.y = -i * L; return b; }); }
   w(v) { const x = clamp(-v.y / this.L - .5, 0, this.n - 1.001), i = x | 0, f = x - i; return [[i, 1 - f], [i + 1, f]]; }
   // a: where it hangs from, dir: which way it leaves her, rv: how fast she is travelling, yaw: which way she faces
   step(dt, a, dir, wind, t, caps, s, inv, rv, yaw) {
     const { P, D, W, n, o } = this, L = this.L * s, ph = o.ph || 0; if (!this.on || this.la.distanceToSquared(a) > 1.5) { for (let i = 1; i <= n; i++) { D[i].copy(dir).lerp(SE.set(0, -1, 0), smooth(0, .5, i / n)).normalize(); W[i].setScalar(0); } this.on = true; this.go = 0; this.yw = yaw; this.la.copy(a); this.av.setScalar(0); this.aa.setScalar(0); }
-    // It turns when she turns, and trails a little behind
-    { const dy = angDiff(this.yw, yaw), k = Math.abs(dy) > .6 ? 1 : .80; this.yw = yaw; if (dy) for (let i = 1; i <= n; i++) { D[i].applyAxisAngle(UP3, dy * k); W[i].applyAxisAngle(UP3, dy * k); } }
+    // Carry the knot around with the head. The loose end follows a
+    // little later. Fade out that delay for a cut or an instant pivot.
+    const dyaw = angDiff(this.yw, yaw), slip = 1 - smooth(.32, .78, Math.abs(dyaw));
+    this.yw = yaw;
+    if (dyaw) for (let i = 1; i <= n; i++) {
+      const angle = dyaw * (1 - slip * (.035 + .22 * i / n));
+      D[i].applyAxisAngle(UP3, angle);
+      W[i].applyAxisAngle(UP3, angle);
+    }
     // The jolts of her head and shoulders
     { const h = Math.max(dt, .008); SF.copy(a).sub(this.la).divideScalar(h).sub(rv); this.la.copy(a); SE.copy(this.av); this.av.lerp(SF, 1 - Math.exp(-12 * dt)); SE.sub(this.av).divideScalar(h).clampLength(0, 5); this.aa.lerp(SE, 1 - Math.exp(-14 * dt)); }
-    const wet = o.soak.value, w0 = Math.hypot(wind.x, wind.z), wm = Math.min(w0, 7) * (1 - .35 * wet), wd = this.wd; if (w0 > .15) { const e = 1 - Math.exp(-3 * dt); wd.x += (wind.x / w0 - wd.x) * e; wd.y += (wind.z / w0 - wd.y) * e; if (wd.lengthSq() > .02) wd.normalize(); else wd.set(wind.x / w0, wind.z / w0); }
+    const wet = o.soak.value, w0 = Math.hypot(wind.x, wind.z), wm = Math.min(w0, 7) * (1 - .35 * wet);
+    // Let the transverse flutter die away as the wind reverses. Normalising
+    // after every step locked it to the old direction in an exact reversal.
+    const wd = this.wd, air = 1 - Math.exp(-5 * dt), magnitude = Math.max(.15, w0);
+    wd.x += (wind.x / magnitude - wd.x) * air;
+    wd.y += (wind.z / magnitude - wd.y) * air;
     const go = this.go = lerp(this.go || 0, smooth(2.6, 5.6, Math.hypot(rv.x, rv.z)), 1 - Math.exp(-2.2 * dt)), bx = Math.sin(yaw), bz = Math.cos(yaw), Gv = (o.g || 9) * (1 - .55 * go * (o.run ? 1 : 0) + .30 * wet); if (o.run && go > 0) dir = SG.copy(dir).lerp(SE.set(bx, -.10, bz), go * .62).normalize(); /* always behind her back, however she turns */ const N = Math.max(1, Math.ceil(dt * 60)), h = dt / N, sx = w0 > .001 ? wind.x / w0 * wm : 0, sz = w0 > .001 ? wind.z / w0 * wm : 0, bp = (o.run || 0) * go * 6 * (1 - .35 * wet); P[0].copy(a);
     // Row Y of the inverse transform gives the floor plane beneath her.
     // On a rolling boat its world Y intercept can be far from the seat.
     const m = inv.elements, up = (this.up ||= V()).set(m[1], m[5], m[9]);
-    const scale = 1 / up.length(), floor = ((o.tail ? .052 : .065) - m[13]) * scale;
+    const recline = smooth(.86, 1.46, Math.abs(o.hips.rotation.x)) * smooth(.38, .15, o.hips.position.y);
+    const scale = 1 / up.length(), floor = ((o.tail ? .052 : .065) - .020 * recline - m[13]) * scale;
     up.multiplyScalar(scale);
+    // On her back, the hidden tie sinks just below the resting height of
+    // the braid. Seat it on the same local plane as the first free link.
+    P[0].addScaledVector(up, Math.max(0, floor - P[0].dot(up)));
     for (let i = 1; i <= n; i++) {
       const u = i / n, d = D[i], w = W[i], gu = .66 + .24 * Math.sin(t * 1.7 - u * 1.6 + ph) + .10 * Math.sin(t * 4.3 - u * 3 + ph), rp = Math.sin(t * 6.4 - i * .95 + ph * 2) * o.fl * (.10 + .26 * wm) * u; const F = SF.set((sx + bx * bp) * gu * o.wind - wd.y * rp, clamp(wind.y, -3, 5) * o.wind * .5 - Gv, (sz + bz * bp) * gu * o.wind + wd.x * rp).multiplyScalar(.35 + .65 * u).addScaledVector(this.aa, .55); F.y += (o.rip || 0) * Math.sin(t * 5.2 - i * 1.05 + ph) * (.6 + 1.5 * wm) * u; F.y -= Gv * .65 * (1 - u); F.divideScalar(9); F.addScaledVector(dir, (o.hold || 1.5) * Math.pow(1 - u, 1.6)).normalize();
       const om = lerp(13, o.slow || 6.2, u), z2 = (1.6 + .32 * wet) * om, mx = lerp(o.cone[0], o.cone[1], u) + .30 * go * (o.run ? 1 : 0), cm = Math.cos(mx); for (let k = 0; k < N; k++) { w.addScaledVector(SE.copy(F).sub(d), om * om * h).multiplyScalar(1 / (1 + z2 * h)).clampLength(0, 5); d.addScaledVector(w, h).normalize(); w.addScaledVector(d, -w.dot(d)); }
@@ -523,9 +562,27 @@ class Strand {
         d.normalize();
         p.copy(P[i - 1]).addScaledVector(d, L);
       }
-      if (p.dot(up) < floor && P[i - 1].dot(up) >= floor - 1e-6) {
+      // Keep the scarves outside the braid through turns. Propagate the
+      // bend over several links so the cloth never snaps across the plait.
+      if (o.braid) {
+        const q = o.braid.P[Math.min(o.braid.n, Math.round(i * this.L / o.braid.L))];
+        const width = ((p.x - q.x) * bz - (p.z - q.z) * bx) * o.tail;
+        const push = Math.max(0, (.060 + .030 * u) * s - width) * o.tail / L;
+        if (push) {
+          d.x += bz * push * .48;
+          d.z -= bx * push * .48;
+          d.normalize();
+          p.copy(P[i - 1]).addScaledVector(d, L);
+        }
+      }
+      if (p.dot(up) < floor) {
         const dy = clamp((floor - P[i - 1].dot(up)) / L, -1, 0);
-        d.x += bx * .65; d.z += bz * .65;
+        // The two sisters lie head-to-head in the field. Fan the fabric
+        // out along the shoulders, and lay the braid away from Tansy.
+        const across = (o.tail ? o.tail * 1.45 : .98) * recline;
+        const fold = o.tail ? .60 * Math.sin(5.2 * u - .4) - .24 * o.tail : .87;
+        const along = lerp(.65, fold, recline);
+        d.x += bx * along + bz * across; d.z += bz * along - bx * across;
         d.addScaledVector(up, -d.dot(up)).setLength(Math.sqrt(1 - dy * dy)).addScaledVector(up, dy);
         p.copy(P[i - 1]).addScaledVector(d, L);
         w.addScaledVector(up, -Math.min(0, w.dot(up)));
@@ -539,7 +596,16 @@ class Strand {
       if (o.tail) {
         const u = i / (n - 1), wave = Math.sin(t * 4.8 - u * 5 + ph);
         const roll = (.25 + .72 * go) * (1 - .32 * wet) + wave * (.11 + .15 * go);
-        b.rotateY(o.tail * roll * smooth(0, .67, u));
+        // Lay the broad face of the ribbon flat when it comes to rest.
+        // Tangent alone would stand a sideways ribbon on its narrow edge.
+        let twist = o.tail * roll * smooth(0, .67, u);
+        const rest = smooth(.14, .055, Math.min(p0.y, p1.y));
+        if (rest) {
+          const { x, y, z, w } = b.quaternion;
+          const flat = Math.atan2(x * y + z * w, y * z - x * w);
+          twist += angDiff(twist, flat) * rest;
+        }
+        b.rotateY(twist);
       }
       p0.copy(p1);
     }
@@ -558,7 +624,7 @@ export class Person {
     const SH = 'attribute float sway;uniform vec3 uSwB;uniform float uFl,uRn;varying vec3 vHP;', FH = 'varying vec3 vHP;';
     this.mSkin = toon({ key: 'skin', soak: u.uSoak, wsc: 26, wdk: .10, wgl: .72, vc: true, uniforms: u, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: FH, post: CEL(1, '1.,.90,.80', '.35'), rim: .5 });
     this.fab = FAB[who] ||= new Fabric(2048, { tansy: 2048, juniper: 2560, gran: 2560 }[who]); this.mCloth = toon({ key: cape ? 'clothC' : 'cloth', soak: u.uSoak, wsc: 17, wdk: .40, wgl: .62, vskin: cape ? CAPEV : '', vc: true, map: this.fab.tex, side: THREE.DoubleSide, uniforms: u, vhead: (cape ? '#define CAPEN\n' + CAPEH : '') + SH, vert: 'vHP=position;' + SWAY, fhead: FH, frag: 'diffuseColor.rgb*=.965+.07*vn(vHP.xy*vec2(26.,17.)+vHP.z*21.);', post: CEL(0, '1.,.93,.86', '.55'), back: .12 });
-    this.fmat = toon({ key: 'face2', soak: u.uSoak, wsc: 4.2, wdk: .06, wgl: .42, uniforms: u, vhead: 'varying vec3 vHP;varying vec3 vCam;', vert: 'vHP=position; vCam=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;', vshadow: '\n#ifdef USE_SHADOWMAP\nworldPosition.xyz+=uSunDir*.46;\n#endif', fhead: FACE, frag: 'gND=dot(normalize(vNormal),normalize(vViewPosition)); gFE=smoothstep(.00,.11,gND); diffuseColor.rgb=faceCol(vHP);', post: CEL(3, '1.,.90,.80', '.35'), rim: .4 });
+    this.fmat = toon({ key: 'face2', soak: u.uSoak, wsc: 4.2, wdk: .06, wgl: .42, uniforms: u, vhead: 'varying vec3 vHP;varying vec3 vCam;', vert: 'vHP=position; vCam=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;', vshadow: '\n#ifdef USE_SHADOWMAP\nworldPosition.xyz+=uSunDir*.46;\n#endif', fhead: FACE, frag: 'gND=dot(normalize(vNormal),normalize(vViewPosition)); gFE=smoothstep(.00,.11,gND); diffuseColor.rgb=faceCol(vHP);', post: CEL(3, '1.,.90,.80', '.35*smoothstep(.015,.27,dot(A,W3))'), rim: .4 });
     this.mHair = toon({ key: 'hair2', soak: u.uSoak, wsc: 24, wdk: .46, wgl: .60, vc: true, uniforms: u, soft: true, vhead: 'attribute vec4 lk;uniform vec3 uSwH,uTurn;uniform vec2 uHr;uniform float uFl,uRn,uSoak;varying vec4 vLk;varying vec3 vHq;', vert: HV, fhead: 'varying vec4 vLk;varying vec3 vHq;uniform vec2 uHr;', frag: HP, post: CEL(2, '1.,.62,.36', '.80'), rim: .6, back: .35 });
     const S = new Skin(), K = new Skin(this.fab); this.dress(who, o, S, K); const mS = this.skinned(S, this.mSkin, .0062, { key: 'cs', cel: 1 }), mK = this.cloth = this.skinned(K, this.mCloth, .0068, { cel: 1, key: cape ? 'swC' : 'sw', vhead: 'attribute float sway;uniform vec3 uSwB;uniform float uFl,uRn;' + (cape ? CAPEH : ''), vert: SWAY, vskin: cape ? CAPEV : '', uniforms: u });
     const HR = o.HR; this.HY = HR * .985; this.headM = mesh(expressiveHead(who), this.fmat); this.headM.scale.setScalar(HR); this.headM.position.y = this.HY; J.head.add(this.headM); { const k = ink(this.headM, .0062 / HR, { key: 'hd', cel: 1 }); k.geometry = k.geometry.clone(); k.morphTargetInfluences = this.headM.morphTargetInfluences; paint(k.geometry, o.skin); }
@@ -587,11 +653,33 @@ export class Person {
     this.talk = .2;
     if (!this.line || this.line.text !== text || shown < this.line.shown) {
       const keys = speechKeys(text);
-      this.line = { text, keys, index: 0, hold: speechHold(keys[0]), release: 0 };
+      this.line = { text, keys, index: 0, hold: speechHold(keys[0]), release: 0, shown: 0 };
+      this.holdEyes(.32);
     }
+    // Borrow a blink that's nearly due for a breath between phrases.
+    // Skipping the reveal must not play every missed reaction at once.
+    const prev = Math.floor(this.line.shown), next = Math.floor(shown);
+    if (this.blinkT > 0 && this.blinkT < .78 && !this.eyeHold && next > prev &&
+        next - prev <= 4 && /[,.:;!?…—]/.test(text.slice(prev, next))) this.blinkT = 0;
     this.line.shown = shown;
   }
-  setFace(e) { if (e === 'blink') this.blinkT = 0; this.expr = e === 'blink' ? 'calm' : e; this.faceN = (this.faceN || 0) + 1; }
+  holdEyes(seconds) {
+    this.eyeHold = Math.max(this.eyeHold || 0, seconds);
+    // A blink already in motion still needs to finish.
+    if (this.blinkT > 0) this.blinkT = Math.max(this.blinkT, seconds);
+  }
+  setFace(e) {
+    if (e === 'blink') {
+      if (!this.bl) this.blinkT = 0;
+      return;
+    }
+    if (e !== this.expr && (e === 'wow' || e === 'hurt' || e === 'worry' || e === 'brave')) {
+      this.holdEyes(.56);
+      this.reaction = 1;
+    }
+    this.expr = e;
+    this.faceN = (this.faceN || 0) + 1;
+  }
   dress(who, o, S, K) {
     // A sewn detail needs the same skin, wind and collision offsets as
     // its anchor. Binding a button to the chest left it floating in a run.
@@ -819,7 +907,7 @@ export class Person {
       const len = T * .86; for (let k = 0; k < 3; k++) { const keys = [], M = 60; for (let i = 0; i <= M; i++) { const u = i / M, r = lerp(.030, .015, u) * smooth(-.12, .06, u), th = u * 4.85 * TAU / 2 + k * TAU / 3; keys.push([-u * len, .0265 * lerp(1, .56, u), .0235 * lerp(1, .56, u), Math.sin(th) * r, Math.sin(th * 2) * r * .55]); } K.loft(keys, { n: 13, sub: M, dir: -1, lin: 1, b, mod: a => 1 + .05 * Math.sin(a * 6), col: (a, t, v, C) => C.copy(h1).lerp(h2, clamp(.50 + .16 * Math.sin(a * 2 + k) + .14 * Math.sin(t * 4.85 * TAU + k * 2) + .05 * Math.sin(a * 6 + 1.4) + t * .1)) }); }
       K.loft([[-len + .012, .008, .008], [-len + .006, .021, .021], [-len - .01, .0215, .0215], [-len - .016, .009, .009]], { n: 14, sub: 9, dir: -1, b, col: '#c8452c' }); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; K.loft([[-len - .008, .006, .006, Math.cos(a) * .004, Math.sin(a) * .004], [-len - .032, .0110, .0110, Math.cos(a) * .018, Math.sin(a) * .018], [-T - .004, .0015, .0015, Math.cos(a) * .008, Math.sin(a) * .008]], { n: 6, sub: 6, dir: -1, b, col: (q, t, v, C) => C.copy(h1).lerp(h2, .3 + t * .5) }); }
     }, V(0, this.HY - o.HR * .74, o.HR * 1.0), V(0, -.75, .66), { bone: 'head', caps: 1 });
-    for (const s of [-1, 1]) { const n = 10, l = s < 0 ? .054 : .044; rope(new Strand(n, l, { soak: this.u.uSoak, hips: this.J.hips, tail: s, wind: 2.3, run: .8, fl: 1.45, rip: .68, g: 10.5, hold: 1.45, slow: 6, ph: s * .85, cone: [.75, 1.55] }), (K, b) => { const L = n * l * .985; K.loft([[.004, .018, .011], [-L * .12, .030, .010], [-L * .4, .044, .0066], [-L * .7, .053, .005], [-L * .97, .058, .004], [-L, .058, .003]], { n: 14, sub: 34, dir: -1, cap1: 1, b, mod: (a, t) => 1 + .3 * Math.sin(t * 9 + a * 2) * (Math.abs(Math.sin(a)) > .6 ? 1 : 0), tx: { n: 'tail', d: 1200, f: JUNIPER.tail }, col: (a, t, v, C) => C.set(WH).multiplyScalar(.90 + .10 * Math.sin(v.x * 190 + t * 4)) }); }, V(s * .058, o.neck - o.chest - .008, .082), V(s * .30, -.35, .90), { bone: 'chest', caps: 1, scarf: 1 }); }
+    for (const s of [-1, 1]) { const n = 10, l = s < 0 ? .054 : .044; rope(new Strand(n, l, { soak: this.u.uSoak, hips: this.J.hips, braid: this.strands[0].S, tail: s, wind: 2.3, run: .8, fl: 1.45, rip: .68, g: 10.5, hold: 1.45, slow: 6, ph: s * .85, cone: [.75, 1.55] }), (K, b) => { const L = n * l * .985; K.loft([[.004, .018, .011], [-L * .12, .030, .010], [-L * .4, .044, .0066], [-L * .7, .053, .005], [-L * .97, .058, .004], [-L, .058, .003]], { n: 14, sub: 34, dir: -1, cap1: 1, b, mod: (a, t) => 1 + .3 * Math.sin(t * 9 + a * 2) * (Math.abs(Math.sin(a)) > .6 ? 1 : 0), tx: { n: 'tail', d: 1200, f: JUNIPER.tail }, col: (a, t, v, C) => C.set(WH).multiplyScalar(.90 + .10 * Math.sin(v.x * 190 + t * 4)) }); }, V(s * .058, o.neck - o.chest - .008, .082), V(s * .30, -.35, .90), { bone: 'chest', caps: 1, scarf: 1 }); }
   }
   attachScarf() { return this; }
   updScarf(dt, wind) { this.wv.copy(wind); }
@@ -1032,7 +1120,14 @@ export class Person {
     this.woke = Math.max(0, (this.woke || 0) - dt);
     this.ik = damp(this.ik, ik, ik ? 16 : 18, dt);
     // Gaze: eyes first, then the head
-    let gy = 0, gp = 0, attention = 0; if (this.look && !['lie', 'climb', 'slide'].includes(pose)) { const hy = (o.head + this.HY + C.off + C.hy) * S, dx = this.look.x - R.position.x, dy = this.look.y - R.position.y - hy, dz = this.look.z - R.position.z; gy = -Math.atan2(rgt({ x: dx, z: dz }), fwd({ x: dx, z: dz })); gp = Math.atan2(dy, Math.hypot(dx, dz) + .01); attention = smooth(2.26, 1.83, Math.abs(gy)); gy = clamp(gy, -1.15, 1.15) * attention; gp = clamp(gp, -.6, .75) * attention; } else if (calm) gy = -yr * .1; if ((this.sT -= dt) < 0) { const f = this.look ? .35 : 1; this.sT = .5 + Math.random() * 2.6; this.sx = (Math.random() * 2 - 1) * .55 * f; this.sy = (Math.random() * 2 - 1) * .3 * f; if (!this.bl && Math.random() < .3) this.blinkT = 0; } if (!this.look && still > .5 && calm) { gy += this.sx * .7; gp += this.sy * .35; } this.gy = damp(this.gy, gy * .74, 5.5, dt); this.gp = damp(this.gp, gp * .7, 5.5, dt);
+    let gy = 0, gp = 0, attention = 0; if (this.look && !['lie', 'climb', 'slide'].includes(pose)) { const hy = (o.head + this.HY + C.off + C.hy) * S, dx = this.look.x - R.position.x, dy = this.look.y - R.position.y - hy, dz = this.look.z - R.position.z; gy = -Math.atan2(rgt({ x: dx, z: dz }), fwd({ x: dx, z: dz })); gp = Math.atan2(dy, Math.hypot(dx, dz) + .01); attention = smooth(2.26, 1.83, Math.abs(gy)); gy = clamp(gy, -1.15, 1.15) * attention; gp = clamp(gp, -.6, .75) * attention; } else if (calm) gy = -yr * .1;
+    if ((this.sT -= dt) < 0) {
+      const f = this.look ? .35 : 1;
+      this.sT = .5 + Math.random() * 2.6;
+      this.sx = (Math.random() * 2 - 1) * .55 * f;
+      this.sy = (Math.random() * 2 - 1) * .3 * f;
+    }
+    if (!this.look && still > .5 && calm) { gy += this.sx * .7; gp += this.sy * .35; } this.gy = damp(this.gy, gy * .74, 5.5, dt); this.gp = damp(this.gp, gp * .7, 5.5, dt);
     // Body
     const sq = this.sq, sc = 1 + sq * .13; this.g.scale.set(S / Math.sqrt(sc), S * sc, S / Math.sqrt(sc)); const lean = calm ? this.lean + clamp(this.fR || 0, -.35, .6) * .30 : 0, hx = C.hx + lean * .55, hz = C.hz + (st.bank || 0) + (calm ? side * .55 : 0); let gl = 0, gr = 0; if (calm && this.ground && ik && !st.air) { const f = this.footAt || (this.footAt = { L: 0, R: 0 }); for (const [n, s] of [['L', -1], ['R', 1]]) { const lxw = s * (this.lx + .012) * S, swg = (n === 'L' ? ph : (ph + .5) % 1) >= duty, fz = f[n] * S + (swg && this.fR > .06 ? .13 : 0); const wx = R.position.x + cy * lxw - sy * fz, wz = R.position.z - sy * lxw - cy * fz; const g = this.ground(wx, R.position.y + .3, wz) - R.position.y; const v = g > -.46 && g < .42 ? g / S : 0; this.gd[n] = damp(this.gd[n], v, swg ? 22 : 34, dt); } gl = this.gd.L; gr = this.gd.R; }
     const up = calm ? this.fU : 0, step = clamp(Math.abs(this.fR || 0) * 3), dr = this.fD = damp(this.fD || 0, Math.min(0, Math.min(gl, gr) - up) * lerp(1, .42, step), lerp(16, 7, step), dt), drop = up + dr * this.ik; J.hips.position.set(C.px, o.hip + C.hy + C.off + drop + Math.min(0, sq) * .22 * (calm ? 1 : 0) - .008, 0);
@@ -1113,14 +1208,18 @@ export class Person {
     // Face
     const X = EX[this.expr] || EX.calm, ek = 1 - Math.exp(-dt * 9), e = this.ex, u = this.u;
     for (let i = 0; i < X.length; i++) e[i] += (X[i] - e[i]) * ek;
+    this.eyeHold = Math.max(0, (this.eyeHold || 0) - dt);
+    this.reaction = damp(this.reaction || 0, 0, 4.5, dt);
     this.blinkT -= dt;
     if (this.blinkT < 0) {
       // Carry the fractional first frame through the blink.
       this.bl = -this.blinkT;
-      if (this.bl > .23) { this.bl = 0; this.blinkT = Math.random() < .13 ? .14 : 1.8 + Math.random() * 3.6; }
+      if (this.bl > .23) {
+        this.bl = 0;
+        this.blinkT = !this.eyeHold && !talk && !this.listening && Math.random() < .09 ? .16 : 1.9 + Math.random() * 3.4;
+      }
     }
-    const open = e[0] * (1 - .92 * clamp(C.sh));
-    u.uEy.value.set(open * blinkOpen(this.bl), open * blinkOpen(this.bl - .005), e[1], Math.max(0, e[0] - 1) * 3);
+    const blink = blinkOpen(this.bl);
     // The neck turns from the body centre. Aim the eyes from the moving
     // face instead, so a bow, a tilt or a close prop doesn't break focus.
     let eh = (gy - this.gy) * 1.6, ev = (gp - this.gp) * 1.8, near = 0;
@@ -1132,8 +1231,12 @@ export class Person {
       eh = lerp(eh, Math.atan2(-v.x, depth) * 1.75, focus);
       ev = lerp(ev, Math.atan2(v.y + .072, Math.hypot(v.x, depth)) * 1.95, focus);
     }
-    this.ey = damp(this.ey, clamp(eh + this.sx * .35, -1, 1), 24, dt);
-    this.ep = damp(this.ep, clamp(ev + this.sy * .3, -1, 1), 24, dt);
+    // A target can change sides in one frame. Travel ahead of the neck,
+    // but limit the angular step rather than teleporting the pupils.
+    const glance = (talk || this.listening ? .58 : 1) * (1 - .64 * attention);
+    const chase = 1 - Math.exp(-24 * dt), stepEye = 12 * dt;
+    this.ey += clamp((clamp(eh + this.sx * .35 * glance, -1, 1) - this.ey) * chase, -stepEye, stepEye);
+    this.ep += clamp((clamp(ev + this.sy * .30 * glance, -1, 1) - this.ep) * chase, -stepEye, stepEye);
     u.uGz.value.set(-this.ey, this.ep, e[10], this.lo || 0);
     let mo = e[6], mw = e[5], ro = e[7], voice = 0;
     if (!talk) this.line = null;
@@ -1165,8 +1268,17 @@ export class Person {
     this.ro = damp(this.ro ?? e[7], ro, 16 + 8 * voice, dt);
     u.uMo.value.set(e[4], this.mw, this.mo, this.ro);
     this.accent = damp(this.accent || 0, voice * (mo - .21), 8, dt);
-    u.uBr.value.set(e[2] + .35 * this.accent + .13 * this.ep, e[3], .22 * this.accent, -.16 * this.ey);
-    u.uFx.value.set(e[8], damp(u.uFx.value.y, near, 14, dt), 0, e[9]);
+    // Lower the upper lid on a close or downward look. Let the brows dip
+    // with the blink and the pupils recover just after a startle.
+    const convergence = damp(u.uFx.value.y, near, 14, dt);
+    const lids = 1 - .061 * convergence - .058 * Math.max(0, -this.ep) + .095 * this.accent;
+    const open = e[0] * (1 - .92 * clamp(C.sh)) * lids;
+    this.browDip = damp(this.browDip || 0, 1 - blink, 17, dt);
+    const brow = e[2] + .35 * this.accent + .13 * this.ep - .19 * this.browDip;
+    u.uBr.value.set(brow, e[3], .22 * this.accent, -.16 * this.ey);
+    u.uEy.value.set(open * blink, open * blinkOpen(this.bl - .004), e[1], Math.max(0, e[0] - 1) * 3);
+    const pupil = -.042 * convergence - .088 * this.reaction + .021 * e[8];
+    u.uFx.value.set(e[8], convergence, damp(u.uFx.value.z, pupil, 11, dt), e[9]);
     const shape = this.headM.morphTargetInfluences;
     shape[0] = damp(shape[0], clamp(this.mo) * (1 - .35 * this.ro), 28, dt);
     shape[1] = clamp(e[4]) * clamp(e[8]) * (1 - .7 * this.ro);
@@ -1239,8 +1351,26 @@ export class Person {
     const u = (L1 * L1 - L2 * L2 + D * D) / (2 * D), e = Math.sqrt(Math.max(0, L1 * L1 - u * u)), E = IK[6].copy(a).addScaledVector(d, u).addScaledVector(pole, e);
     const d1 = IK[7].copy(E).sub(a).normalize(), d2 = IK[8].copy(W).sub(E).normalize(), X = IK[9].copy(pole).cross(d).normalize(), basis = (x, y, qt) => { IM.makeBasis(x, y, IK[10].copy(x).cross(y)); return qt.setFromRotationMatrix(IM); };
     const put = (b, wq) => { b.parent.getWorldQuaternion(IQ[0]).invert(); b.quaternion.slerp(IQ[0].multiply(wq), w); b.updateWorldMatrix(false, false); };
-    put(A, basis(X, IK[11].copy(d1).negate(), IQ[1])); const Xh = IK[12].copy(n).multiplyScalar(s), Xp = IK[13].copy(Xh).addScaledVector(d2, -Xh.dot(d2)); if (Xp.lengthSq() > 1e-4) { Xp.normalize(); const an = clamp(Math.atan2(IK[14].copy(X).cross(Xp).dot(d2), X.dot(Xp)), -2.4, 2.4) * .5; X.applyAxisAngle(d2, an); }
-    put(F, basis(X, IK[11].copy(d2).negate(), IQ[1])); put(H, basis(Xh, IK[11].copy(f).negate(), IQ[1]));
+    put(A, basis(X, IK[11].copy(d1).negate(), IQ[1]));
+    const Xh = IK[12].copy(n).multiplyScalar(s), Xp = IK[13].copy(Xh).addScaledVector(d2, -Xh.dot(d2));
+    if (Xp.lengthSq() > 1e-4) {
+      Xp.normalize();
+      const align = X.dot(Xp);
+      let twist = clamp(Math.atan2(IK[14].copy(X).cross(Xp).dot(d2), align), -2.4, 2.4);
+      // Across a partner's back, the thumb turns in as the elbow opens.
+      // Choose that side before atan2 changes sign at the half-turn.
+      if (h.wrap) twist = lerp(twist, -s * 2.4, smooth(-.84, -.97, align));
+      X.applyAxisAngle(d2, twist * .5);
+    }
+    put(F, basis(X, IK[11].copy(d2).negate(), IQ[1]));
+    const hand = basis(Xh, IK[11].copy(f).negate(), IQ[2]);
+    if (h.wrap) {
+      // During a hug the palm can turn almost backwards relative to
+      // the resting forearm. Use the target forearm's frame throughout
+      // the blend, so the wrist never flips across the half-turn.
+      H.quaternion.slerp(IQ[1].invert().multiply(hand), w);
+      H.updateWorldMatrix(false, false);
+    } else put(H, hand);
   }
   // A small habit that happens now and then: 0 at rest, runs 0..1 while it plays
   fid(t, every, off, d = 1.6) { const x = (t + off) % every; return x < d ? x / d : 0; }
@@ -1256,7 +1386,7 @@ function projectTangent(v, normal) {
   }
   v.normalize();
 }
-const IK = Array.from({ length: 15 }, () => V()), IQ = [new THREE.Quaternion(), new THREE.Quaternion()], IM = new THREE.Matrix4(), UP = V(0, 1, 0);
+const IK = Array.from({ length: 15 }, () => V()), IQ = Array.from({ length: 3 }, () => new THREE.Quaternion()), IM = new THREE.Matrix4(), UP = V(0, 1, 0);
 // A leg put where it should be: hip joint `up` above the ground, ankle `f` in front of it and `an` high, knee up. Gives the angles of thigh and knee
 const legTo = (o, up, f, an, hx = 0) => { const d = up - an, D = Math.min(Math.hypot(f, d), (o.th + o.sh) * .995), a = clamp((o.th * o.th + D * D - o.sh * o.sh) / (2 * o.th * D), -1, 1), b = clamp((o.th * o.th + o.sh * o.sh - D * D) / (2 * o.th * o.sh), -1, 1); return [Math.atan2(f, d) + Math.acos(a) + hx, Math.acos(b) - PI]; };
 // Sitting on the ground, really on it. cu 0: legs out in front, heels down; 1: curled up small. fL, fR: how far out each foot is, as a share of a whole leg

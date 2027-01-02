@@ -63,6 +63,14 @@ function run(actor, fps) {
     if (!(x * sign > .25 && y * sign > .2 && look.equals(original))) throw Error('Gaze missed a target');
   }
 
+  // Keep facing forward as a hand comes up to the nose, then follow it
+  // away. Both eyes share an inward offset, mirrored by the shader.
+  const distant = u.uE.value.w;
+  const hand = actor.J.head.localToWorld(V(0, .12, -1.9));
+  for (let i = 0; i < fps / 2; i++) step({ over, look: hand });
+  const close = u.uE.value.w;
+  if (!(close > distant + .15 && close < 1.5)) throw Error('Near focus missed or crossed');
+
   // Trigger a scripted blink. Check the closing hold and longer release.
   actor.blT = 0;
   for (let i = 0; i < Math.ceil(.27 * fps); i++) {
@@ -71,26 +79,34 @@ function run(actor, fps) {
     if (i + 1 >= .145 * fps && i + 1 <= .18 * fps && actor.open > .55) throw Error('Lids snapped open');
   }
   if (!closed || actor.open < .99) throw Error('Incomplete blink');
+  if (!(u.uE.value.w < distant + .06)) throw Error('Stuck in near focus');
 
   // Follow both ears through a complete flick cycle, including an
   // expression change, without camera, gait or target motion.
   actor.blT = 60;
   const last = ears.map(ear => ear.quaternion.clone());
+  const tips = ears.map(ear => ear.children[0].morphTargetInfluences[0]);
+  let maxFlex = 0;
   for (let i = 0; i < 7 * fps; i++) {
     step({ mood: i < 2 * fps ? 'calm' : i < 4 * fps ? 'sad' : 'wow' });
     ears.forEach((ear, j) => {
       maxFlick = Math.max(maxFlick, last[j].angleTo(ear.quaternion) * fps);
       last[j].copy(ear.quaternion);
+      const tip = ear.children[0].morphTargetInfluences[0];
+      if (!(tip >= 0 && tip <= 1)) throw Error('Invalid ear tip weight');
+      maxFlex = Math.max(maxFlex, Math.abs(tip - tips[j]) * fps);
+      tips[j] = tip;
     });
   }
   if (!(maxFlick > .5 && maxFlick < 6)) throw Error('Frozen or discontinuous ear motion at ' + fps + ' fps');
+  if (!(maxFlex > .25 && maxFlex < 8)) throw Error('Frozen or discontinuous ear tip at ' + fps + ' fps');
   for (let i = 0; i < fps; i++) step({ mood: 'tender' });
   const smile = u.uE.value.y;
   actor.lidMin = 1;
   step({ mood: 'tender' });
   if (u.uE.value.x !== 0 || u.uE.value.y < smile * .55) throw Error('First Touch lid snap');
   actor.lidMin = 0;
-  return { fps, frames, closedFrames: closed, maxEarRadPerSec: maxFlick };
+  return { fps, frames, closedFrames: closed, maxEarRadPerSec: maxFlick, maxFlex };
 }
 
 export function testOskFace() {
