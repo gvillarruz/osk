@@ -1,6 +1,7 @@
 // The far shore. Morrow brings Tansy right up onto the stones, and nobody runs off without saying thank you.
 import { V, clamp, smooth, ease, TAU, damp, angDiff } from './util.js';
 import { heightAt } from './terrain.js';
+import { leapFromFerry } from './boarding.js';
 import { DRAFT } from './newt.js';
 import { U, mesh } from './gfx.js';
 import { rockGeo, rockMat } from './flora.js';
@@ -59,14 +60,38 @@ export async function thankMorrow(g) {
     // In she comes, lamps first, and slides her chin up onto the stones
     P.setFace('joy'); g.audio.s('ferry'); g.shot(on(3.7, -1.7, .92), at(-7, .2, .4), on(3.1, -1.5, .92), at(-2.0, 0, .55), 4.6, ease.out, slim ? 62 : 50, slim ? 56 : 44); await g.wait(4.5); M.up = .12; st.joy = .9; await g.wait(.7);
     // Out of the cockpit in one jump
-    const land = on(.75, -1.75); { const a = pl.pos.clone(); g.shot(on(2.6, -4.1, 1.25), at(-1.9, -.5, .95), on(2.9, -3.7, 1.2), at(-.1, -1.1, .55), 1.9, ease.io, slim ? 62 : 48, slim ? 56 : 44); await g.wait(.25); g.audio.s('jump'); pl.setMode('foot'); pl.put(land.x, land.y, land.z, Y); pl.pos.copy(a); P.setFace('joy'); M.v = -.5; await pl.leap(land, .95, 1.15); } g.audio.s('stones', { v: .7 }); await g.wait(.25);
+    const land = on(.75, -1.75);
+    {
+      g.shot(on(2.6, -4.1, 1.25), at(-1.9, -.5, .95), on(2.9, -3.7, 1.2), at(-.1, -1.1, .55), 1.9, ease.io, slim ? 62 : 48, slim ? 56 : 44);
+      // Let go before pushing off. A live rein target would otherwise
+      // pull both wrists back towards the cockpit during the leap.
+      nw.free = true;
+      pl.st = { over: { sx: .25, aLz: -.52, aRz: .48, fL: .78, fR: .85 } };
+      await g.wait(.34);
+      const a = pl.pos.clone();
+      g.audio.s('jump');
+      pl.st = {};
+      pl.setMode('foot');
+      nw.free = false;
+      pl.put(land.x, land.y, land.z, Y);
+      pl.pos.copy(a);
+      P.setFace('joy');
+      M.v = -.5;
+      await leapFromFerry(g, land);
+    }
+    // Keep the hip spring active as she absorbs the last part of the fall.
+    pl.held = true;
+    pl.pose = 'idle';
+    g.audio.s('stones', { v: .7 });
+    await g.wait(.25);
+    pl.held = false;
     // She is off up the beach before her feet have finished landing. And then she remembers
     P.setFace('brave'); g.shot(on(6.9, -.3, .86), on(2.2, -1.2, .72), on(6.2, -.1, .84), on(3.7, -1.0, .76), 1.7, ease.io, slim ? 50 : 44, slim ? 46 : 38); M.dim = .5; pl.to(on(3.7, -1.15), 4.2); st.turn = -.25; st.nx = .5; await g.wait(.55); M.up = .2; st.joy = .2; st.tilt = -.16; g.audio.s('morrow', { ask: 1 }); await g.wait(.45); pl.goal = null; pl.vel.set(0, 0, 0); P.play('skid', { any: true }); P.setFace('wow'); g.audio.s('stones', { v: .6 }); await g.wait(.55); await g.say('Tansy', 'Oh! Wait —', 'wow'); pl.yawT = Y + Math.PI; P.gaze = () => sn.at(0, .5).p; await g.wait(.35);
     // Back she comes, both arms out
     M.dim = 1; M.up = .13; g.shot(on(2.7, 3.6, 1.1), on(1.5, -.75, 1.0), on(1.5, 2.9, .9), at(-.35, 0, .55), 2.3, ease.io, slim ? 62 : 52, slim ? 52 : 38); P.setFace('tender'); st.turn = 0; st.nx = 0; st.tilt = 0; await pl.to(on(.62, -.10), 3.5); const H = { x: -.20, k: 0 }; pl.held = true; pl.vel.set(0, 0, 0); const p0 = pl.pos.clone(), y0 = pl.yaw; let k = 0; P.gaze = null;
     // Close enough to lean on. Each hand finds its own place on that great wide nose
     const in_ = g.each(dt => { k = Math.min(1, k + dt / .55); const e = ease.io(k), q = at(H.x, 0, .125); pl.pos.lerpVectors(p0, q, e); pl.yaw = pl.yawT = y0 + angDiff(y0, Y + Math.PI) * e; }); let rub = 0, rb = 0; const ru = g.each(dt => { rb = damp(rb, rub, 4, dt); H.k += dt; });
-    const hand = (s, az, el) => { const q = () => { const w = s > 0 ? rb : 0, c = Math.sin(H.k * 2.5); return sn.at(az * (1 - w * .35), el + w * (.05 + .14 * c), .003); }; return { p: () => q().p, n: () => q().n }; }; const hL = hand(-1, .255, .39), hR = hand(1, -.25, .44);
+    const hand = (s, az, el) => { const q = () => { const w = s > 0 ? rb : 0, c = Math.sin(H.k * 2.5); return sn.at(az * (1 - w * .35), el + w * (.018 + .09 * c), .003); }; return { p: () => q().p, n: () => q().n }; }; const hL = hand(-1, .255, .39), hR = hand(1, -.25, .44);
     // A second bend on top of kneeling drives her face through the snout.
     // Step onto the ledge, then drop to her knees and reach out.
     M.up = .22;

@@ -251,12 +251,29 @@ export class Cam {
   // just far enough to hold them all, instead of cutting them off at the sides
   frame(dt) {
     const g = this.g, c = this.c, t = Math.tan(this.fov * Math.PI / 360), W = t * 1.7, S = [], q = V(); c.updateMatrixWorld(true); const inv = c.matrixWorldInverse.copy(c.matrixWorld).invert();
-    let low = 9, high = -9; const add = (o, r, up = 0, face) => { if (!o) return; o.getWorldPosition(q); q.y += up; { const D = q.distanceTo(c.position); if (D > 3.5 && g.phys.ray(c.position, q.clone().sub(c.position).divideScalar(D), D) < D * .62) return; } /* hidden behind a wall: not in this picture */ q.applyMatrix4(inv); if (q.z > -.25) return; const x = q.x / -q.z, y = q.y / -q.z, w = r / -q.z; if (Math.abs(x) < W + w * .3 && Math.abs(y) < t * 1.15 + w) { S.push([Math.max(-W, x - w), Math.min(W, x + w), w, y]); if (face && w < t * .82) {
-      low = Math.min(low, y - w * .56);
-      high = Math.max(high, y + w * .87);
-    } } };
-    for (const a of [g.pl, g.juni, g.gran]) if (a?.p.root.visible) add(a.p.headM, a.p.o.HR * a.p.s * 1.64, 0, 1); if (g.osk?.root.visible) { const h = g.osk.J?.head || g.osk.root, near = Math.min(...[g.pl, g.juni, g.gran].filter(a => a?.p.root.visible).map(a => a.p.J.head.getWorldPosition(q).distanceTo(c.position))); /* only his nose in the way of somebody's close-up? Then the picture is about them */ if (!(near < 9 && h.getWorldPosition(q).distanceTo(c.position) < near * .72 || near < 5.6 && g.pl.mode === 'fly')) add(h, 1.5); } if (g.moth?.root.visible) add(g.moth.root, Math.min(5.5, g.moth.root.position.distanceTo(c.position) * .22), .8); if (g.ferry?.root.visible && g.newt?.focus) { q.copy(g.newt.focus); const n = this.fo ||= new (c.position.constructor)(); n.copy(g.newt.focus); add({ getWorldPosition: v => v.copy(n) }, 1.5); }
-    if (this.also && !this.shot?.low) { const z = this.also(); add({ getWorldPosition: v => v.copy(z) }, .24); }
+    let low = 9, high = -9;
+    // The full occlusion ray can span the entire valley. Check the framing
+    // first, and only test walls for subjects that can affect the lens.
+    const local = this.localPoint ||= V();
+    const add = (o, r, up = 0, face) => {
+      if (!o) return;
+      o.getWorldPosition(q); q.y += up;
+      local.copy(q).applyMatrix4(inv);
+      if (local.z > -.25) return;
+      const x = local.x / -local.z, y = local.y / -local.z, w = r / -local.z;
+      if (Math.abs(x) >= W + w * .3 || Math.abs(y) >= t * 1.15 + w) return;
+      const D = q.distanceTo(c.position);
+      if (D > 3.5 && g.phys.ray(c.position, q.sub(c.position).divideScalar(D), D) < D * .62) return;
+      S.push([Math.max(-W, x - w), Math.min(W, x + w), w, y]);
+      if (face && w < t * .82) {
+        low = Math.min(low, y - w * .56);
+        high = Math.max(high, y + w * .87);
+      }
+    };
+    if (!this.shot?.low) {
+      for (const a of [g.pl, g.juni, g.gran]) if (a?.p.root.visible) add(a.p.headM, a.p.o.HR * a.p.s * 1.64, 0, 1); if (g.osk?.root.visible) { const h = g.osk.J?.head || g.osk.root, near = Math.min(...[g.pl, g.juni, g.gran].filter(a => a?.p.root.visible).map(a => a.p.J.head.getWorldPosition(q).distanceTo(c.position))); /* only his nose in the way of somebody's close-up? Then the picture is about them */ if (!(near < 9 && h.getWorldPosition(q).distanceTo(c.position) < near * .72 || near < 5.6 && g.pl.mode === 'fly')) add(h, 1.5); } if (g.moth?.root.visible) add(g.moth.root, Math.min(5.5, g.moth.root.position.distanceTo(c.position) * .22), .8); if (g.ferry?.root.visible && g.newt?.focus) { q.copy(g.newt.focus); const n = this.fo ||= new (c.position.constructor)(); n.copy(g.newt.focus); add({ getWorldPosition: v => v.copy(n) }, 1.5); }
+      if (this.also) { const z = this.also(); add({ getWorldPosition: v => v.copy(z) }, .24); }
+    }
     const top = Math.max(0, ...S.map(s => s[2])), L = S.filter(s => s[2] > top * .24); let lo = -W * .46, hi = W * .46, y = 0; if (L.length) { lo = Math.min(...L.map(s => s[0])); hi = Math.max(...L.map(s => s[1])); y = L.reduce((n, s) => n + s[3], 0) / L.length; }
     const wide = c.aspect >= 1.45; if (wide) { lo = -.001; hi = .001; } else if (this.shot?.low) { lo = -W * .42; hi = W * .42; } // this one is about what they are looking at, and that is in the middle
     const hw = Math.max((hi - lo) / 2 * 1.18 + .02, t * c.aspect * 1.04, L.length ? 0 : W * .46), v = wide ? t : clamp(hw / c.aspect, t, 1.0), cx = clamp((lo + hi) / 2, -W * .8, W * .8), F = this.fr, cut = !F || this.scenery.cut; // Nobody's face may end up underneath the speech box

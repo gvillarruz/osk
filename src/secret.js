@@ -18,7 +18,6 @@ export function confide(g) {
   pl.yaw = pl.yawT = o.yaw + .22;
   p.setFace('calm');
   p.clearReach();
-  p.hw.L = p.hw.R = 1;
   osk.mood = 'calm';
   g.oskScript = true;
   const over = {}, away = at(2.2, -.4, .20), eyes = V();
@@ -39,6 +38,18 @@ export function confide(g) {
   const slim = g.gfx.cam.aspect < .9;
   return {
     wide() {
+      // The cut changes her mark and posture together. Plant the legs
+      // before the palms sample the knees for the first wide frame.
+      p.root.rotation.y = pl.yaw;
+      p.at0 = null;
+      p.ik = 0;
+      p.sho = null;
+      p.look = away;
+      const seated = { pose: pl.pose, held: true, ...pl.st };
+      p.update(1 / 60, { ...seated, free: true });
+      p.hw.L = p.hw.R = 1;
+      // Allow the sleeve and two-bone constraints to settle on the shin.
+      for (let i = 0; i < 3; i++) p.update(1 / 60, seated);
       g.shot(at(3.45, .49, .94), at(-.55, -.39, .72), at(2.86, .37, .80), at(-.41, -.36, .68), 9, ease.io, 44, 40);
     },
     close() {

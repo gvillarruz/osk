@@ -6,7 +6,7 @@ import { V, clamp, lerp, damp, dampAng, angDiff, smooth, hyp, TAU } from './util
 import { fwd } from './player.js';
 import { heightAt } from './terrain.js';
 import { NK } from './creatures.js';
-import { SH, SEATS, shW, shLip, screen } from './cabin.js';
+import { SH, SEATS, shW, shLip, screen, passengerGrip } from './cabin.js';
 import { RIPPLE } from './ripple.js';
 // The driver's seat, in Morrow's own space
 export const PERCH = SEATS[0];
@@ -70,7 +70,12 @@ class Reins {
 export class Newt {
   constructor(g) { this.g = g; this.f = g.ferry; this.r = g.ferry.root; this.body = new NewtBody(g.phys, g.ferry); this.wake = new Wake(g.scene); this.crowns = new Crowns(g.scene); this.reins = new Reins(g.ferry); this.st = {}; this.off(); }
   // 'off': a scene moves her. 'swim': she looks after herself. 'ride': Tansy steers
-  off() { this.mode = 'off'; this.sp = this.yr = this.y = this.vy = this.pitch = this.roll = this.coil = this.skim = this.chain = this.wet = 0; this.air = false; this.bx = this.by = this.bvx = this.bvy = this.slip = this.roll2 = 0; this.h = []; this.auto = null; this.run = null; this.L = this.pL = null; this.va = 0; this.wing = 1; this.gl = 0; this.open = false; this.f.uBe.value.set(0, 0, 0); this.wake.clear(); this.reins.show(false); this.r.rotation.x = 0; this.best = 0; this.sx = 0; this.ext = 0; this.two = null; }
+  off() { this.mode = 'off'; this.sp = this.yr = this.y = this.vy = this.pitch = this.roll = this.coil = this.skim = this.chain = this.wet = 0; this.air = false; this.bx = this.by = this.bvx = this.bvy = this.slip = this.roll2 = 0; this.h = []; this.auto = null; this.run = null; this.L = this.pL = null; this.va = 0; this.wing = 1; this.gl = 0; this.open = false; this.f.uBe.value.set(0, 0, 0); this.wake.clear(); this.reins.show(false); this.r.rotation.x = 0; this.best = 0; this.sx = 0; this.ext = 0; this.two = null;
+    // A review jump can interrupt the lantern exchange halfway through.
+    this.free = false;
+    this.f.hookStem.scale.y = 1;
+    this.f.hookStem.quaternion.identity();
+  }
   begin(mode, sp = 0) { const r = this.r; this.off(); this.mode = mode; this.x = r.position.x; this.z = r.position.z; this.yaw = r.rotation.y; this.sp = sp; this.dip = r.position.y - (this.g.water.level - DRAFT); this.g.ferrySt = this.st = { speed: sp }; const d = fwd(this.yaw); for (let i = 0; i < 40; i++) this.h.push({ x: this.x - d.x * (BEND * NK + i * .25), y: DRAFT, z: this.z - d.z * (BEND * NK + i * .25) }); return this; }
   get focus() { const d = fwd(this.yaw); return (this.fc ||= V()).set(this.x + d.x * 1.1, (this.L ?? this.g.water.level) + this.y * .62, this.z + d.z * 1.1); }
   local(x, y, z, o = V()) { return o.set(x, y, z).applyMatrix4(this.r.matrixWorld); }
@@ -158,7 +163,19 @@ export class Newt {
   // Whoever has squeezed into the seat behind holds on to Tansy's, and leans a beat later than she does
   second(dt) {
     const g = this.g, J = this.two; if (!J) return; const r = this.r, S = SEATS[1], P = J.p, at = V(0, S.y, S.z + .18).applyMatrix4(r.matrixWorld), q = J.hop; if (q) { q.t = Math.min(1, q.t + dt / 1.0); const u = Math.max(0, q.t), e = u * u * (3 - 2 * u); at.lerpVectors(q.a, at.clone(), e); at.y += Math.sin(u * Math.PI) * 1.5; if (u >= 1) { J.hop = null; g.audio.s('land', { v: .4 }); } }
-    J.held = true; J.pos.copy(at); J.yaw = J.yawT = this.yaw; P.root.rotation.order = 'YXZ'; P.root.quaternion.copy(r.quaternion); P.root.position.copy(at); P.root.updateMatrixWorld(true); const b = this.rb, sw = clamp(b?.x || 0, -1.2, 1.2), l = this.jl = damp(this.jl || 0, sw, 5, dt); if (!q && !this.free) for (const [k, s] of [['L', -1], ['R', 1]]) { const h = V(s * .44, SEATS[0].y + .84, SEATS[0].z + .78); if (!P.hands[k]?.seat) P.reach(k, () => r.localToWorld(h.clone()), { rate: 7, f: () => fwd(this.yaw) }).seat = true; } else for (const k of ['L', 'R']) if (P.hands[k]?.seat) P.letGo(k);
+    J.held = true; J.pos.copy(at); J.yaw = J.yawT = this.yaw; P.root.rotation.order = 'YXZ'; P.root.quaternion.copy(r.quaternion); P.root.position.copy(at); P.root.updateMatrixWorld(true); const b = this.rb, sw = clamp(b?.x || 0, -1.2, 1.2), l = this.jl = damp(this.jl || 0, sw, 5, dt);
+    for (const [k, side] of [['L', -1], ['R', 1]]) {
+      if (q || this.free) {
+        if (P.hands[k]?.seat) P.letGo(k);
+      } else if (!P.hands[k]?.seat) {
+        const hand = passengerGrip(side), palm = V(), normal = V(), fingers = V();
+        P.reach(k, () => r.localToWorld(palm.copy(hand)), {
+          n: () => normal.set(0, 1, .16).transformDirection(r.matrixWorld),
+          f: () => fingers.set(0, 0, -1).transformDirection(r.matrixWorld),
+          rate: 7, curl: .74
+        }).seat = true;
+      }
+    }
     P.update(dt, { pose: q ? 'jump' : 'sit', speed: 0, wind: 2 + this.sp * .3, add: { sz: l * .18, nz: -l * .22, sx: .05 + smooth(9, 20, this.sp) * .10, nx: -.04, off: Math.min(0, b?.y || 0) * .035 } });
   }
 }

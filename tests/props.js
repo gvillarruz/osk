@@ -1,6 +1,37 @@
 import { Line3, Quaternion } from 'three';
-import { Person, brolly, handLantern } from '../src/people.js';
+import { Person, brolly, furled, handLantern } from '../src/people.js';
 import { V } from '../src/util.js';
+
+// The folded umbrella moves independently of both hands during pickup.
+// Include the turn toward Juniper as the supporting hand comes in.
+async function testPickup() {
+  const { umbrellaPickup } = await import('../src/chapters.js');
+  const { Actor } = await import('../src/player.js');
+  const p = new Person('tansy'), pl = new Actor({}, p), um = furled(null, .92);
+  const pickup = umbrellaPickup(pl, um, 0), { stand } = pickup;
+  pl.put(stand.x, 0, stand.z, -Math.PI);
+  const dt = 1 / 20, frames = 80, pt = V();
+  p.t = 1; p.ph = 0; p.inScene = true;
+  pickup.take();
+  let gap = 0, stretch = 0, clearance = Infinity;
+  for (let i = 0; i < frames; i++) {
+    if (i > 11) pickup.lift(dt);
+    if (i >= 34) pl.turn(1.915, 7.5, 8, dt);
+    if (i === 36) pickup.support();
+    p.root.rotation.y = pl.yaw;
+    p.update(dt, { pose: 'idle', yawRate: pl.yv || 0, held: true });
+    stretch = Math.max(stretch, p.hands.R.gap, p.hands.L?.gap ?? 0);
+    if (i >= 11) gap = Math.max(gap, p.palm('R').distanceTo(um.localToWorld(pt.set(0, .75, 0))));
+    if (i >= 50) gap = Math.max(gap, p.palm('L').distanceTo(um.localToWorld(pt.set(0, .445, -.046))));
+    for (let j = 0; j < 10; j++) {
+      um.localToWorld(pt.set(0, j * .08, 0));
+      if (pt.y < .56) clearance = Math.min(clearance, Math.hypot(pt.x - 2.75, pt.z - 4.05) - .20 - Math.min(.06, .01 + j * .01));
+    }
+  }
+  if (!(stretch < .001 && gap < .002 && clearance > 0))
+    throw Error('Umbrella pickup ' + JSON.stringify({ stretch, gap, clearance }));
+  return { who: 'tansy', pose: 'pickup', frames, maxGripGapMm: gap * 1000, minClearanceMm: clearance * 1000 };
+}
 
 // Test the anchors in world space while the arms, props and player root
 // move independently. The canopy also changes scale as it opens.
@@ -58,5 +89,6 @@ export async function testProps() {
       await new Promise(resolve => setTimeout(resolve, 0));
     }
   }
+  results.push(await testPickup());
   return results;
 }

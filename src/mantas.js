@@ -33,12 +33,36 @@ export async function mantas(g, c) {
   });
   // White, all at once, and then not
   const veil = new THREE.Mesh(new THREE.SphereGeometry(.6, 12, 8), new THREE.MeshBasicMaterial({ color: '#fff0e2', side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); veil.renderOrder = 55; veil.frustumCulled = false; veil.visible = false; g.add(veil); let vT = 0, vK = 3; const vl = g.each(dt => { veil.position.copy(g.gfx.cam.position); veil.material.opacity = damp(veil.material.opacity, vT, vK, dt); veil.visible = veil.material.opacity > .004; });
-  const cam = (fn, d, f0, f1 = f0) => g.camFn((p, l, k, tt) => { const u = clamp(tt / d); fn(ease.io(u), u, tt); if (C.live) P1.y = Math.max(P1.y, C.top(P1.x, P1.z) + 1.3); p.copy(P1); l.copy(L1); }, 90, f0, f1), cut = f => { B.t = 0; me.new = true; f(); K.forEach(q => { q.on = null; }); me.under = undefined; };
+  // Look a little ahead on a skim. Lift before a crest reaches the lens,
+  // then ease down over the trough instead of tracing each small puff.
+  const cam = (fn, d, f0, f1 = f0) => {
+    const last = V(), travel = V();
+    let lift = 0, prev = 0;
+    return g.camFn((p, l, k, tt) => {
+      const u = clamp(tt / d), dt = tt - prev;
+      fn(ease.io(u), u, tt);
+      p.copy(P1); l.copy(L1);
+      if (C.live && !g.skipping) {
+        const floor = C.top(p.x, p.z) + 1.3;
+        const need = Math.max(0, floor - p.y);
+        if (prev && dt > 0 && last.distanceToSquared(p) < 16) {
+          travel.subVectors(p, last).multiplyScalar(.20 / dt).clampLength(0, 4);
+          const next = C.top(p.x + travel.x, p.z + travel.z) + 1.3 - p.y - travel.y;
+          const aim = Math.max(need, next * .72);
+          lift = Math.max(need, damp(lift, aim, aim > lift ? 9 : 3.4, dt));
+        } else lift = need;
+        last.copy(p); prev = tt;
+        p.y += lift;
+      }
+    }, 90, f0, f1);
+  };
+  const cut = f => { B.t = 0; me.new = true; f(); K.forEach(q => { q.on = null; }); me.under = undefined; };
   const sing = (i, v = 1, f) => { const r = R[i], cx = g.gfx.cam.position, el = g.gfx.cam.matrixWorld.elements, d = Math.max(10, cx.distanceTo(r.pos)); g.audio.s('ray', { f: f ?? lerp(1.5, .7, clamp((r.s - 1.1) / 5.5)), v, pan: clamp(((r.pos.x - cx.x) * el[0] + (r.pos.z - cx.z) * el[2]) / d, -.8, .8) }); };
   // All together. Each of them in its own place in the line, which is never quite still
   const form = (i, dT, out, k = 1) => { const [ds, lat, up] = SLOT[i], t = B.t + dT; return way(B.s + S.v * dT + ds + Math.sin(t * .43 + i * 1.7) * 1.3, lat * k + Math.sin(t * .37 + i * 2.3) * 1.0, up + .4 + R[i].s * .10 + Math.sin(t * .6 + i) * .35, out); };
   const jump = (s, a, L, h) => { const u = (s - a) / L; return u < -.28 || u > 1.3 ? 0 : u < 0 ? -2.4 * Math.sin(clamp((u + .28) / .28) * Math.PI) ** 2 : u > 1 ? -5 * Math.sin(clamp((u - 1) / .3) * Math.PI) ** 2 : h * 4 * u * (1 - u) * (1 - .12 * Math.sin(u * Math.PI)); };
   const stop = () => g.skipping;
+  let keep;
   await g.scene_(async () => {
     for (const a of [pl, juni]) { a.p.gaze = null; a.p.setFace('soft'); } S.armsT = 1; c.FM.root.visible = false; c.court.u.amt.value = 0; S.moth = 0; g.audio.play('glide', 'K'); g.audio.level(.9, 2); g.ui.bars(false); g.ui.solo(true); document.getElementById('skip').hidden = false;
     // Something between them and the sun ----------------------------------------------------------------------------------------------------------------
@@ -116,13 +140,25 @@ export async function mantas(g, c) {
     B.lean = undefined; B.far = null; B.s = mill + 262; S.pv = S.v = 15.5; S.pf = .5; S.armsT = 0; g.audio.play('glide', 'Z'); C.u.isle.value.w = 0; const eye = V(), ahead = () => way(B.s, 0, 2.6, eye), putA = (f, r, h, lf, lr, lh) => { ahead(); P1.copy(eye).addScaledVector(A.F, f).addScaledVector(A.R, r); P1.y += h; L1.copy(eye).addScaledVector(e, lf).addScaledVector(n, lr); L1.y += lh; }; cut(() => { B.ray = (i, dT, out) => form(i, dT, out, .84); B.me = (dT, out) => way(B.s + S.v * dT, 0, 2.6 + Math.sin((B.t + dT) * .6) * .4, out); }); P.setFace('soft'); Q.setFace('soft'); P.gaze = () => BIG.pos;
     cam((k, u) => { near(lerp(3.8, 3.3, k), lerp(1.9, 1.3, k), lerp(.40, .25, k), .06); L1.addScaledVector(A.R, tall() ? -.1 : -.55); }, 8, 46, 42); sing(4, 1); await g.wait(1.6); await say('Tansy', 'What d’you think they’re saying?', 'soft'); await g.wait(.4); await say('Juniper', 'I don’t think it’s words.', 'soft'); g.hush(); await g.wait(.3); g.oskV('song', { v: 1.2 }); await g.wait(.9);
     cam((k, u) => tall() ? putA(lerp(-26, -46, k), lerp(3, -3, k), lerp(4, 13, k), 60, lerp(-1, 2, k), lerp(5, 5, k)) : putA(lerp(-21, -41, k), lerp(6, -5, k), lerp(2.8, 10.5, k), 60, lerp(-3, 3, k), lerp(3, 4, k)), 8.5, 58, 60); [[3, .6], [2, 1.2], [0, 1.9], [4, 2.8]].forEach(([i, t]) => g.later(t, () => sing(i, .9))); g.later(3.6, () => { const d = B.t, B0 = B.ray, M0 = B.me; B.ray = (i, dT, out) => { B0(i, dT, out); const t = B.t + dT - d - [1.6, .5, .8, 1.3, 2.1, 2.5, 0][i]; if (t > 0) out.y += 3.2 * Math.sin(Math.min(Math.PI, t * 2.0)) - Math.max(0, t - 1.0) ** 2 * 7; }; B.me = (dT, out) => { M0(dT, out); const t = B.t + dT - d - 3.3; if (t > 0) out.y += 3.6 * Math.sin(Math.min(Math.PI, t * 2.0)) - Math.max(0, t - 1.0) ** 2 * 7; }; }); await g.wait(8.4); vK = 3; vT = 1; await g.wait(.9);
+    // Home again, and they have come down with them ---------------------------------------------------------------------------------------------------------------
+    C.on(false); C.world(true); g.slo = null; S.pl = null; S.armsT = 1; P.letGo(); Q.letGo?.(); P.gaze = Q.gaze = null; P.setFace('joy'); Q.setFace('joy'); g.hush(); B.glow = B.amp = B.far = null; B.lean = undefined; B.t = 0; S.pilot = null; S.orb = 1; S.th = -.5; S.pv = 15; S.pf = .22; S.v = 15; me.new = true; c.FM.root.visible = true; S.moth = 1; S.mk = .6; vT = 0; vK = 1.1; veil.material.opacity = g.reviewSeeking ? 0 : 1; /* skipped or not, they come out of the white */
+    { const y = S.th; o.pos.set(ORB.x + Math.cos(y) * ORB.r, ORB.y, ORB.z + Math.sin(y) * ORB.r); o.yaw = Math.atan2(Math.sin(y), -Math.cos(y)); pl.fly.bank = 0; }
+    // Round the valley with him, for as long as he cares to go
+    g.off(lead); const home = (i, dT, out) => { const [ds, lat, up] = SLOT[i], t = S.t + dT, a = S.th + (S.v * dT + ds * 1.15 + Math.sin(t * .4 + i * 1.7) * 1.5) / ORB.r, r = ORB.r + lat * (lat > 0 ? 1.05 : 1.1) + Math.sin(t * .33 + i * 2.1) * 1.4; return out.set(ORB.x + Math.cos(a) * r, ORB.y + up + 1 + Math.sin(t * .55 + i) * 1.1, ORB.z + Math.sin(a) * r); }; void home;
+    K.forEach(q => { q.on = null; }); keep = g.each(dt => { const fl = osk.fl, th = fl ? fl.ph + .38 * Math.sin(fl.ph) : S.t * 3; beatA = damp(beatA, fl ? fl.amp : .3, 3, dt); R.forEach((r, i) => { const q = K[i]; home(i, 0, p0); home(i, .08, p1); vv.copy(p1).sub(p0).multiplyScalar(1 / .08); const sp = vv.length(), y = Math.atan2(-vv.x, -vv.z); if (q.on === null) { rays.show(r, true); r.tails.forEach(t => { t.on = false; }); q.bank = -.16; } q.yaw = y; q.pitch = Math.asin(clamp(vv.y / sp, -1, 1)); q.bank = damp(q.bank, -.16, 2, dt); q.ph = th - hyp(SLOT[i][0], SLOT[i][1]) * .035 + 6.3; q.amp = .10 + beatA * .78; q.lift = .12; q.v = sp; q.p.copy(p0); q.on = true; q.glow = 1; r.lead(dt, q, B.byTip === r);
+        if (B.byTip === r) p0.copy(q.p.copy(r.pos)); }); });
+    // Wait for the white of the dive to clear. The last line belongs to the sisters.
+    S.armsT = 0;
+    cam(k => near(lerp(4.2, 3.25, k), lerp(2.1, 1.4, k), lerp(.5, .12, k), -.08), 9, 47, 40);
+    await g.wait(2.4);
+    await say('Juniper', 'Where to?', 'happy');
+    P.setFace('soft');
+    await g.wait(1.15);
+    await say('Tansy', 'Nowhere.', 'happy');
+    await g.wait(.6);
+    await say('Juniper', 'Oh, GOOD. I know the way.', 'laugh');
+    P.setFace('laugh');
+    await g.wait(1.1);
   }, 'rays');
-  // Home again, and they have come down with them ---------------------------------------------------------------------------------------------------------------
-  C.on(false); C.world(true); g.slo = null; S.pl = null; S.armsT = 1; P.letGo(); Q.letGo?.(); P.gaze = Q.gaze = null; P.setFace('joy'); Q.setFace('joy'); g.hush(); B.glow = B.amp = B.far = null; B.lean = undefined; B.t = 0; S.pilot = null; S.orb = 1; S.th = -.5; S.pv = 15; S.pf = .22; S.v = 15; me.new = true; c.FM.root.visible = true; S.moth = 1; S.mk = .6; vT = 0; vK = 1.1; veil.material.opacity = g.reviewSeeking ? 0 : 1; /* skipped or not, they come out of the white */
-  { const y = S.th; o.pos.set(ORB.x + Math.cos(y) * ORB.r, ORB.y, ORB.z + Math.sin(y) * ORB.r); o.yaw = Math.atan2(Math.sin(y), -Math.cos(y)); pl.fly.bank = 0; }
-  // Round the valley with him, for as long as he cares to go
-  g.off(lead); const home = (i, dT, out) => { const [ds, lat, up] = SLOT[i], t = S.t + dT, a = S.th + (S.v * dT + ds * 1.15 + Math.sin(t * .4 + i * 1.7) * 1.5) / ORB.r, r = ORB.r + lat * (lat > 0 ? 1.05 : 1.1) + Math.sin(t * .33 + i * 2.1) * 1.4; return out.set(ORB.x + Math.cos(a) * r, ORB.y + up + 1 + Math.sin(t * .55 + i) * 1.1, ORB.z + Math.sin(a) * r); }; void home;
-  K.forEach(q => { q.on = null; }); const keep = g.each(dt => { const fl = osk.fl, th = fl ? fl.ph + .38 * Math.sin(fl.ph) : S.t * 3; beatA = damp(beatA, fl ? fl.amp : .3, 3, dt); R.forEach((r, i) => { const q = K[i]; home(i, 0, p0); home(i, .08, p1); vv.copy(p1).sub(p0).multiplyScalar(1 / .08); const sp = vv.length(), y = Math.atan2(-vv.x, -vv.z); if (q.on === null) { rays.show(r, true); r.tails.forEach(t => { t.on = false; }); q.bank = -.16; } q.yaw = y; q.pitch = Math.asin(clamp(vv.y / sp, -1, 1)); q.bank = damp(q.bank, -.16, 2, dt); q.ph = th - hyp(SLOT[i][0], SLOT[i][1]) * .035 + 6.3; q.amp = .10 + beatA * .78; q.lift = .12; q.v = sp; q.p.copy(p0); q.on = true; q.glow = 1; r.lead(dt, q, B.byTip === r);
-      if (B.byTip === r) p0.copy(q.p.copy(r.pos)); }); });
   void UP; void face; void vl; return { keep, off: () => { g.off(keep); rays.led = false; } };
 }

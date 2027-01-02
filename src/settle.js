@@ -47,7 +47,18 @@ export async function sink(g, a, L, at, yaw, { slow = 1, hard = .5, from = 0 } =
 // Closer. A push with both hands, a hop of the seat, and closer again
 export async function scoot(g, a, L, d, n = 2) { const P = a.p; for (let i = 0; i < n; i++) { const to = a.pos.clone().add(d.clone().multiplyScalar(1 / n)), f = fwd(a.yaw), s = Math.sign(d.x * -f.z + d.z * f.x) || 1; await L.go('plop', .44, { pos: to, up: .028, add: u => { const k = bump(u, 0, 1); return { sz: s * .10 * k, sx: .10 * k, lL: -.10 * k, lR: -.10 * k, nz: -s * .07 * k }; } }); g.audio.s('pat', { v: .32 }); P.sqV = -.9; await g.wait(.30 + .12 * i); } }
 // One knee up, then the other; arms round them; a breath
-export async function curl(g, a, L, o) { const P = a.p; P.letGo('R'); await L.go('seat', .75, { add: u => ({ lL: -.30 * bump(u, .25, 1), kL: .22 * bump(u, .25, 1) }) }); P.letGo(); L.done(o); await g.wait(.5); }
+export async function curl(g, a, L, o) {
+  const P = a.p;
+  P.letGo('R');
+  // The left palm still bears weight as the first knee comes up. Release
+  // it before the seat pose takes over, so the hand can arc up to the shin.
+  await L.go('seat', .75, { add: u => {
+    if (u >= .29 && P.hands.L) P.letGo('L');
+    return { lL: -.30 * bump(u, .25, 1), kL: .22 * bump(u, .25, 1) };
+  } });
+  L.done(o);
+  await g.wait(.5);
+}
 
 // Halfway between the two of them, at the height of their eyes
 const ha = V(), hb = V(); export function heads2(g) { g.pl.p.J.head.getWorldPosition(ha); g.juni.p.J.head.getWorldPosition(hb); return ha.lerp(hb, .5); }

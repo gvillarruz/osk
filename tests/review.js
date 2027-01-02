@@ -5,7 +5,7 @@ import { REVIEW_SCENES as scenes } from '../src/reviewCatalog.js';
 import { V } from '../src/util.js';
 import { U } from '../src/gfx.js';
 import { RINGS } from '../src/bellring.js';
-import { ferryClearance } from '../src/ferryContact.js';
+import { ferryClearance, morrowTip } from '../src/ferryContact.js';
 import { ShotScenery } from '../src/shot.js';
 
 function checkTracking() {
@@ -133,7 +133,7 @@ export async function testReview({ full = false } = {}) {
   if (new Set(scenes.map(s => s.id)).size !== scenes.length) throw Error('Duplicate scene ID');
   checkTracking();
   const before = JSON.stringify(g.save), original = g.manual, report = [];
-  const tutorials = [...g.said];
+  const tutorials = [...g.said], tip = V(), nose = V();
   g.manual = true;
   try {
     document.querySelector('#reviewList button[data-scene]').click();
@@ -166,14 +166,40 @@ export async function testReview({ full = false } = {}) {
       if (scene.id === 'wings') checkMemories(g, false);
       const outdoors = ['sprouts', 'oak-race', 'race-finish'].includes(scene.id);
       const finish = scene.id === 'race-finish';
+      const doorstep = ['tuesday', 'quilt', 'stay'].includes(scene.id);
+      const lamp = doorstep && g.scene.getObjectByName('tuesday-lamp');
+      if (doorstep && !lamp) throw Error('Missing lamp at the door');
+      const floor = lamp && g.phys.floor(1.2, 13.4, 3.4).y;
+      let placed = false, sprouts = 0;
       let fixed = null, last = null, walked = 0, rings = 0, settled = 0;
       const tick = async () => {
         if (g.ui.full && g.ui.ts > .5) g.input.hit.act = true;
         g.step(.05);
         if (!Number.isFinite(g.contacts.after)) throw Error(scene.id + ' invalid arm contact');
         if (scene.id === 'osk-returns' && g.bellR.b.visible) rings = g.bellR.n;
+        if (lamp) {
+          const bottom = lamp.localToWorld(V(0, -.1275, 0)).y - floor;
+          if (!(bottom >= -.001)) throw Error('Lamp entered the floor');
+          if (lamp.parent === g.scene) {
+            placed = true;
+            if (bottom > .001 || lamp.position.distanceTo(g.juni.pos) > .8)
+              throw Error('Lamp did not settle beside Juniper');
+          } else if (scene.id !== 'tuesday' || placed || lamp.parent !== g.pl.p.J.handR) {
+            throw Error('Lamp detached or returned to the hand');
+          }
+        }
+        if (scene.id === 'daybreak' && sprouts < 3) {
+          const up = g.scope.o.filter(o => o.name === 'dawn-sprout' && o.visible).length;
+          if (up > sprouts + 1 || (up < 3 && g.blight.life > 2.1)) throw Error('Sprouts must emerge one by one before the meadow');
+          sprouts = up;
+        }
         const gap = ferryClearance(g);
         if (!(gap >= -.002)) throw Error(scene.id + ' Osk crossed the ferry by ' + (-gap).toFixed(3) + ' m');
+        // Even a non-penetrating pose can look like their noses touch.
+        // Allow for Osk's 22 cm nose, plus at least 20 cm of daylight.
+        if (Number.isFinite(gap) && morrowTip(g.ferry, tip).distanceTo(g.osk.nose.getWorldPosition(nose)) < .42) {
+          throw Error(scene.id + ' lost the space between Osk and Morrow');
+        }
         if (scene.chapter === 4 && scene.id !== 'osk-returns' &&
             (g.bellR.b.visible || g.bellR.far.visible || g.bellR.t < 3.2)) {
           throw Error(scene.id + ' started a bell call from an earlier scene');
@@ -234,6 +260,8 @@ export async function testReview({ full = false } = {}) {
         fixed = null;
         for (let step = 0; step < 6000 && !viewer.ended && !viewer.error; step++) await tick();
         if (!viewer.ended) throw Error(scene.id + ' did not finish');
+        if (lamp && !placed) throw Error('Tansy kept the lamp');
+        if (scene.id === 'daybreak' && sprouts !== 3) throw Error('Missing sprouts at sunrise');
         if (scene.id === 'day') checkMemories(g, true);
         if (scene.id === 'letting-go') checkMemories(g, false);
       }

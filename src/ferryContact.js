@@ -18,7 +18,7 @@ export function morrowTip(ferry, out) {
 
 // Smooth support of the nose in the direction of Morrow's muzzle. Match the
 // tapered ellipsoid in Osk.buildHead, including its small upward curl. The
-// broad sphere alone would leave daylight between their noses in profile.
+// smooth surface lets her hold a consistent distance while his head turns.
 const back = V(), support = V();
 export function noseContact(osk, direction, out) {
   const m = osk.nose.matrixWorld.elements, { x, y, z } = direction;
@@ -74,7 +74,7 @@ function prepare(g) {
   osk.root.updateWorldMatrix(true, true);
   inv.copy(f.root.matrixWorld).invert();
   // The upright boxes used for walking extend 27 cm past the face. Bound the two
-  // front sections by the actual moving muzzle plane for nose-to-nose contact.
+  // front sections by the actual moving muzzle plane during the flyby.
   capPoint.copy(tip).applyMatrix4(f.head.matrix).multiplyScalar(NK);
   capNormal.set(0, 0, -1).applyQuaternion(f.head.quaternion);
   const tail = f.uBe.value, neck = f.uNk.value;

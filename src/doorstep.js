@@ -1,11 +1,11 @@
 // One wet Tuesday. It is one of the other ones. There is no music, and nothing to be done about it. Somebody has opened the big door and put the old quilt down
 // in front of it, and is sitting there watching it rain. Their shoes are outside on the step, because that is where shoes go
 import * as THREE from 'three';
-import { U, mesh, merge, place, paint, outline, toon } from './gfx.js';
+import { U, mesh, merge, place, paint, outline, toon, glowSprite, tex } from './gfx.js';
 import { V, lerp, ease, TAU, clamp, damp, smooth } from './util.js';
 import { DoorstepFrog } from './pond.js';
 import { flower } from './home.js';
-import { emptyShoes } from './people.js';
+import { emptyShoes, handLantern } from './people.js';
 import { limber, shuffle, sink, scoot, curl } from './settle.js';
 const R = Math.random, puff = (w, h, d, c) => { const g = new THREE.SphereGeometry(1, 16, 10), p = g.attributes.position, s = (x, e) => Math.sign(x) * Math.abs(x) ** e; for (let i = 0; i < p.count; i++) p.setXYZ(i, s(p.getX(i), .34) * w / 2, s(p.getY(i), .7) * h / 2, s(p.getZ(i), .34) * d / 2); g.computeVertexNormals(); return paint(g, c); };
 const PATCH = ['#6f8fa8', '#e9d9b8', '#c0685a', '#8fa27c', '#d9a860', '#56708f', '#e6c3b4', '#7b8f86'];
@@ -34,8 +34,28 @@ function visitor(g, floor, shoe) {
   shade.geometry.addEventListener('dispose', () => shade.material.dispose());
   let time = 0, call = -1, move = null, landed = false, perch = 0;
   let yaw = 2.1, look = 0, tilt = 0, watch = 0, up = 0;
+  const cues = [];
+  let next = 0;
+  const croak = (v, at = time) => {
+    call = at;
+    g.audio.s('frog', { f: 2.2, v, pan: -.1 });
+  };
+  const pose = {};
+  const pulse = (a, b, c, age) => smooth(a, b, age) * (1 - smooth(b, c, age));
+  const follow = dt => {
+    look = damp(look, watch, 10, dt);
+    tilt = damp(tilt, up, 9, dt);
+  };
   const update = dt => {
+    let sampled = time;
     time += dt;
+    while (next < cues.length && time >= cues[next].at) {
+      const cue = cues[next++];
+      follow(cue.at - sampled);
+      sampled = cue.at;
+      cue.play(cue.at);
+    }
+    follow(time - sampled);
     let flight = 0, squash = 0;
     if (move) {
       const m = move, age = time - m.start, t = age - m.windup;
@@ -69,60 +89,136 @@ function visitor(g, floor, shoe) {
     shade.scale.setScalar(.058 + .038 * clearance);
     shade.material.uniforms.alpha.value = .56 - .43 * clearance;
     const age = time - call;
-    const pulse = (a, b, c) => smooth(a, b, age) * (1 - smooth(b, c, age));
-    const croak = .78 * pulse(0, .075, .19) + pulse(.19, .29, .51);
-    look = damp(look, watch, 10, dt);
-    tilt = damp(tilt, up, 9, dt);
+    const puff = .78 * pulse(0, .075, .19, age) + pulse(.19, .29, .51, age);
     body.rotation.y = yaw;
-    frog.pose({ time, flight, squash, croak, perch, look, tilt: tilt + croak * .07 });
+    pose.time = time; pose.flight = flight; pose.squash = squash;
+    pose.croak = puff; pose.perch = perch; pose.look = look; pose.tilt = tilt + puff * .07;
+    frog.pose(pose);
   };
   update(0);
   g.each(update);
   return {
-    pos, toe,
-    turn(yaw, pitch) { watch = yaw; up = pitch; },
-    croak(v) {
-      call = time;
-      g.audio.s('frog', { f: 2.2, v, pan: -.1 });
+    pos, croak,
+    // Each cue is relative to the start of the shot. A long frame may
+    // cross a cue, but its extra time still counts toward the next arc.
+    visit() {
+      let cursor = 0, previous = pos;
+      const cue = play => cues.push({ at: time + cursor, play });
+      const turn = (angle, pitch, duration) => {
+        cue(() => { watch = angle; up = pitch; });
+        cursor += duration;
+      };
+      const sing = (v, duration) => {
+        cue(at => croak(v, at));
+        cursor += duration;
+      };
+      const hop = (target, height, windup) => {
+        const air = Math.sqrt(2 * height / 9.81) + Math.sqrt(2 * (height + previous.y - target.y) / 9.81);
+        const heading = Math.atan2(target.x - previous.x, target.z - previous.z);
+        cue(start => {
+          from.copy(pos); to.copy(target);
+          move = { air, windup, heading, yaw, start, perch: target === toe };
+          landed = false; watch = up = 0;
+        });
+        previous = target;
+        cursor += windup + air + .36;
+      };
+      turn(.24, .10, .55);
+      hop(V(.98, floor, 5.42), .126, .19);
+      turn(-.46, .16, .33); sing(.66, .62);
+      hop(V(1.285, floor, 4.96), .084, .15);
+      turn(-.49, .18, .60);
+      hop(toe, .155, .26);
+      turn(-.35, .14, .94); turn(.13, .05, .58);
+      turn(-.19, .17, .32); sing(1.1, 1.3);
+      turn(0, .05, .38);
+      return cursor;
     },
-    async hop(target, height, windup) {
-      from.copy(pos); to.copy(target);
-      const air = Math.sqrt(2 * height / 9.81) + Math.sqrt(2 * (height + from.y - to.y) / 9.81);
-      const heading = Math.atan2(to.x - from.x, to.z - from.z);
-      move = { air, windup, heading, yaw, start: time, perch: target === toe };
-      landed = false; watch = up = 0;
-      await g.wait(windup + air + .36);
-      if (g.skipping) { move = null; pos.copy(to); shoe.scale.y = 1; shoe.rotation.z = 0; }
+    finish() {
+      cues.length = next = 0;
+      move = null; perch = 1; yaw = perchYaw; pos.copy(toe);
+      shoe.scale.y = 1; shoe.rotation.z = 0;
     }
   };
 }
 
 export async function frogVisit(g, dy, shoe, fr = visitor(g, dy, shoe)) {
-  // Let the camera travel with him instead of racing ahead to the shoe.
-  const sh = shoe.position, narrow = g.gfx.cam.aspect < .9;
-  // Lead the jumps in profile. Only the framing moves here. Each hop
-  // follows its own arc, so the camera never bobs up and down with him.
+  const sh = shoe.position, narrow = g.gfx.cam.aspect < .9, duration = fr.visit();
+  // One continuous track. Lead the jumps in profile, then push in
+  // once the pads have come down on the shoe, without a lens cut.
   g.camFn((p, l, e, t) => {
     const a = smooth(.06, 1.56, t), b = smooth(1.8, 3.38, t), c = smooth(3.4, 4.85, t);
-    l.set(.65 + .36 * a + .29 * b + .27 * c, dy + .085 + .04 * c, 5.68 - .29 * a - .41 * b + .014 * c);
-    const angle = lerp(.76, -.34, smooth(.65, 4.96, t)), d = lerp(.86, .54, e) * (narrow ? 1.16 : 1);
-    p.set(l.x + d * Math.sin(angle), dy + lerp(.305, .24, e), l.z + d * Math.cos(angle));
-  }, 7, narrow ? 56 : 42, narrow ? 48 : 36);
+    const close = smooth(4.28, 6.55, t), settle = smooth(5.68, duration, t);
+    l.set(lerp(.65 + .36 * a + .29 * b + .27 * c, sh.x + .026 - .014 * settle, close),
+      dy + lerp(.085 + .04 * c, .088 + .002 * settle, close),
+      lerp(5.68 - .29 * a - .41 * b + .014 * c, sh.z + .024, close));
+    const track = smooth(0, 4.9, t);
+    const angle = lerp(.76, -.44, smooth(.65, 5.82, t)) + .08 * settle;
+    const d = lerp(lerp(.86, .638, track) * (narrow ? 1.16 : 1), .454 - .074 * settle, close);
+    p.set(l.x + d * Math.sin(angle), dy + lerp(lerp(.305, .256, track), .22 - .043 * settle, close), l.z + d * Math.cos(angle));
+  }, duration, narrow ? 56 : 42, narrow ? 32 : 30);
   g.cam.shot.low = 1;
-  fr.turn(.24, .10); await g.wait(.55);
-  await fr.hop(V(.98, dy, 5.42), .126, .19);
-  fr.turn(-.46, .16); await g.wait(.33);
-  fr.croak(.66); await g.wait(.62);
-  await fr.hop(V(1.285, dy, 4.96), .084, .15);
-  fr.turn(-.49, .18); await g.wait(.60);
-  await fr.hop(fr.toe, .155, .26);
-  fr.turn(-.35, .14); await g.wait(.36);
-  g.shot(V(sh.x - .17, dy + .22, sh.z + .41), V(sh.x + .026, dy + .088, sh.z + .024),
-    V(sh.x - .12, dy + .177, sh.z + .354), V(sh.x + .012, dy + .09, sh.z + .024), 4, ease.io, 33, 30);
-  g.cam.shot.low = 1;
-  await g.wait(.58); fr.turn(.13, .05); await g.wait(.58);
-  fr.turn(-.19, .17); await g.wait(.32); fr.croak(1.1); await g.wait(1.3);
-  fr.turn(0, .05); await g.wait(.38);
+  await g.wait(duration);
+  fr.finish();
+}
+
+// Gran's lamp. Take the long way round so neither the lamp nor Tansy's
+// trailing foot passes through Juniper. The light stays for the whole visit.
+export async function leaveLamp(g, lamp, floor) {
+  const { pl } = g, P = pl.p, at = (x, y, z) => V(x, floor + y, z);
+  const low = (...args) => { g.shot(...args); g.cam.shot.low = 1; };
+  const narrow = g.gfx.cam.aspect < .85;
+  low(at(3.7, 1.42, 1.3), at(1.16, .60, 2.48), at(3.72, 1.21, 2.17), at(1.93, .56, 3.11), 3.7, ease.io, narrow ? 68 : 54, narrow ? 62 : 46);
+  await pl.to(at(2.29, 0, 2.36), 1.13);
+  await pl.to(at(2.32, 0, 3.27), .87);
+  pl.yawT = Math.PI; P.gaze = at(2.05, .17, 3.42);
+  await g.wait(.42);
+  low(at(1.84, .68, 5.05), at(1.86, .52, 3.38), at(1.98, .37, 4.47), at(2.02, .27, 3.42), 2.6, ease.io, narrow ? 56 : 46, narrow ? 46 : 34);
+
+  const L = limber(g, pl);
+  // Start in the walking carry. Keep the first knee inside the arc of
+  // the descending lamp, lean onto the other one and straighten the wrist.
+  Object.assign(pl.st.over, { aR: .70, aRy: -.12, aRz: .36, fR: .78, uR: .04, wR: -.20 });
+  Object.assign(L.S.half, { lRz: .012 });
+  Object.assign(L.S.kneel, { sx: .51, nx: -.20, sz: -.22 });
+  const start = P.palm('R'), palm = start.clone();
+  const foot = .1275 * P.s, wrist = .0085 * P.o.HR / .13 * 1.04 * P.s;
+  const end = at(2.045, foot + .19 * P.s + wrist + .0018, 3.418);
+  P.reach('R', () => palm, { n: V(0, 1, 0), f: V(0, 0, 1), rate: 6, back: 4 });
+  let t = 0;
+  const lower = g.each(dt => {
+    const k = smooth(.06, 1.48, t += dt), arc = Math.sin(k * Math.PI);
+    palm.lerpVectors(start, end, k);
+    palm.y += .056 * arc; palm.x -= .052 * arc;
+  });
+  await L.go('half', .8, { pos: at(2.32, 0, 3.18), yaw: Math.PI });
+  await L.go('kneel', .56);
+  await g.wait(.18);
+  g.off(lower);
+  // The handle is still in her fingers as the brass foot meets the boards.
+  // Explicit final transform also covers skipping directly to the quilt.
+  g.scene.add(lamp);
+  lamp.scale.setScalar(P.s);
+  lamp.rotation.set(0, P.lampYaw ?? Math.PI, 0);
+  lamp.position.set(end.x, floor + foot, 3.42);
+  g.audio.s('pat', { v: .23 });
+  await g.wait(.18);
+  t = 0;
+  const lift = g.each(dt => {
+    const k = smooth(0, .44, t += dt);
+    palm.set(end.x + .108 * k, end.y + .122 * k, end.z - .069 * k);
+  });
+  await g.wait(.48);
+  g.off(lift);
+  P.gaze = () => g.juni.p.J.head.getWorldPosition(V());
+  low(at(1.92, .63, 5.36), at(1.86, .48, 3.28), at(1.51, .78, 5.56), at(1.53, .52, 3.28), 5, ease.io, narrow ? 61 : 43, narrow ? 55 : 38);
+  await L.go('half', .58);
+  P.letGo('R');
+  await L.go('stand', .82);
+  pl.held = false; pl.pose = 'idle'; pl.st = {};
+  await pl.to(at(1.57, 0, 2.25), .92);
+  pl.face(g.juni.pos);
+  await g.wait(.61);
 }
 
 export async function wetTuesday(g) {
@@ -138,11 +234,30 @@ export async function wetTuesday(g) {
   let dt0 = 0; g.each(dt => { dt0 += dt * 20; while (dt0 > 1) { dt0--; const i = Math.floor(R() * 17); g.soak.dp.add(V(-.9 + i * .28 + (R() - .5) * .03, dy + 2.62, 6.62 + (R() - .5) * .05), V(0, -.3, 0), .012 + R() * .012, 12.03, 1.3); } });
   // And somebody small who is having a lovely day
   const fr = visitor(g, dy, red[0]);
+  const lamp = g.add(handLantern()), light = V();
+  lamp.name = 'tuesday-lamp';
+  lamp.add(glowSprite('#ffb660', 1.12, .46));
+  P.J.handR.add(lamp);
+  // The pool of light tightens on the floor as the lamp comes down.
+  const pool = g.add(mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+    map: tex.glow, color: 0xffa447, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+  }), false, false));
+  pool.rotation.x = -Math.PI / 2;
+  const shine = g.each(() => {
+    lamp.getWorldPosition(light);
+    U.uLamp.value.set(light.x, light.y, light.z, .58);
+    const high = smooth(.13, .56, light.y - fy);
+    pool.position.set(light.x, fy + .002, light.z);
+    pool.scale.setScalar(1.25 + .76 * high);
+    pool.material.opacity = .43 - .32 * high;
+  });
   g.fade(1, .01); await g.ui.card('', 'One wet Tuesday', '', 2.4, s => g.wait(s));
   await g.scene_(async () => {
+    pl.held = false;
     sit(juni, J0); Q.gaze = out; Q.setFace('empty'); pl.put(-.75, fy, .45, -2.4); pl.pos.y = g.phys.floor(-.75, 13.4, .45).y; pl.yaw = pl.yawT = -2.4; P.setFace('calm'); g.fade(0, 2.2); g.shot(V(.30, fy + 1.52, .35), F(.12, .62, 1.6), V(.52, fy + 1.36, .75), F(.12, .60, 1.6), 11, ease.io, 54, 50); await g.wait(4.8);
     // Tansy, who has been looking for her
-    pl.to(V(.34, 0, 1.72), 1.3); P.gaze = jh(); await g.wait(2.0); g.shot(V(.98, fy + 1.06, 3.02), V(.34, fy + .74, 1.7), V(.90, fy + 1.04, 2.90), V(.34, fy + .76, 1.7), 7, ease.io, 42, 38); P.setFace('worry'); await g.wait(2.4); P.setFace('tender'); await g.wait(1.4);
+    pl.to(V(.34, fy, 1.72), 1.3); P.gaze = jh(); await g.wait(2.0); g.shot(V(.98, fy + 1.06, 3.02), V(.34, fy + .74, 1.7), V(.90, fy + 1.04, 2.90), V(.34, fy + .76, 1.7), 7, ease.io, 42, 38); P.setFace('worry'); await g.wait(2.4); P.setFace('tender'); await g.wait(1.4);
+    await leaveLamp(g, lamp, fy);
   }, 'tuesday');
   const seated = () => { pl.held = true; pl.pose = 'sit'; };
   pl.held = true; sit(juni, J0); Q.setFace('empty'); Q.gaze = out; P.setFace('tender'); g.goal('', '', null, ''); await g.only('Sit with her', [V(.10, fy + 1.34, .62), F(.10, .58, .9), V(.30, fy + 1.28, .85), F(.10, .58, .9), 50, 18]);
@@ -153,7 +268,32 @@ export async function wetTuesday(g) {
     // Down on her knees on the edge of the quilt, and along it
     g.shot(F(-1.62, .66, .74), F(-.40, .40, -.18), F(-1.42, .64, .88), F(-.28, .42, -.06), 7, ease.io, 48, 44); L = limber(g, pl); P.gaze = null; await L.go('half', .8, { yaw: Math.PI, pos: F(-.40, 0, -.46) }); S.s('pat', { v: .4 }); await L.go('kneel', .55); S.s('pat', { v: .3 }); await shuffle(g, pl, L, F(-.42, 0, .02), -Math.PI / 2 - .5, 2);
     // She nearly puts a hand on her arm. Then she doesn't
-    P.gaze = jh(); P.setFace('tender'); g.shot(F(-.44, .68, 1.60), F(-.08, .49, 0), F(-.36, .67, 1.50), F(-.06, .50, 0), 8, ease.io, 50, 47); await g.wait(1.0); { const sl = Q.J.foreL.getWorldPosition(V()), sr = Q.J.foreR.getWorldPosition(V()), h = P.J.chest.getWorldPosition(V()), near = h.clone().lerp(sl.distanceTo(h) < sr.distanceTo(h) ? sl : sr, .74); let w = 0; const b0 = h.clone().add(V(.10, -.16, .10)), q = b0.clone(), f = g.each(dt => { w += dt; q.lerpVectors(b0, near, w < 1.5 ? ease.io(Math.min(1, w / .9)) : 1 - ease.io(Math.min(1, (w - 1.5) / .8))); }); P.reach('R', () => q, { rate: 5 }); await g.wait(1.5); P.setFace('worry'); await g.wait(.9); P.letGo(); g.off(f); } await g.wait(.6); P.setFace('low'); P.gaze = out; await g.wait(.4);
+    P.gaze = jh(); P.setFace('tender'); g.shot(F(-.44, .68, 1.60), F(-.08, .49, 0), F(-.36, .67, 1.50), F(-.06, .50, 0), 8, ease.io, 50, 47); await g.wait(1.0);
+    {
+      const left = Q.J.foreL.getWorldPosition(V()), right = Q.J.foreR.getWorldPosition(V());
+      const shoulder = P.J.armR.getWorldPosition(V());
+      const sleeve = shoulder.distanceTo(left) < shoulder.distanceTo(right) ? left : right;
+      // Her fingers hover short of the sleeve. Measure from the reaching
+      // shoulder, leaving some flex instead of locking the elbow for a beat.
+      const toward = sleeve.clone().sub(shoulder);
+      const reach = (P.limbs.L1 + P.limbs.L2) * P.s * .93;
+      const near = shoulder.clone().add(toward.multiplyScalar(.74).clampLength(0, reach));
+      const rest = P.J.chest.getWorldPosition(V()).add(V(.10, -.16, .10)), palm = rest.clone();
+      let t = 0;
+      const move = g.each(dt => {
+        t += dt;
+        const k = t < 1.5 ? ease.io(Math.min(1, t / .9)) : 1 - ease.io(Math.min(1, (t - 1.5) / .8));
+        palm.lerpVectors(rest, near, k);
+        palm.y += .03 * Math.sin(k * Math.PI);
+      });
+      P.reach('R', () => palm, { rate: 5, n: V(0, 1, 0), f: toward });
+      await g.wait(1.5);
+      P.setFace('worry');
+      await g.wait(.9);
+      P.letGo('R');
+      g.off(move);
+    }
+    await g.wait(.6); P.setFace('low'); P.gaze = out; await g.wait(.4);
     // So she gets down instead, and looks where Juniper is looking
     g.shot(F(-.46, .74, 1.60), F(-.10, .47, 0), F(-.34, .73, 1.54), F(-.06, .48, 0), 7, ease.io, 51, 48); await sink(g, pl, L, F(-.46, 0, .06), Math.PI, { hard: .45 }); P.setFace('calm'); await g.wait(1.0); S.s('breath', { v: .4 }); await g.wait(1.2);
   }, 'quilt');
@@ -176,6 +316,7 @@ export async function wetTuesday(g) {
     // It is only a breath. But it is a laugh
     g.shot(F(-.12, .72, 1.20), F(.06, .58, 0), F(-.08, .70, 1.10), F(.06, .58, 0), 12, ease.io, 43, 39); await g.wait(.5); Q.setFace('soft'); S.s('breath', { v: .7 }); await g.wait(.35); Q.setFace('happy'); await g.wait(1.0); P.gaze = jh(); P.setFace('tender'); await g.wait(1.4); P.gaze = out; Q.gaze = out; await g.wait(3.4); await g.fade(1, 2.4);
   }, 'stay');
+  g.off(shine); g.drop(pool); g.drop(lamp); U.uLamp.value.set(0, -999, 0, 0);
   for (const a of [pl, juni]) { a.held = false; a.pose = 'idle'; a.st = {}; a.p.gaze = null; a.p.barefoot(false); g.soak.w.find(q => q.p === a.p).to = null; } g.b.grey(false); g.cut = true; g.ui.hud(false);
 }
-void U; void TAU;
+void TAU;

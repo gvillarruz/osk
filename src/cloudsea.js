@@ -26,20 +26,55 @@ float shore(vec2 p){ return isle.w<=0.?1.:smoothstep(isle.w+3.,isle.w+62.,distan
 // What each of them leaves behind it: a long soft trough, with the cloud heaped up either side, bending the way it came
 float wake(vec2 p){ float s=0.; for(int i=0;i<${BODIES};i++){ vec4 b=bod[i],w=way[i]; if(b.w<=.01) continue; vec2 d=p-b.xy,rt=vec2(-w.y,w.x); float f=-dot(d,w.xy),r=dot(d,rt),fd=1.; if(abs(w.z)>.016){ float R=1./w.z,Q=abs(R); vec2 q=d-rt*R; r=length(q)-Q; f=atan(-dot(q,w.xy),-dot(q,rt)*sign(R)); if(f<-.45) f+=6.2831853; fd=1.-smoothstep(3.4,5.6,f); f*=Q; } else r-=w.z*f*f*.5; if(f<-b.z*2.||f>120.) continue; float a=b.z*(1.+max(f,0.)*.022),q=r/a; s+=b.w*fd*smoothstep(-b.z*1.2,b.z*.7,f)*exp(-max(f,0.)*.024)*(exp(-q*q*1.5)*1.25-exp(-(abs(q)-1.75)*(abs(q)-1.75)*2.6)*.36); } return clamp(s,-.55,2.2); }
 float top(vec2 p,float lod){ return ((textureLod(tH,uA(p),lod).r*${HA}.+textureLod(tH,uB(p),lod).r*${HB.toFixed(1)})*shore(p)+textureLod(tH,uC(p),5.).r*${HC}.); }`;
+// Square rings of successively larger cells. Share an edge with the
+// next ring at 16, 32, ... 512 metres. Y stores the cell spacing here.
+const RADIUS = 32;
+export function cloudGrid() {
+  const points = [], indices = [];
+  for (let size = .5; size <= 32; size *= 2) {
+    const side = RADIUS * 2 + 1, base = points.length / 3;
+    for (let z = -RADIUS; z <= RADIUS; z++) for (let x = -RADIUS; x <= RADIUS; x++) {
+      points.push(x, size, z);
+      if (x === RADIUS || z === RADIUS) continue;
+      if (size > .5 && Math.max(Math.abs(x + .5), Math.abs(z + .5)) < RADIUS / 2) continue;
+      const a = base + (z + RADIUS) * side + x + RADIUS, b = a + side;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
 export class CloudSea {
   constructor(g, y0 = 104) {
     this.g = g; this.y0 = y0; this.B = bake(g.gfx.r); const u = this.u = { ...U, tH: { value: this.B.tex }, y0: { value: y0 }, isle: { value: new THREE.Vector4(0, 0, 0, 0) }, drift: { value: new THREE.Vector2() }, bod: { value: Array.from({ length: BODIES }, () => new THREE.Vector4()) }, way: { value: Array.from({ length: BODIES }, () => new THREE.Vector4(0, 1, 0, 0)) }, cA: { value: new THREE.Color('#fff6ea') }, cB: { value: new THREE.Color('#f6c9cf') }, cC: { value: new THREE.Color('#a2b0ec') } };
-    const P = [], ix = [], R = 150, S = 190; for (let i = 0; i <= R; i++) { const r = i ? 1.2 * Math.pow(950, i / R) : 0; for (let j = 0; j < S; j++) { const a = (j + (i & 1) * .5) / S * TAU; P.push(Math.cos(a) * r, 0, Math.sin(a) * r); } } for (let i = 0; i < R; i++) for (let j = 0; j < S; j++) { const a = i * S + j, b = i * S + (j + 1) % S, c = a + S, d = b + S; ix.push(a, b, c, b, d, c); }
-    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setIndex(ix);
+    const G = cloudGrid();
     this.m = new THREE.Mesh(G, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide,
-      vertexShader: GLSL + HEAD + 'varying vec3 wp;void main(){ vec3 w=position; w.xz+=cameraPosition.xz; float r=length(position.xz); w.y=y0+top(w.xz,clamp(log2(r*.035+.001),0.,4.))-wake(w.xz)*2.6; wp=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
+      vertexShader: GLSL + HEAD + `varying vec3 wp;
+        void main(){
+          // Anchor samples to the world. At the outer edge collapse odd
+          // vertices onto the next lattice before recycling a row.
+          float cell=position.y;
+          vec2 eye=cameraPosition.xz/cell;
+          vec2 grid=floor(eye)+position.xz;
+          vec2 d=abs(grid-eye);
+          float morph=smoothstep(${RADIUS-9}.,${RADIUS-2}.,max(d.x,d.y));
+          vec2 p=cell*(grid-mod(grid,2.)*morph);
+          float r=length(p-cameraPosition.xz);
+          float h=top(p,clamp(log2(r*.035+.001),0.,4.))-wake(p)*2.6;
+          wp=vec3(p.x,y0+h,p.y);
+          gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+        }`,
       fragmentShader: GLSL + HEAD + `varying vec3 wp;uniform vec3 cA,cB,cC;void main(){ vec2 p=wp.xz; float sh=shore(p),dist=length(wp-cameraPosition);
         vec4 a=texture2D(tH,uA(p)),b=texture2D(tH,uB(p)); { vec4 a2=texture2D(tH,uA(p),2.6),b2=texture2D(tH,uB(p),2.); a=mix(a,a2,.52); b=mix(b,b2,.45); } vec2 ga=(a.yz-.5)/.030*${(HA / LA).toFixed(5)},gb=(b.yz-.5)/.030*${(HB / LB).toFixed(5)}; gb=vec2(gb.x*${CA}+gb.y*${SA},-gb.x*${SA}+gb.y*${CA});
         vec2 pd=p+vec2(3.1,-7.7); vec4 d=texture2D(tH,pd/23.); vec2 gd=(d.yz-.5)/.030*.034*smoothstep(150.,20.,dist);
         float e=.8,k0=wake(p); vec2 gk=vec2(wake(p+vec2(e,0.))-k0,wake(p+vec2(0.,e))-k0)/e*2.6; vec2 gr=(ga+gb)*sh+gd-gk;
         vec3 n=normalize(vec3(-gr.x,1.,-gr.y)),L=uSunDir; float l=dot(n,L);
         // One head of cloud puts the next in shade, and the edge of the shade is soft
-        float h=wp.y-y0,hx=length(L.xz),s1=top(p+L.xz/hx*8.,0.)-h-8.*L.y/hx,s2=top(p+L.xz/hx*19.,1.)-h-19.*L.y/hx,s3=top(p+L.xz/hx*42.,1.)-h-42.*L.y/hx; float shd=smoothstep(3.6,-3.4,s1)*smoothstep(6.,-5.,s2)*mix(.35,1.,smoothstep(8.,-6.,s3));
+        float h=(a.r*${HA}.+b.r*${HB.toFixed(1)})*sh+textureLod(tH,uC(p),5.).r*${HC}.-k0*2.6;
+        float hx=max(.001,length(L.xz)),s1=top(p+L.xz/hx*8.,0.)-h-8.*L.y/hx,s2=top(p+L.xz/hx*19.,1.)-h-19.*L.y/hx,s3=top(p+L.xz/hx*42.,1.)-h-42.*L.y/hx; float shd=smoothstep(3.6,-3.4,s1)*smoothstep(6.,-5.,s2)*mix(.35,1.,smoothstep(8.,-6.,s3));
         float lit=clamp(l*.80+.24,0.,1.)*mix(.30,1.,shd); float hollow=smoothstep(.05,.62,a.r*.72+b.r*.34-k0*.25);
         vec3 c=mix(cC,cB,smoothstep(.06,.30,lit+.08*hollow)); c=mix(c,mix(cB,cA,.70),smoothstep(.20,.42,lit)); c=mix(c,cA,smoothstep(.44,.80,lit)); c=mix(c,mix(cC,cB,.45),(1.-hollow)*.50); c=mix(c,cB,(1.-smoothstep(.30,.86,a.r*.80+b.r*.36))*.46);
         // Thin at the edges, so the sun comes through them

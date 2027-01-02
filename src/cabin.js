@@ -13,6 +13,8 @@ const LOC = { vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: 'varying
 export const SH = { zF: -3.95, zB: 2.0, FY: 2.02 };
 // Where each of them sits
 export const SEATS = [{ y: SH.FY + .74, z: -1.95 }, { y: SH.FY + .84, z: .22 }];
+// The rear passenger grips the curled rail, just above the front seat back.
+export const passengerGrip = side => V(side * .49, SEATS[1].y + 1.34, SEATS[1].z - .64);
 const su = z => clamp((z - SH.zF) / (SH.zB - SH.zF));
 export const shW = z => 1.66 * (.86 + .14 * smooth(0, .25, su(z))) * Math.pow(1 - Math.pow(su(z), 3.4), .58);
 export const shLip = z => 3.06 + (.46 + .05 * Math.cos((z - SH.zF) * 4.2)) * smooth(-5.2, -3.4, z) * smooth(2.6, 1.2, z);
@@ -49,12 +51,24 @@ export function buildCabin(F) {
   // Two cups to sit in, filled with plump, buttoned velvet
   const V1 = '#e2694f', V2 = '#c94f49', K = 1.62; SEATS.forEach((S, i) => { const y = S.y - .84, z = S.z, q = i ? 1.06 : 1, at = (g, X, Y, Z, rx = 0) => place(g, X, y + Y, z + Z, rx); cu.push(at(soft(.92 * K * q, .30 * K, .74 * K, V1, .62), 0, .60, -.02), at(soft(.80 * K * q, .62 * K, .20 * K, V2, .56, p => { const w = .40 * K; for (let k = 0; k < p.count; k++) { const e = p.getX(k) / w; p.setY(k, p.getY(k) + (p.getY(k) > 0 ? .12 * K * (1 - e * e) : 0)); } }), 0, 1.24, .60, .16)); for (const [bx, by] of [[-.19, 0], [0, .05], [.19, 0], [-.10, -.16], [.10, -.16]]) cu.push(place(ball(.026 * K, '#ffd9a0', 8, 6), bx * K, y + 1.28 + by * K, z + .60 - .16 + by * .2));
     const n = 36, m = 10, P = [], ix = []; for (let a = 0; a <= n; a++) for (let j = 0; j <= m; j++) { const th = a / n * TAU, v = j / m, bk = smooth(-.1, .95, Math.sin(th)), r = lerp(.30, .58, Math.pow(v, .46) * (1 + .08 * bk)) * K, h = lerp(-.02, .62 + (i ? 1.05 : .86) * bk + .07 * Math.sin(th * 7), v), cs = Math.cos(th), sn = Math.sin(th); P.push(Math.sign(cs) * Math.pow(Math.abs(cs), .75) * r * 1.0 * q, y + h, z + .03 + Math.sign(sn) * Math.pow(Math.abs(sn), .75) * r * (.84 + .08 * bk * v)); } for (let a = 0; a < n; a++) for (let j = 0; j < m; j++) { const o = a * (m + 1) + j, d = o + m + 1; ix.push(o, o + 1, d, o + 1, d + 1, d, o + 1, o, d, d + 1, o + 1, d); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(ix); const g2 = g.toNonIndexed(); g2.computeVertexNormals(); cu.push(paint(g2, '#1d5a72', (k, X, Y) => { k.lerp(col('#3aa39c'), smooth(y + .1, y + .7, Y)); k.lerp(col('#ffb184'), smooth(y + 1.05, y + 1.6, Y)); })); });
+  // A pair of warm-tipped grips, grown out of the cup. Merge into the
+  // existing skin batch so the extra detail costs no additional draws.
+  for (const side of [-1, 1]) {
+    const hand = passengerGrip(side), S = SEATS[0];
+    const base = V(side * .57, S.y + .43, S.z + .83);
+    const elbow = V(side * .62, S.y + 1.05, S.z + 1.02);
+    const end = hand.clone().add(V(side * .21, -.05, 0));
+    const inner = hand.clone().add(V(-side * .20, -.05, 0));
+    sk.push(tube([base, elbow, end, hand, inner], .047, TL, 24, 8, t => 1 + .72 * smooth(.65, 0, t)),
+      place(ball(.065, PL, 10, 8), inner.x, inner.y, inner.z));
+  }
   // In front of the driver two soft horns curl up, with a ring at each tip for the reins. Further round, a tall one to hang a lantern on
   for (const s of [-1, 1]) { const z = SH.zF + .10, A = [V(s * .62, FY - .05, z), V(s * .66, FY + .75, z - .12), V(s * .56, FY + 1.35, z + .02), V(s * .42, FY + 1.62, z + .22)], D = F.horn[s > 0 ? 1 : 0].set(s * .40, FY + 1.70, z + .34); sk.push(grown(tube([...A, D], .095, NV, 22, 10, t => 1.35 - .75 * t), (X, Y) => (Y - FY) / 1.7, .5, .95)); const e = new THREE.TorusGeometry(.085, .028, 8, 18); sk.push(place(paint(e, PL), D.x, D.y, D.z + .03)); }
   { const z = -1.35, x = shW(z) + .10, y = shLip(z), A = [V(x, y - .12, z), V(x + .24, y + .55, z), V(x + .30, y + 1.30, z - .04), V(x + .16, y + 1.90, z - .16), V(x - .10, y + 2.12, z - .40), V(x - .22, y + 1.98, z - .62)];
     // The hook folds outboard against the rim when the lantern is off and both seats are occupied.
     const post = grown(tube(A, .092, NV, 34, 10, t => 1.5 - 1.05 * t), (X, Y, Z) => clamp((Y - y) / 2.1) * .8 + smooth(z - .3, z - .6, Z) * .3, .5, .95);
-    F.hookPost = mesh(post.translate(-x, -y, -z), F.skin); F.hookPost.position.set(x, y, z); c.add(F.hookPost);
+    F.hookPost = new THREE.Group(); F.hookPost.position.set(x, y, z); c.add(F.hookPost);
+    F.hookStem = mesh(post.translate(-x, -y, -z), F.skin); F.hookPost.add(F.hookStem);
     F.hook = A[5].clone().add(V(0, -.03, -.02));
   }
   // Behind the back seat her crest begins, and runs down into the fin on her tail
