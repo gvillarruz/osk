@@ -198,15 +198,33 @@ export async function testReview({ full = false } = {}) {
       let placed = false, sprouts = 0, watching = 0, waving = 0;
       let sweptPines = false, secondGust = false;
       let elapsed = 0, balcony = 0, ebbStart, drop = 0, braced = false, lookedUp = false;
-      let sunset = 0, turnLine = 0;
-      const turn = ['How do they all know when to turn?', 'I don’t think they do.', 'I think they just stay close.'];
+      let sunset = 0, rayLine = 0;
+      let pondTime = 0;
+      const rayLines = ['Juni… they’re singing to Osk!', 'Listen. He’s singing back.',
+        'How do they all know when to turn?', 'I don’t think they do.', 'I think they just stay close.'];
       let fixed = null, last = null, walked = 0, rings = 0, settled = 0;
       const tick = async () => {
         if (g.ui.full && g.ui.ts > .5) g.input.hit.act = true;
         g.step(.05);
         elapsed += .05;
-        if (scene.id === 'breakfast' && (g.pl.whirl || Math.abs(g.osk.root.rotation.z) > .01)) {
-          throw Error('Osk rolled without player input');
+        if (scene.id === 'breakfast') {
+          if (g.pl.whirl || Math.abs(g.osk.root.rotation.z) > .01) throw Error('Osk rolled without player input');
+          if (g.moth?.root.visible) throw Error('Moth followed the last flight');
+          if (g.cam.shot?.segment === 6) {
+            const drift = g.scene.getObjectByName('lotus-drift');
+            if (!drift?.visible) throw Error('Missing lotus bed');
+            const petals = drift.children[1], sweep = petals.material.userData.def.uniforms.uSweep.value;
+            if (!(petals.count >= 90 && Number.isFinite(sweep))) throw Error('Incomplete lotus wave');
+            // Check the camera during the flyover, excluding the subtitle area.
+            const camera = g.gfx.cam;
+            camera.updateMatrixWorld();
+            let count = 0;
+            for (let j = 0; j < petals.count; j++) {
+              tip.fromArray(petals.instanceMatrix.array, 16 * j + 12).project(camera);
+              if (Math.abs(tip.x) < .94 && tip.y > -.62 && tip.y < .94 && Math.abs(tip.z) < 1) count++;
+            }
+            if (count >= 9) pondTime += .05;
+          }
         }
         if (scene.id === 'farewell') {
           if (g.slo != null) throw Error('Slow motion persisted into the farewell');
@@ -236,7 +254,7 @@ export async function testReview({ full = false } = {}) {
           if (g.ferrySt.nod < -.1) braced = true;
           if (braced && g.ferrySt.nod > .5) lookedUp = true;
         }
-        if (scene.id === 'rays' && turnLine < turn.length && g.ui.full === turn[turnLine]) turnLine++;
+        if (scene.id === 'rays' && rayLine < rayLines.length && g.ui.full === rayLines[rayLine]) rayLine++;
         if (scene.id === 'rays' && g.sky.name === 'afterglow' && g.cam.shot?.holdForMenu) {
           const camera = g.gfx.cam;
           if (g.oskA.pos.y < 163 || !g.osk.root.visible || !document.getElementById('credits').hidden)
@@ -355,8 +373,9 @@ export async function testReview({ full = false } = {}) {
         fixed = null;
         for (let step = 0; step < 6000 && !viewer.ended && !viewer.error; step++) await tick();
         if (!viewer.ended) throw Error(scene.id + ' did not finish');
+        if (scene.id === 'breakfast' && pondTime < 2) throw Error('Lotuses out of frame during the pass');
         if (scene.id === 'rays') {
-          if (turnLine !== turn.length) throw Error('Missed the exchange about the rays turning');
+          if (rayLine !== rayLines.length) throw Error('Missed the call or the turn exchange');
           if (sunset < 4 || !g.cam.shot?.holdForMenu || !g.cut) throw Error('Lost the final shot before the menu');
         }
         if (scene.id === 'withering' && (!lookedUp || drop < 1.1 || g.ferry.root.visible)) {

@@ -148,6 +148,17 @@ export async function testExpressions() {
       for (let i = 0; i < fps; i++) tick();
       const lips = p.u.uMo.value;
       check(Math.abs(lips.x) < .01 && lips.z < .005, 'smiling at rest');
+      // Compare the progress of the expression channels before an idle
+      // blink, a glance or the speech solver contributes to the final pose.
+      const rest = p.ex.slice();
+      p.setFace('happy');
+      tick();
+      const onset = p.ex.slice();
+      for (let i = 1; i < fps / 2; i++) tick();
+      const progress = i => (onset[i] - rest[i]) / (p.ex[i] - rest[i]);
+      check(progress(2) > progress(4) && progress(4) > progress(8), 'brows and cheeks moved in lockstep');
+      p.setFace('calm');
+      for (let i = 0; i < fps; i++) tick();
       // Ferry and flight code can repeat the same cue every update. A
       // reaction should peak once and give way to closed lips.
       for (const mood of ['happy', 'laugh', 'joy']) {

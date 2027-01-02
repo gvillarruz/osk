@@ -70,9 +70,40 @@ const trim = (p, y0, y1, R) => {
   g.fillStyle = 'rgba(150,104,60,.42)'; for (let i = 0; i < W / 46; i++) { g.beginPath(); g.ellipse(R() * W, lerp(y0, y1, .15 + R() * .7), 1.4 + R() * 1.6, 1.2 + R(), 0, 0, TAU); g.fill(); } };
 // On clothes a seam is one thin drawn line
 const crease = (p, P, k = 1) => { const { g } = p; g.lineWidth = 2.8; g.strokeStyle = `rgba(30,14,24,${.50 * k})`; path(g, P); g.stroke(); };
+// Two tapered brush strokes model a fold under tension. Wrap strokes
+// around the UV join so the crease continues onto the other shoulder.
+function tuck({ g, W }, x, y, u, v, w, shadow, light) {
+  const a = Math.atan2(v - y, u - x), l = Math.hypot(u - x, v - y);
+  for (const offset of [-W, 0, W]) {
+    g.save();
+    g.translate(x + offset, y);
+    g.rotate(a);
+    for (const [width, ink] of [[w, shadow], [-.65 * w, light]]) {
+      g.fillStyle = ink;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.quadraticCurveTo(l * .36, w, l, 0);
+      g.quadraticCurveTo(l * .46, w + width, 0, 0);
+      g.fill();
+    }
+    g.restore();
+  }
+}
 // Tansy -------------------------------------------------------------------
 export const TANSY = {
-  cape: p => { const { g, W, H, X, T } = p, R = rng(5); wash(p, ['#f4ae26', '#f2a922', '#eea01c'], 'wool', ['#f6c95a', '#cf8a1a', '#eeb63c'], .30); for (const a of [.02, PI - .02]) crease(p, vl(X(a), T(.10), T(.60)), .45); fold(p, R, 9, T(.12), T(.62), 'rgba(120,58,4,.20)', 'rgba(54,23,1,.62)');
+  cape: p => {
+    const { g, W, H, X, T } = p, R = rng(5);
+    wash(p, ['#e99b23', '#ffb326', '#f8ab22', '#e99516'], 'wool', ['#f6c95a', '#cf8a1a', '#eeb63c'], .30);
+    // Each side gathers just under the collar and fans out at the sleeve.
+    for (const side of [-1, 1]) {
+      const x = a => X(-PI / 2) + side * W * a;
+      crease(p, vl(x(.25), T(.10), T(.61)), .41);
+      const amber = 'rgba(170,64,7,.24)', honey = 'rgba(255,235,134,.32)';
+      tuck(p, x(.060), T(.215), x(.126), T(.404), side * 28, amber, honey);
+      tuck(p, x(.226), T(.266), x(.173), T(.612), side * 42, amber, honey);
+      tuck(p, x(.304), T(.257), x(.362), T(.612), -side * 34, amber, honey);
+      tuck(p, x(.455), T(.235), x(.392), T(.526), -side * 23, amber, honey);
+    }
     // The overlap at the front, held by two buttons and open below
     const x = X(-PI / 2);
     const overlap = q => {
@@ -134,7 +165,25 @@ export const TANSY = {
     crease(p, vl(F, yb, H)); crease(p, vl(B, yb, H)); stitch(p, vl(B - 7, yb, H), '#6f8cc0', 2.4); stitch(p, z => { z.moveTo(F - 26, yb + 6); z.lineTo(F - 26, yb + 74); z.quadraticCurveTo(F - 24, yb + 100, F, yb + 108); }, '#6f8cc0', 2.6);
     for (const s of [-1, 1]) { const a = -PI / 2 + s * .50, b = -PI / 2 + s * 1.18, f = z => { z.moveTo(X(a), yb + 4); z.quadraticCurveTo(X(a) + (X(b) - X(a)) * .25, yb + 62, X(b), yb + 78); }; g.save(); path(g, z => { f(z); z.lineTo(X(b), yb); z.closePath(); }); g.fillStyle = 'rgba(20,34,84,.24)'; g.fill(); g.restore(); crease(p, f); g.save(); g.translate(0, 8); stitch(p, f, '#6f8cc0', 2.4); g.restore(); for (const [x, y] of [[X(a), yb + 12], [X(b), yb + 80]]) berry(p, x, y, 4.6, '#5b77ab'); crease(p, vl(X(s > 0 ? 0 : PI), yb, H)); const bx = X(PI / 2 + s * .58); pocket(p, bx, yb + 30, 104, 112, '#3c5d98', '#6f8cc0'); for (const c of [-PI / 2 + s * .36, PI / 2 + s * .95]) { const lx = X(c); g.fillStyle = 'rgba(10,10,50,.4)'; g.fillRect(lx - 6, yt + 1, 16, yb - yt + 6); g.fillStyle = '#3f619d'; g.fillRect(lx - 8, yt - 2, 15, yb - yt + 6); stitch(p, vl(lx - 1, yt, yb), '#6f8cc0', 2, [5, 4]); } } },
   leg: s => p => { const { g, W, H, X, Y } = p, o = X(s > 0 ? .001 : PI), yc = Y(.4372), wrapX = (x, f) => { for (const d of [-W, 0, W]) { g.save(); g.translate(d, 0); f(x); g.restore(); } }; wash(p, '#3d5483', 'twill', ['#4c6596', '#30466f', '#455e90'], .3); wrapX(X(-PI / 2), x => { const q = g.createRadialGradient(x, yc * .66, 0, x, yc * .66, 96); q.addColorStop(0, 'rgba(196,224,255,.12)'); q.addColorStop(1, 'rgba(196,224,255,0)'); g.fillStyle = q; g.fillRect(x - 150, 0, 300, yc); }); wrapX(o, x => { crease(p, vl(x, 0, yc)); stitch(p, vl(x - 8, 0, yc), '#6f8cc0', 2.6); stitch(p, vl(x + 9, 0, yc), '#6f8cc0', 2.6); });
-    g.fillStyle = 'rgba(10,10,50,.42)'; g.fillRect(-6, yc - 7, W + 12, 9); g.save(); g.beginPath(); g.rect(-6, yc, W + 12, H); g.clip(); g.fillStyle = '#b9c0d8'; g.fillRect(-6, yc, W + 12, H); stitch(p, hl(p, yc + 14), '#7f95bf', 2.2);
+    const dark = 'rgba(11,26,66,.33)', light = 'rgba(158,192,236,.23)';
+    tuck(p, o, yc * .42, o + s * 206, yc * .70, s * 24, dark, light);
+    tuck(p, o, yc * .63, o + s * 117, yc * .77, s * 9, dark, light);
+    tuck(p, o, yc * .31, o - s * 170, yc * .59, -s * 24, dark, light);
+    g.fillStyle = 'rgba(10,10,50,.42)';
+    g.fillRect(-6, yc - 7, W + 12, 9);
+    g.save();
+    g.beginPath();
+    g.rect(-6, yc, W + 12, H);
+    g.clip();
+    const roll = g.createLinearGradient(0, yc, 0, H);
+    roll.addColorStop(0, '#d2daea');
+    roll.addColorStop(.26, '#b6bfd9');
+    roll.addColorStop(.58, '#a3b1cc');
+    roll.addColorStop(.63, '#c6d1e6');
+    roll.addColorStop(1, '#7284a6');
+    g.fillStyle = roll;
+    g.fillRect(-6, yc, W + 12, H);
+    stitch(p, hl(p, yc + 14), '#7f95bf', 2.2);
     stitch(p, hl(p, Y(.378)), '#e9ebf7', 2.1, [8, 5]); wrapX(o, x => { crease(p, vl(x, yc, H)); }); g.restore(); },
   sock: p => {
     const { g, W, T } = p;
@@ -150,11 +199,19 @@ export const TANSY = {
   }
 };
 // Juniper -----------------------------------------------------------------
+const INDIGO = 'rgba(14,20,60,.28)', SLATE = 'rgba(162,190,234,.18)';
 const NAVY = ['#566a92', '#374a72', '#4c608a'], GOLD = '#e3ae48', GOLD2 = '#c98f30';
 export const JUNIPER = {
-  body: p => { const { g, W, H, X, Y } = p, F = X(-PI / 2), B = X(PI / 2); wash(p, '#465a83', 'wool', NAVY, .28); for (const s of [-1, 1]) { crease(p, z => { z.moveTo(X(-PI / 2 + s * 1.0), Y(.90)); z.quadraticCurveTo(X(-PI / 2 + s * .72), Y(.80), X(-PI / 2 + s * .80), H); }); crease(p, z => { z.moveTo(X(PI / 2 + s * .95), Y(.90)); z.quadraticCurveTo(X(PI / 2 + s * .45), Y(.79), X(PI / 2 + s * .40), Y(.655)); }); crease(p, vl(X(s > 0 ? .002 : PI), Y(.93), Y(.655))); } crease(p, vl(B, Y(.95), Y(.655)));
+  wrap: a => .79 * Math.sin(a + .7) + .22 * Math.sin(a * 2 + 1.3),
+  body: p => { const { g, W, H, X, Y } = p, F = X(-PI / 2), B = X(PI / 2); wash(p, ['#2f4067', '#4b618e', '#41567c'], 'wool', NAVY, .28); for (const s of [-1, 1]) { crease(p, z => { z.moveTo(X(-PI / 2 + s * 1.0), Y(.90)); z.quadraticCurveTo(X(-PI / 2 + s * .72), Y(.80), X(-PI / 2 + s * .80), H); }); crease(p, z => { z.moveTo(X(PI / 2 + s * .95), Y(.90)); z.quadraticCurveTo(X(PI / 2 + s * .45), Y(.79), X(PI / 2 + s * .40), Y(.655)); }); crease(p, vl(X(s > 0 ? .002 : PI), Y(.93), Y(.655))); } crease(p, vl(B, Y(.95), Y(.655)));
     // one closed front with a piped edge
-    crease(p, vl(F + 9, Y(.655), Y(.93)), 1); fold(p, rng(12), 6, 0, H, 'rgba(8,12,50,.20)', 'rgba(3,4,20,.62)'); cordLine(p, hl(p, Y(.932)), GOLD, 5); },
+    crease(p, vl(F + 9, Y(.655), Y(.93)), 1);
+    for (const s of [-1, 1]) {
+      tuck(p, F + 66 * s, Y(.68), F + 99 * s, Y(.770), -26 * s, INDIGO, SLATE);
+      tuck(p, B + 71 * s, Y(.676), B + 144 * s, Y(.772), -32 * s, INDIGO, SLATE);
+      tuck(p, F + 121 * s, Y(.815), F + 66 * s, Y(.77), -16 * s, INDIGO, SLATE);
+    }
+    cordLine(p, hl(p, Y(.932)), GOLD, 5); },
   skirt: p => { const { g, W, H, X, Y, T } = p, B = X(PI / 2); wash(p, ['#42567e', '#465a83', '#4a5f89'], 'wool', NAVY, .28); for (const s of [-1, 1]) crease(p, z => { z.moveTo(X(PI / 2 + s * .5), 0); z.quadraticCurveTo(X(PI / 2 + s * .42), H * .5, X(PI / 2 + s * .40), T(.92)); }, .8); crease(p, vl(B, 0, H)); fold(p, rng(13), 14, T(.05), T(.92), 'rgba(8,12,50,.20)', 'rgba(3,4,20,.62)');
     // a broad gold band turns the corner from the front edges round the hem, with brass buttons beside it
     const yh = T(.735), bw = 30, hem = (c, k) => { g.fillStyle = c; g.fillRect(-6, yh + k, W + 12, H); g.fillRect(-6, 0, bw + 6 - k, H); g.fillRect(W - bw + k, 0, bw + 8, H); }; g.fillStyle = 'rgba(8,8,40,.38)'; g.fillRect(-6, yh - 7, W + 12, 9); g.fillRect(bw - 2, 0, 8, yh); g.fillRect(W - bw - 6, 0, 8, yh); hem(GOLD2, 0); hem(GOLD, 3.5); g.globalAlpha = .6; g.fillStyle = g.createPattern(THREADS.twill(), 'repeat'); g.fillRect(-6, yh, W + 12, H); g.fillRect(-6, 0, bw + 6, H); g.fillRect(W - bw, 0, bw + 8, H); g.globalAlpha = 1; for (const t of [.205, .345, .48, .62]) {
@@ -170,14 +227,45 @@ export const JUNIPER = {
       sprig(p, B + s * 12, yh - 21, 89, s === 1 ? -.36 : PI + .36);
     }
   },
-  sleeve: p => { const { g, W, H, Y, X } = p, y1 = Y(p.yw + .056); wash(p, '#465a83', 'wool', NAVY, .28); crease(p, vl(X(PI / 2), 0, H)); fold(p, rng(14), 4, 0, y1, 'rgba(8,12,50,.20)', 'rgba(3,4,20,.62)'); g.fillStyle = 'rgba(8,8,40,.4)'; g.fillRect(-6, y1 - 20, W + 12, 5); g.fillStyle = GOLD2; g.fillRect(-6, y1 - 17, W + 12, 24); g.fillStyle = GOLD; g.fillRect(-6, y1 - 14, W + 12, 17);
+  sleeve: p => { const { g, W, H, Y, X } = p, y1 = Y(p.yw + .056); wash(p, ['#546792', '#465a83', '#3b4e77'], 'wool', NAVY, .28);
+    crease(p, vl(X(PI / 2), 0, H));
+    // Creases spread from the inside of the elbow, with a second
+    // shorter set where the full sleeve is gathered into the cuff.
+    for (const s of [-1, 1]) {
+      const x = X(-PI / 2);
+      tuck(p, x, y1 * .55, x + 189 * s, y1 * .40, 17 * s, INDIGO, SLATE);
+      tuck(p, x + 9 * s, y1 * .566, x + 107 * s, y1 * .68, 11 * s, INDIGO, SLATE);
+      tuck(p, x + 220 * s, y1 - 19, x + 132 * s, y1 * .69, 29 * s, INDIGO, SLATE);
+      tuck(p, x + 83 * s, y1 - 19, x + 51 * s, y1 * .75, 17 * s, INDIGO, SLATE);
+    }
+    g.fillStyle = 'rgba(8,8,40,.4)'; g.fillRect(-6, y1 - 20, W + 12, 5); g.fillStyle = GOLD2; g.fillRect(-6, y1 - 17, W + 12, 24); g.fillStyle = GOLD; g.fillRect(-6, y1 - 14, W + 12, 17);
     stitch(p, hl(p, y1 - 7), '#ffdc81', 2.2, [7, 4]);
   },
   legs: p => { const { W, H, X } = p; wash(p, '#efe3ca', 'linen', ['#fbf3e0', '#d9c6a0'], .34); fold(p, rng(15), 8, 0, H, 'rgba(120,86,50,.20)', 'rgba(54,34,20,.62)'); crease(p, vl(X(.001), 0, H), .6); },
   boot: p => { const { g, W, H, X, Y, T } = p, F = X(-PI / 2); wash(p, ['#94603c', '#7d4e30', '#6a4028'], 'hide', ['#b57a4c', '#5a3422'], .4); g.fillStyle = '#b98352'; g.fillRect(-6, -6, W + 12, Y(.2135) + 6); g.fillStyle = g.createPattern(THREADS.hide(), 'repeat'); g.fillRect(-6, -6, W + 12, Y(.2135) + 6); g.fillStyle = 'rgba(30,10,0,.45)'; g.fillRect(-6, Y(.2135), W + 12, 6); stitch(p, hl(p, Y(.2135) - 9), '#ffe0b0', 2.4); const y0 = Y(.20), y1 = Y(.06); g.fillStyle = 'rgba(40,16,8,.5)'; g.fillRect(F - 15, y0, 30, y1 - y0); for (const s of [-1, 1]) { crease(p, vl(F + s * 24, y0, y1)); stitch(p, vl(F + s * 31, y0, y1), '#e9c08a', 2, [6, 5]); } for (let i = 0; i < 8; i++) { const y = lerp(y0 + 12, y1 - 8, i / 7), y2 = lerp(y0 + 12, y1 - 8, (i + 1) / 7); for (const s of [-1, 1]) { if (i < 7) cordLine(p, [[F - s * 18, y], [F + s * 18, y2]], '#ffe6bd', 3.6); berry(p, F + s * 19, y, 4, '#ffd36b'); } } for (const x of [0, W]) { crease(p, vl(x, y0, H)); } },
-  belt: p => { const { g, W, H } = p; wash(p, '#8a5636', 'hide', ['#b57a4c', '#5a3422'], .4); stitch(p, hl(p, H * .30), '#ffdca4', 2.2, [7, 5]); stitch(p, hl(p, H * .70), '#ffdca4', 2.2, [7, 5]); g.fillStyle = 'rgba(30,10,0,.65)'; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(p.X(-PI / 2) - 44 - i * 20, H * .5, 3.4, 0, TAU); g.fill(); } },
+  belt: p => { const { g, W, H } = p; wash(p, ['#4b2b23', '#9d6032', '#71402a', '#46251e'], 'hide', ['#b57a4c', '#5a3422'], .4); stitch(p, hl(p, H * .30), '#ffdca4', 2.2, [7, 5]); stitch(p, hl(p, H * .70), '#ffdca4', 2.2, [7, 5]); g.fillStyle = 'rgba(30,10,0,.65)'; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(p.X(-PI / 2) - 44 - i * 20, H * .5, 3.4, 0, TAU); g.fill(); } },
   // The creases follow the same spiral as the cloth itself: a soft shadow under each fold and an ink line in the deep of it
-  scarf: p => { const { g, W, H, X, T } = p; wash(p, ['#ee9a2e', '#ea9428', '#e68e24'], 'wool', ['#f5a83e', '#dc8420', '#ee9c30'], .3); const cr = a => .62 * Math.sin(a + .7) + .18 * Math.sin(a * 2 + 1.3); for (let k = -1; k < 6; k++) { const pt = []; for (let i = 0; i <= 90; i++) { const a = -Math.PI + i / 90 * TAU; pt.push([X(a), T(clamp((k - cr(a)) / 4.1, -.2, 1.2)), a]); } pt.sort((u, v) => u[0] - v[0]); const band = (h, c0) => { g.fillStyle = c0; g.beginPath(); pt.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); for (let i = pt.length - 1; i >= 0; i--) g.lineTo(pt[i][0], pt[i][1] - h * (.55 + .45 * Math.sin(pt[i][2] * 3 + k))); g.closePath(); g.fill(); }; band(H * .070, 'rgba(150,56,4,.36)'); band(H * .040, 'rgba(120,40,2,.30)'); g.strokeStyle = 'rgba(66,22,4,.74)'; g.lineWidth = 3.4; g.beginPath(); let on = false; for (const [x, y, a] of pt) { if (Math.sin(a * 2.3 + k * 1.9) > -.55) { on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; } else on = false; } g.stroke(); } },
+  scarf: p => {
+    const { g, W, H, T } = p;
+    wash(p, ['#d67121', '#ef9222', '#fba43c', '#e38a23'], 'wool', ['#f5a83e', '#dc8420', '#ee9c30'], .3);
+    for (let k = 0; k < 5; k++) {
+      const pts = curve(u => {
+        const a = (1 - u) * TAU;
+        return [W * u, T((k - JUNIPER.wrap(a)) / 4.1), .6 + .4 * Math.sin(a * 3 + k)];
+      }, 96);
+      // Brushed shadow under the next turn, honey highlights above it.
+      for (const [h, ink] of [[-.086, 'rgba(143,53,4,.23)'], [-.043, 'rgba(112,39,2,.27)'], [.037, 'rgba(255,218,109,.38)']]) {
+        path(g, pts);
+        for (let i = pts.length - 1; i >= 0; i--) {
+          const [x, y, weight] = pts[i];
+          g.lineTo(x, y + h * H * weight);
+        }
+        g.fillStyle = ink;
+        g.fill();
+      }
+      crease(p, pts, 1.25);
+    }
+  },
   tail: p => {
     const { g, W, H } = p;
     wash(p, ['#d77524', '#ea942a', '#f3a339'], 'wool', ['#f5a83e', '#dc8420', '#ee9c30'], .3);

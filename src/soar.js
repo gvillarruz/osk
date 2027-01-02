@@ -6,13 +6,13 @@ import { heightAt } from './terrain.js';
 import { U } from './gfx.js';
 import { ALLOFIT } from './field.js';
 import { fwd } from './player.js';
-import { Moths } from './creatures.js';
 import { morrowPass } from './morrowPass.js';
 import { DRAFT } from './newt.js';
 import { RayFlock } from './skyray.js';
 import { Flutter } from './flutter.js';
 import { pondKit } from './pond.js';
-import { Bloom, PAIRS } from './bloom.js';
+import { PAIRS } from './bloom.js';
+import { lotusDrift } from './flora.js';
 import { Whale } from './whales.js';
 import { Shoal } from './flyfish.js';
 import { mantas } from './mantas.js';
@@ -28,8 +28,8 @@ export async function soar(g) {
   // Everybody in their places
   g.stgKeep = true; g.stg.apply(ALLOFIT); g.sky.to('golden', .01); g.killY = -60; g.canCurl = false; g.oskScript = true; g.jRide = true; b.noBeam = true; pl.held = juni.held = true; juni.pose = 'ride'; pl.pose = 'idle'; pl.setMode('fly'); pl.st = {}; juni.st = {}; pl.fly.speed = 6; pl.fly.bank = 0; for (const q of [pl, juni]) { q.p.root.visible = true; q.p.letGo(); q.p.stop(); q.p.gaze = null; q.goal = q.auto = null; } osk.root.visible = true; osk.mood = 'happy'; osk.lookAt = false; g.brolly.visible = false; g.spark.follow = false; g.spark.set(1); P.glad = Q.glad = 1; g.ui.goal(); g.killY = -60;
   const pond = pondKit(g), leaf = new Flutter(g, 260, { leaf: true }), pet = new Flutter(g, 150, { glow: .1 }), rays = new RayFlock(g, [2.1, 2.6, 3.3, 4.6, 6.6, 1.3, 1.1]); rays.rays.slice(4).forEach(r => { r.away = true; });
-  const FM = g.theMoth(), M = FM.root; FM.calm(); FM.lit(1); FM.scare = 0; FM.smoke.visible = false; M.visible = false; const court = new Moths(g.scene, 220); g.scope.o.push(court.m); court.u.amt.value = 0; court.u.rad.value = 17; court.u.sz.value = .3; court.u.op.value = .55;
-  const S = { u: 0, s: 0, t: 0, v: 0, go: false, orb: 0, th: 0, ax: 0, ay: 0, moth: 0, arms: 0, armsT: 0, done: {} }, A = { p: V(), q: V(), F: V(), R: V() }, U3 = V(0, 1, 0), once = (k, f) => { if (!S.done[k]) { S.done[k] = 1; f(); } }, tq = V(), tw = V(), fp = V();
+  if (g.moth) g.moth.root.visible = false;
+  const S = { u: 0, s: 0, t: 0, v: 0, go: false, orb: 0, th: 0, ax: 0, ay: 0, arms: 0, armsT: 0 }, A = { p: V(), q: V(), F: V(), R: V() }, U3 = V(0, 1, 0), tw = V();
   { const y0 = pts[0].clone(); o.pos.copy(y0); c.getTangentAt(.002, A.q); o.yaw = Math.atan2(-A.q.x, -A.q.z); }
   // Keep the dive and the flight with Morrow clear of tricks. Allow
   // enough runway to finish a player-requested loop before the drop.
@@ -63,7 +63,10 @@ export async function soar(g) {
   const fly = g.each(dt => {
     S.t += dt; const h0 = Math.max(heightAt(o.pos.x, o.pos.z), wl), ground = S.u < at[3];
     // As fast as the hill makes him: slow going up, and very fast coming down
-    const want = S.pilot ? S.pv : !S.go ? 0 : ground ? lerp(4, 15, smooth(0, at[3], S.u)) : S.orb ? 15 : S.u > sea(-6) && S.u < at[38] - .004 ? 18.5 : clamp(25.5 - A.q.y * 13 + (pl.whirl ? 3 : 0), 18.5, maxSpeed); S.v = damp(S.v, want, ground ? 1.6 : 1.1, dt); pl.fly.speed = S.v;
+    const want = S.pilot ? S.pv : !S.go ? 0 : ground ? lerp(4, 15, smooth(0, at[3], S.u)) : S.orb ? 15 : S.u > sea(-6) && S.u < at[38] - .004 ? 18.5 : clamp(25.5 - A.q.y * 13 + (pl.whirl ? 3 : 0), 18.5, maxSpeed);
+    // Let the dive settle into a glide while the petals unfold.
+    const skim = !S.pilot && S.go ? smooth(at[15], at[16], S.u) * (1 - smooth(at[18], at[20], S.u)) : 0;
+    S.v = damp(S.v, lerp(want, 15, skim), ground ? 1.6 : 1.1, dt); pl.fly.speed = S.v;
     if (S.pilot) S.pilot(dt); else if (!S.orb) { S.s = Math.min(LEN, S.s + S.v * dt); S.u = S.s / LEN; c.getPointAt(S.u, A.p); c.getTangentAt(S.u, A.q); if (S.u >= 1) { S.orb = 1; S.th = Math.atan2(A.p.z - ORB.z, A.p.x - ORB.x); } } else { S.th += dt * S.v / ORB.r; A.p.set(ORB.x + Math.cos(S.th) * ORB.r, ORB.y, ORB.z + Math.sin(S.th) * ORB.r); A.q.set(-Math.sin(S.th), 0, Math.cos(S.th)); }
     A.F.set(A.q.x, 0, A.q.z).normalize(); A.R.set(-A.F.z, 0, A.F.x);
     // Lean about on him if you like. There is nothing to hit
@@ -82,15 +85,30 @@ export async function soar(g) {
     pl.st = { spread: S.arms, bank: pl.fly.bank };
     juni.st = { spread: S.rearArms, bank: pl.fly.bank };
     U.uClear.value = damp(U.uClear.value, S.go ? lerp(.95, .72, smooth(12, 80, o.pos.y - h0)) : 1, .8, dt);
-    // The First Moth, in the daylight, going the same way for a while
-    if (S.moth) { S.mk = damp(S.mk || 0, 1, .45, dt); const e = 1 - S.mk, a = .55; fp.copy(A.p).addScaledVector(A.F, 30 * a + 12 - e * 90).addScaledVector(A.R, 27 + e * 46).add(V(0, 7 + Math.sin(S.t * .5) * 2 + e * 26, 0)); const yo = M.rotation.y; if (!M.visible) { M.visible = true; M.position.copy(fp); M.rotation.y = ny; FM.v?.set(0, 0, 0); } else { M.position.lerp(fp, 1 - Math.exp(-dt * 2.2)); M.rotation.y = dampAng(yo, ny, 2, dt); } FM.update(dt, { pose: Math.sin(S.t * .7) > .2 ? 'glide' : 'fly', flap: .35, rate: .85, eyes: 1, bank: pl.fly.bank * .6 }); if (FM.beat) g.audio.s('beat', { v: .12 }); court.u.c.value.copy(M.position); court.u.amt.value = S.mk * .9; court.u.tail.value.copy(A.F).multiplyScalar(-14); }
     // What he stirs up. Leaves off the tops of the trees, light off the top of the water
     if (free && S.v > 6) { const gy = heightAt(o.pos.x, o.pos.z), over = o.pos.y - Math.max(gy, wl); if (gy > wl + .5 && over < 34 && Math.random() < dt * 22) { const a = rnd(0, TAU), r = rnd(2, 13), x = o.pos.x + Math.cos(a) * r - A.F.x * 6, z = o.pos.z + Math.sin(a) * r - A.F.z * 6; leaf.add(V(x, Math.max(heightAt(x, z) + 3, o.pos.y - rnd(4, 14)), z), V(A.F.x * S.v * .5 + rnd(-2, 2), rnd(2, 6), A.F.z * S.v * .5 + rnd(-2, 2)), .34, ['#ff9a3c', '#ffcf4a', '#e2562c', '#d8e06a'][Math.random() * 4 | 0], 6); }
       if (gy < wl - .3 && over < 9) for (const sd of [-1, 1]) if (Math.random() < dt * 34) { const p = V(o.pos.x + A.R.x * sd * 5.4, wl + .1, o.pos.z + A.R.z * sd * 5.4); g.fx.add(p, V(A.R.x * sd * rnd(1, 4) + A.F.x * 5, rnd(2.5, 6), A.R.z * sd * rnd(1, 4) + A.F.z * 5), 1.0, rnd(.05, .15), [1.7, 1.5, 1.2, .9], -9, .3); if (Math.random() < .3) g.fx.ring(p, 2.6, 1.6); } }
   });
   const fish = g.each(dt => shoal.update(dt));
-  // The pond opens under them, all the way across
-  pond.pads.concat(pond.flowers).forEach((q, i) => { let hit = false; const f = g.each(() => { if (hit) return; const f2 = (q.x - o.pos.x) * A.F.x + (q.z - o.pos.z) * A.F.z, r2 = Math.abs((q.x - o.pos.x) * A.R.x + (q.z - o.pos.z) * A.R.z); if (S.u > at[15] && S.u < at[21] && f2 < 13 && f2 > -30 && r2 < 46) { hit = true; g.off(f); g.later(r2 * .018, () => { const B = new Bloom(g, q, q.flower ? q.pair : PAIRS[i % 6], pet); pond.run = i % 8; B.fl = 1; pond.blooms.set(q, B); B.cv = q.flower ? 0 : 13; if (i % 3 === 0) g.audio.s('bloom', { n: i % 8, first: true }); g.fx.ring(V(q.x, wl, q.z), q.r * 2.3, 1.9); pet.burst(V(q.x, wl + .5, q.z), 7, [PAIRS[i % 6][0], PAIRS[i % 6][1]], { r: q.r * .5, up: 5, out: 2, s: .3, l: 6 }); }); } }); });
+  // The pond opens in a wave from the flight path out to both banks.
+  // Keep a single clock for the petals and the rings, even when leaning.
+  const along = p => (p.x - 12) * .9165 + (p.z + 151) * .4;
+  const phase = p => along(p) + .36 * Math.abs((p.z + 151) * .9165 - (p.x - 12) * .4);
+  const { drift, sweep } = lotusDrift(g, pond, phase);
+  const ripples = pond.pads.map((q, i) => ({ q, i, at: phase(q) - 11 })).sort((a, b) => a.at - b.at);
+  let next = 0;
+  const wake = g.each(() => {
+    if (S.u < at[12]) return;
+    if (S.u > at[24]) { drift.visible = false; g.off(wake); return; }
+    drift.visible = true;
+    const u = sweep.value = Math.max(sweep.value, along(A.p));
+    while (next < ripples.length && u >= ripples[next].at) {
+      const { q, i } = ripples[next++];
+      if (i % 3 === 0) g.audio.s('bloom', { n: i % 8, first: true });
+      g.fx.ring(V(q.x, wl, q.z), q.r * 2.3, 1.9);
+      pet.burst(V(q.x, wl + .5, q.z), 6, PAIRS[i % 6], { r: q.r * .5, up: 5, out: 2, s: .3, l: 6 });
+    }
+  });
   // Pictures ---------------------------------------------------------------------------------------------------------------------------------------
   const P1 = V(), L1 = V(), H1 = V(), H2 = V(), face = () => { P.J.head.getWorldPosition(H1); Q.J.head.getWorldPosition(H2); return H1.lerp(H2, .45); }, near = (f, r, h, ly = -.12) => { const c0 = face(); P1.copy(c0).addScaledVector(A.F, f).addScaledVector(A.R, r).addScaledVector(U3, h); L1.copy(c0).add(tw.set(0, ly, 0)); }, tall = () => g.gfx.cam.aspect < .8, mor = (f, r, h, lf, lr, lh) => { P1.set(nw.x, wl2(), nw.z).addScaledVector(A.F, f).addScaledVector(A.R, r).addScaledVector(U3, h); L1.set(nw.x, wl2(), nw.z).addScaledVector(A.F, lf).addScaledVector(A.R, lr).addScaledVector(U3, lh); }, put = (f, r, h, lf, lr, lh) => { P1.copy(o.pos).addScaledVector(A.F, f).addScaledVector(A.R, r).addScaledVector(U3, h); L1.copy(o.pos).addScaledVector(A.F, lf).addScaledVector(A.R, lr).addScaledVector(U3, lh); };
   // Pan toward the island without letting a nearby garden pull the
@@ -117,8 +135,14 @@ export async function soar(g) {
     [at[5], (k, e) => near(lerp(3.0, 2.5, e), lerp(-5.6, -3.6, e), lerp(1.5, .7, e)), 50, 44], // the two of them, and the roofs going round behind
     [at[8], (k, e) => put(lerp(-22, -17, e), lerp(12, -5, e), lerp(13, 9, e), 34, 0, -9), 58, 62], // the lane, and the whole forest in its autumn colours
     [at[12] - .006, (k, e) => put(lerp(4, 10, e), lerp(20, 13, e), lerp(11, 9, e), 4, 0, 0), 50, 46], // banking round the great tree
-    [at[14], (k, e) => put(lerp(-13, -15, e), lerp(-4, 3, e), lerp(7.4, 4.4, e), 26, 0, lerp(-7, 1.2, e)), 60, 60], // down
-    [at[16] + .004, (k, e) => put(lerp(15, 10, e), lerp(16, 12, e), lerp(2.6, 3.0, e), 0, 0, 1.2), 50, 46], // on to the water
+    [at[14], (k, e) => put(lerp(-13, -21, e), lerp(-4, -7, e), lerp(7.4, 14, e),
+      lerp(26, 6, e), 0, lerp(-7, -3, e)), 60, 55],
+    // Watch Osk sweep into the pond, then look back down his wake.
+    [at[16], (k, e) => {
+      const wide = tall() ? 1.22 : 1;
+      put(lerp(14, 23, e) * wide, lerp(16, 8, e) * wide, lerp(12, 16, e),
+        lerp(-2, -9, e), 0, lerp(-1.5, -8, e));
+    }, 54, 51],
     [at[19] + .004, (k, e) => near(lerp(3.4, 2.7, e), lerp(4.6, 3.4, e), lerp(1.5, .9, e), -.2), 56, 50], // both of them, arms out
     [at[20] - .006, (k, e) => put(lerp(-19, -13, e), lerp(-7, 4, e), lerp(-5, 1, e), 26, 0, lerp(13, 8, e)), 58, 62], // up
     [at[23], (k, e) => { put(lerp(-22, -15, e), lerp(9, 5, e), lerp(9, 6, e), 30, 0, 0); island(HI, .72); }, 58, 54], // in among the islands
@@ -147,11 +171,13 @@ export async function soar(g) {
     // Stay ahead of both of them as Morrow clears the water and
     // spreads her fins. Frame the space between the two flight paths.
     [sea(222), (k, e) => {
-      const width = Math.max(1, 1.4 / Math.max(.45, g.gfx.cam.aspect));
-      put(3 + lerp(19, 15.5, e) * width, lerp(.2, 5.1, e), lerp(3.8, 1.4, e),
-        3, 5.6, lerp(-2.9, .65, smooth(0, .49, k)) - 1.65 * smooth(.69, 1, k));
+      // Ease across to Morrow's side and above their eyeline so both
+      // riders stay visible over Osk's brow as the fins unfold.
+      const width = Math.max(1, 1.13 / Math.max(.39, g.gfx.cam.aspect));
+      put(3 + lerp(15.6, 11.4, e) * width, lerp(2.2, 10.9, e), lerp(5.7, 4.5, e),
+        3, lerp(4.45, 5.05, e), lerp(-2.9, .78, smooth(0, .45, k)) - 1.35 * smooth(.82, 1, k));
     }, 55, 49],
-    [sea(273), (k, e) => put(lerp(-12, -17, e), lerp(-8, -12, e), lerp(5, 8, e), 20, 10, -6), 58, 58], // and down again, with everybody
+    [sea(280), (k, e) => put(lerp(-12, -17, e), lerp(-8, -12, e), lerp(5, 8, e), 20, 10, -6), 58, 58], // and down again, with everybody
     [sea(333), (k, e) => mor(lerp(13, 17, e), lerp(9, 7, e), lerp(1.5, 2.3, e), -2, -4, lerp(4.2, 6.2, e)), 58, 60], // as far as the lamp
     [at[38], (k, e) => tall() ? put(lerp(-20, -24, e), lerp(3, 5, e), lerp(6, 9, e), 24, lerp(.5, 2.5, e), lerp(4, 1, e)) : put(lerp(-20, -26, e), lerp(8, 15, e), lerp(6, 10, e), 30, lerp(0, 8, e), lerp(5, 2, e)), 54, 56], // round the lamp
     [at[41], (k, e) => near(lerp(3.6, 3.1, e), lerp(-1.9, -1.3, e), lerp(.35, .2, e), -.08), 42, 37], // close, and quieter
@@ -162,10 +188,10 @@ export async function soar(g) {
   };
   // Not many words. There is no need
   const I0 = g.input.mode;
-  const say = (who, t, e) => { g.say(who, t, e); const id = g.sayId; g.later(2.1 + t.length * .05, () => { if (g.sayId === id) g.hush(); }); }, L = [[at[3] + .004, () => { P.setFace('shout'); Q.setFace('laugh'); say('Tansy', 'WHEEEEEEE!', 'shout'); g.oskV?.('joy', { v: 1 }); }], [at[5] + .01, () => { S.armsT = 0; Q.setFace('laugh'); P.setFace('laugh'); }], [at[9], () => { if (!pl.whirl) g.ui.hint(I0 === 'touch' ? 'Lean with your thumb. Tap to loop the loop' : '{move} to lean. {jump} to loop the loop', 6); }], [at[12], () => g.audio.s('sprout')], [at[14] + .01, () => say('Tansy', 'The POND! Lower, Osk! LOWER!', 'joy')], [at[17], () => { S.armsT = 1; P.setFace('laugh'); Q.setFace('laugh'); }], [at[19] + .012, () => say('Tansy', 'Look, Osk! They’re opening for us!', 'laugh')], [at[22], () => { S.armsT = 0; P.setFace('wow'); Q.setFace('joy'); }], [at[25], () => say('Juniper', 'Look at it, Tansy. Look at ALL of it.', 'joy')], [at[26] - .004, () => {
+  const say = (who, t, e) => { g.say(who, t, e); const id = g.sayId; g.later(2.1 + t.length * .05, () => { if (g.sayId === id) g.hush(); }); }, L = [[at[3] + .004, () => { P.setFace('shout'); Q.setFace('laugh'); say('Tansy', 'WHEEEEEEE!', 'shout'); g.oskV?.('joy', { v: 1 }); }], [at[5] + .01, () => { S.armsT = 0; Q.setFace('laugh'); P.setFace('laugh'); }], [at[9], () => { if (!pl.whirl) g.ui.hint(I0 === 'touch' ? 'Lean with your thumb. Tap to loop the loop' : '{move} to lean. {jump} to loop the loop', 6); }], [at[12], () => g.audio.s('sprout')], [at[14] + .01, () => say('Tansy', 'The POND! Lower, Osk! LOWER!', 'joy')], [at[17], () => { S.armsT = 1; P.setFace('laugh'); Q.setFace('laugh'); }], [at[17] - .006, () => say('Tansy', 'Look, Osk! They’re opening for us!', 'laugh')], [at[22], () => { S.armsT = 0; P.setFace('wow'); Q.setFace('joy'); }], [at[25], () => say('Juniper', 'Look at it, Tansy. Look at ALL of it.', 'joy')], [at[26] - .004, () => {
     Q.gaze = () => lookout(horizon, 0);
     P.gaze = () => lookout(horizon2, 10);
-  }], [at[28] + .004, () => { S.armsT = 1; Q.setFace('laugh'); P.setFace('joy'); }], [at[29], () => { P.gaze = Q.gaze = null; }], [at[30] + .003, () => { S.armsT = 0; P.setFace('shout'); Q.setFace('shout'); g.say('Juniper', 'HOLD OOOOOON!', 'shout'); g.audio.s('whoosh'); g.later(2.4, () => g.hush()); }], [sea(-34), () => { swim(); P.gaze = Q.gaze = mh; }], [sea(10), () => say('Tansy', 'MORROW! Juni, LOOK, she’s brought FRIENDS!', 'joy')], [sea(66), () => { S.armsT = 1; P.setFace('laugh'); Q.setFace('laugh'); g.audio.s('morrow'); }], [sea(94), () => { S.armsT = 0; }], [sea(122), () => { over(); P.setFace('wow'); Q.setFace('wow'); }], [sea(138), () => say('Tansy', 'She’s going OVER us!', 'shout')], [sea(165), () => { P.setFace('laugh'); Q.setFace('laugh'); g.oskV?.('chuff', { v: .9 }); }], [sea(224), () => hello()], [sea(246), () => { P.setFace('joy'); Q.setFace('soft'); }], [sea(266), () => say('Tansy', 'Hello, Morrow.', 'happy')], [sea(292), () => { P.setFace('laugh'); Q.setFace('laugh'); shoal.burst(13, 4.4, .5); breach(o.pos.x + A.F.x * 78 - A.R.x * 12, o.pos.z + A.F.z * 78 - A.R.z * 12, yawTo(V(), A.F) + .5, 1.25); }], [sea(312), () => { say('Tansy', 'AGAIN! Again, again, again!', 'laugh'); g.oskV?.('joy', { v: 1 }); }], [sea(318), () => { nw.launch(9); shoal.burst(9, 3); }], [sea(346), () => { nw.launch(10); shoal.burst(9, 3); }], [at[38] - .002, () => { P.gaze = Q.gaze = null; shoal.stop(); }], [at[38], () => { pass.finish(); b.setBeacon(1); g.audio.s('gong'); }], [at[40], () => { S.moth = 1; }], [at[41] + .004, () => { P.setFace('soft'); Q.setFace('soft'); }], [at[42] - .004, () => { say('Tansy', 'Juni?', 'tender'); }], [at[42] + .012, () => say('Juniper', 'Mm?', 'soft')], [at[42] + .022, () => { say('Tansy', 'Nothing.', 'happy'); }], [at[43], () => { S.armsT = 1; P.setFace('happy'); Q.setFace('happy'); g.audio.s('big'); }]]; let li = 0;
+  }], [at[28] + .004, () => { S.armsT = 1; Q.setFace('laugh'); P.setFace('joy'); }], [at[29], () => { P.gaze = Q.gaze = null; }], [at[30] + .003, () => { S.armsT = 0; P.setFace('shout'); Q.setFace('shout'); g.say('Juniper', 'HOLD OOOOOON!', 'shout'); g.audio.s('whoosh'); g.later(2.4, () => g.hush()); }], [sea(-34), () => { swim(); P.gaze = Q.gaze = mh; }], [sea(10), () => say('Tansy', 'MORROW! Juni, LOOK, she’s brought FRIENDS!', 'joy')], [sea(66), () => { S.armsT = 1; P.setFace('laugh'); Q.setFace('laugh'); g.audio.s('morrow'); }], [sea(94), () => { S.armsT = 0; }], [sea(122), () => { over(); P.setFace('wow'); Q.setFace('wow'); }], [sea(138), () => say('Tansy', 'She’s going OVER us!', 'shout')], [sea(165), () => { P.setFace('laugh'); Q.setFace('laugh'); g.oskV?.('chuff', { v: .9 }); }], [sea(224), () => hello()], [sea(246), () => { P.setFace('joy'); Q.setFace('soft'); }], [sea(266), () => say('Tansy', 'Hello, Morrow.', 'happy')], [sea(292), () => { P.setFace('laugh'); Q.setFace('laugh'); shoal.burst(13, 4.4, .5); breach(o.pos.x + A.F.x * 78 - A.R.x * 12, o.pos.z + A.F.z * 78 - A.R.z * 12, yawTo(V(), A.F) + .5, 1.25); }], [sea(312), () => { say('Tansy', 'AGAIN! Again, again, again!', 'laugh'); g.oskV?.('joy', { v: 1 }); }], [sea(318), () => { nw.launch(9); shoal.burst(9, 3); }], [sea(346), () => { nw.launch(10); shoal.burst(9, 3); }], [at[38] - .002, () => { P.gaze = Q.gaze = null; shoal.stop(); }], [at[38], () => { pass.finish(); b.setBeacon(1); g.audio.s('gong'); }], [at[41] + .004, () => { P.setFace('soft'); Q.setFace('soft'); }], [at[42] - .004, () => { say('Tansy', 'Juni?', 'tender'); }], [at[42] + .012, () => say('Juniper', 'Mm?', 'soft')], [at[42] + .022, () => { say('Tansy', 'Nothing.', 'happy'); }], [at[43], () => { S.armsT = 1; P.setFace('happy'); Q.setFace('happy'); g.audio.s('big'); }]]; let li = 0;
   const beat = g.each(() => { while (li < L.length && S.u >= L[li][0]) { const f = L[li++][1]; f(); } });
   // The tune knows where they are, more or less
   const cues = [[at[3], 'W'], [at[14], 'R'], [at[22], 'K'], [at[30], 'X'], [at[42], 'Z']]; let ci = 0; const band = g.each(() => { if (ci < cues.length && S.u >= cues[ci][0]) g.audio.play('soar', cues[ci++][1]); });
@@ -174,10 +200,10 @@ export async function soar(g) {
     for (const a of [pl, juni]) a.p.setFace('happy'); g.audio.play('soar', 'L'); g.audio.level(.8, .1); { const gp = g.at(pts[0].x - 4.2, pts[0].z + 1.4); gran.p.root.visible = true; gran.held = false; gran.st = {}; gran.goal = null; gran.pose = 'idle'; gran.put(gp.x, null, gp.z, yawTo(gp, pts[0])); gran.p.setFace('joy'); gran.p.gaze = null; }
     g.shot(V(), V(), V(), V(), 1, ease.io, 44, 40); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 9)); near(lerp(4.0, 3.3, e), lerp(2.2, 1.5, e), lerp(.5, .15, e), -.1); p.copy(P1); l.copy(L1); }, 60, 46, 40); g.cam.shot.low = 1; await g.wait(.1); g.fade(0, 1.4); await g.wait(1.9); gran.pose = 'wave'; g.shot(o.pos.clone().addScaledVector(A.F, -9).addScaledVector(A.R, -7).add(V(0, 2.4, 0)), o.pos.clone().addScaledVector(A.R, -1).add(V(0, 2.2, 0)), o.pos.clone().addScaledVector(A.F, -10).addScaledVector(A.R, -7.4).add(V(0, 2.6, 0)), o.pos.clone().addScaledVector(A.R, -1).add(V(0, 2.2, 0)), 5, ease.io, 50, 48); g.say('Gran', 'Back by breakfast!', 'joy'); await g.wait(1.9); g.hush(); osk.play?.('shake', { d: 1 }); g.oskV?.('joy', { v: 1 }); await g.wait(.9);
     g.ui.bars(false); g.ui.solo(true); document.getElementById('skip').hidden = false; S.go = true; g.sky.to('glory', 7); g.audio.level(1.15, 1.5); P.setFace('joy'); Q.setFace('joy'); g.camFn(shot, 1e5, 52, 52); g.cam.shot.low = 1; g.later(.3, () => g.audio.s('grass')); g.fx.burst(o.pos.clone().add(V(0, .5, 0)), 40, [1.6, 1, .4], 4, .08);
-    await g.until(() => g.skipping || S.orb); if (g.skipping) { S.s = LEN; S.u = 1; S.moth = 1; S.mk = 1; pl.whirl = null; while (li < L.length) li++; ci = cues.length; g.sky.set('glory'); g.audio.play('soar', 'Z'); pass.finish(); shoal.stop(true); P.gaze = Q.gaze = null; }
+    await g.until(() => g.skipping || S.orb); if (g.skipping) { S.s = LEN; S.u = 1; pl.whirl = null; while (li < L.length) li++; ci = cues.length; g.sky.set('glory'); g.audio.play('soar', 'Z'); pass.finish(); shoal.stop(true); P.gaze = Q.gaze = null; }
   }, 'breakfast');
   // And once more, a long way up, with somebody else
-  await mantas(g, { S, A, ORB, rays, near, put, tall, P1, L1, FM, court });
+  await mantas(g, { S, A, ORB, rays, near, put, tall, P1, L1 });
   g.hush();
   pl.held = juni.held = true; g.ui.hint?.('');
   g.audio.level(.9, 3);

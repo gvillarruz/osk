@@ -55,11 +55,11 @@ export function testHair() {
     skin.updateMatrix();
     skin.matrixWorld.copy(skin.matrix); // head-local, like hair
     let probes = 0, crown = Infinity;
-    function clearance(tilt, azimuth) {
+    function clearance(tilt, azimuth, layer = hair) {
       const t = tilt * Math.PI / 180, a = azimuth * Math.PI / 180;
       const dir = V(Math.sin(t) * Math.sin(a), Math.cos(t), -Math.sin(t) * Math.cos(a));
       ray.set(centre.clone().addScaledVector(dir, 3 * radius), dir.negate());
-      const head = ray.intersectObject(skin, false)[0], root = ray.intersectObject(hair, false)[0];
+      const head = ray.intersectObject(skin, false)[0], root = ray.intersectObject(layer, false)[0];
       if (!head) throw Error(who + ' missing head geometry');
       probes++;
       return root ? (head.distance - root.distance) / radius : -Infinity;
@@ -79,6 +79,14 @@ export function testHair() {
     }
     for (const a of [-12, 0, 12]) {
       if (clearance(who === 'gran' ? 55 : 68, a) > 0) throw Error(who + ' hair covers forehead');
+    }
+    // Check the roots of the swept fringe, where a sliver of scalp can
+    // appear between the part and the temple even with a covered crown.
+    if (who !== 'gran') {
+      const fringe = fixedHair(p, .32);
+      for (let a = -54; a <= 54; a += 3) {
+        if (clearance(54, a, fringe) <= 0) throw Error(who + ' gap at the part at ' + a);
+      }
     }
     if (who === 'tansy') {
       // With the long ends swept up, the shorter curls should cover

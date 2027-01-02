@@ -91,7 +91,8 @@ export function morrowPass(g, flight, axes, origin) {
     goal.y = pos.y;
     if (hello != null) {
       const t = hello, parallel = beside(t);
-      goal.addScaledVector(R, 2.8 * parallel).addScaledVector(F, -3 * parallel);
+      // Stay in the same lane and slip back until the two faces line up.
+      goal.addScaledVector(F, -3.8 * parallel);
       if (t >= CREST && !called) {
         called = true;
         g.audio.s('morrow');

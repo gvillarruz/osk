@@ -35,8 +35,11 @@ export const HV = `{
   float tail=smoothstep(-.065,.095,position.z);
   // Adjacent locks share a wave. Keep the root of each split in phase
   // with its parent and let the ends respond independently.
+  // The heavier curls rise first. Let the thinner ends take a slightly
+  // longer path as the wave travels outwards. Both passes share this bend.
+  float wave=position.x*6.5+position.z*8.;
   float gust=sin(uTime*3.8-4.*along+position.x*7.);
-  float flutter=sin(uTime*6.2-5.*along+position.z*8.+position.x*9.);
+  float flutter=sin(uTime*6.2-5.*along+wave+.5*gust);
   float wet=uSoak*freeEnd, swing=freeEnd*(1.-.46*uSoak);
   vec3 drift=uSwH;
   // Even in a sudden crosswind the bob cannot travel a whole head radius.
@@ -61,29 +64,68 @@ export const HV = `{
   float lift=dot(drift,drift)/(uHr.y*uHr.y);
   drift*=inversesqrt(1.+lift*.33);
   transformed+=drift*swing;
-  transformed+=vec3(.013*gust,.009*flutter,.009*gust+.005*flutter)*swing*uFl;
+  // In a run the ends trail backwards and open a little at the sides.
+  // Lift them into shallow S curves rather than translating the whole bob.
+  float flow=sweep*swing;
+  transformed+=vec3(.011*gust,.006*flutter,.007*gust+.004*flutter)*swing*uFl;
+  transformed.x+=offset.x*flow*(.09+.036*gust);
+  transformed.y+=flow*(.009*gust+.006*flutter-.012);
+  transformed.z+=flow*(.019-.012*flutter);
   transformed.y-=wet*(.016+.010*fract(lk.x*7.3));
   transformed.xz*=1.-wet*(.035+.10*(1.-smoothstep(-.02,.16,position.y)));
   vLk=lk; vHq=position;
 }`;
-export const HP = `{ float id=floor(vLk.x*600.+.5)/600.,z=vLk.z,u=vLk.w,hy=(vHq.y-uHr.x)/uHr.y; if(id>0.){ float fz=max(fwidth(z),.0005),near=1.-smoothstep(.10,.26,fz);
-  diffuseColor.rgb*=mix(.89,1.08,smoothstep(.32,.66,vn(vec2(z*2.2+id*61.,u*1.7+id*7.))));
-  /* the light lies over the top of her head, and comes down each lock as far as it likes: a painted edge, not a line */
-  { float pale=smoothstep(.30,.60,diffuseColor.g),h4=h21(vec2(id*29.,7.)),zz=abs(z-.5)*2.,lim=.30+.34*h4+.16*zz*zz-.07*sin(z*13.+id*50.); float lt=smoothstep(lim-.02,lim+.05,hy)*(1.-.55*pale); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.26,1.24,1.14)+vec3(.018,.010,.008),lt*.85);
-    /* and one strand in a few catches it all the way down */
-    float h5=h21(vec2(id*83.,13.)),zs=.28+.44*h21(vec2(id*19.,5.)),ws=(.045+.05*h5)*smoothstep(.08,.35,u)*smoothstep(1.,.62,u); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.34,1.38,1.28)+vec3(.022,.012,.010),step(.52,h5)*(1.-smoothstep(ws,ws+fz+.012,abs(z-zs-.05*sin(u*5.+id*9.))))*near*.62*(1.-pale)); }
-  for(int i=0;i<3;i++){ float fi=float(i),h=h21(vec2(id*97.,fi+3.)),h2=h21(vec2(id*53.+2.,fi+11.)); float on=step(.40,h2); float zc=.24+.26*fi+.12*(h-.5)+.05*sin(u*4.2+id*40.+fi*2.),y0=.18+.34*h,y1=.70+.34*h2; float tp=smoothstep(y0,y0+.18,u)*smoothstep(y1,y1-.24,u); float d=abs(z-zc); diffuseColor.rgb*=1.-(.50*vec3(1.,1.04,1.02)+.14*smoothstep(.35,.7,diffuseColor.g))*on*tp*near*(1.-smoothstep(.010*tp,.010*tp+fz*1.5+.004,d)); }
-  for(int i=0;i<3;i++){ float fi=float(i),h=h21(vec2(id*71.+5.,fi+21.)); float zc=.26+.24*fi+.10*(h-.5),yc=.22+.26*h; float a=(u-yc)/(.045+.07*h); float wd=.056*sqrt(max(0.,1.-a*a)); float d=abs(z-zc-.10*(u-yc)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.75,1.95,1.95)+vec3(.085,.055,.045),step(.50,h)*step(abs(a),1.)*(1.-smoothstep(wd*.6,wd*.6+fz*1.4+.006,d))*smoothstep(.10,.45,hy)*.88*near*(1.-smoothstep(.30,.60,diffuseColor.g))); } }
-  // Thin, broken highlights follow the curve of the crown across neighbouring locks.
+// Paint in lock space so the strokes stay attached through turns and gusts.
+// The broad, warm band brightens in the sunlight. Fine strokes
+// narrow at both ends and fade out before they turn into one-pixel dots.
+export const HP = `{
+  float id=floor(vLk.x*600.+.5)/600., z=vLk.z, u=vLk.w;
+  vec3 local=(vHq-vec3(0.,uHr.x,0.))/uHr.y;
+  float hy=local.y;
   if(id>0.){
-    float arch=.84+.1*sin(4.*vHq.x/uHr.y+.8)+.08*vHq.z/uHr.y;
+    float aa=max(fwidth(z),.001);
+    float near=1.-smoothstep(.07,.25,aa);
+    float pale=smoothstep(.30,.60,diffuseColor.g);
+    float light=clamp(uSunCol.r*.74+uAmb.r*.24,.20,1.);
+    float seed=h21(vec2(id*29.,7.)), pick=h21(vec2(id*83.,13.));
+    float edge=abs(z-.5)*2.;
+    float brush=vn(vec2(z*2.2+id*61.,u*1.7+id*7.));
+    float flow=sin(u*5.+id*9.);
+    diffuseColor.rgb*=mix(.86,1.08,smoothstep(.32,.66,brush));
+
+    // Crown and nape get distinct palettes in the same light.
+    float cut=.31+.27*seed+.18*edge*edge-.067*sin(z*13.+id*50.);
+    float crown=smoothstep(cut-.02,cut+.05,hy)*(1.-.55*pale);
+    diffuseColor.rgb+=crown*(diffuseColor.rgb*vec3(.20,.28,.20)+vec3(.013,.009,.007));
+    float arch=.80+.115*sin(3.4*local.x+.8)+.09*local.z;
     float d=abs(hy-arch+.03*sin(z*7.+id*28.));
-    float streak=(1.-smoothstep(.022,.069,d))*smoothstep(.16,.48,z)*(1.-smoothstep(.72,.92,z));
-    float glint=1.-smoothstep(.10,.38,d);
-    float sun=clamp(uSunCol.r*.74+uAmb.r*.24,.20,1.);
-    diffuseColor.rgb+=sun*smoothstep(.08,.28,u)*(.24*streak+.04*glint)*(diffuseColor.rgb*vec3(1.6,1.05,.65)+vec3(.07,.033,.025));
+    float swath=(1.-smoothstep(.028,.082,d))*smoothstep(.16,.48,z)*(1.-smoothstep(.69,.92,z));
+    float halo=1.-smoothstep(.10,.38,d);
+    float faceLight=light*smoothstep(.08,.28,u)*(1.-pale);
+    diffuseColor.rgb+=faceLight*(.35*swath+.05*halo)*(diffuseColor.rgb*vec3(1.20,1.15,.84)+vec3(.066,.035,.026));
+
+    // Alternate dark strokes with the glints on a few raised ridges.
+    for(int i=0;i<2;i++){
+      float j=float(i), h=h21(vec2(id*97.,j+3.)), h2=h21(vec2(id*53.+2.,j+11.));
+      float path=.26+.42*j+.15*(h-.5)+.04*flow;
+      float taper=smoothstep(.2*h,.2*h+.30,u)*(1.-smoothstep(.58+.13*h2,.83+.15*h2,u));
+      float line=abs(z-path);
+      float ink=1.-smoothstep(.006*taper,.012*taper+aa*1.25+.002,line);
+      diffuseColor.rgb*=1.-(.31+.12*pale)*ink*taper*near*step(.2,h);
+      float span=(u-(.32+.16*h))/(.065+.16*h2);
+      float width=max(0.,1.-span*span);
+      float ridge=abs(z-path+.072+.06*span);
+      float glint=1.-smoothstep(.028*width,.045*width+aa+.003,ridge);
+      float stroke=step(.47,h2)*glint*min(1.,5.*width)*near*faceLight*smoothstep(-.12,.50,hy);
+      diffuseColor.rgb+=stroke*(diffuseColor.rgb*vec3(.75,.91,.89)+vec3(.071,.042,.024));
+    }
+    float tip=smoothstep(.12,.39,u)*(1.-smoothstep(.61,.93,u));
+    float ridge=abs(z-.30-.39*seed-.05*flow);
+    float strand=(1.-smoothstep(.048*tip,.068*tip+aa,ridge))*tip*step(.60,pick);
+    diffuseColor.rgb+=strand*near*faceLight*(diffuseColor.rgb*vec3(.29,.44,.35)+vec3(.022,.013,.011));
   }
-  diffuseColor.rgb*=mix(vec3(.72,.61,.67),vec3(1.04,1.02,1.),smoothstep(-1.10,.12,hy)); }`;
+  diffuseColor.rgb*=mix(vec3(.74,.65,.69),vec3(1.04,1.02,1.),smoothstep(-1.10,.12,hy));
+}`;
 
 export class Hair {
   // HR: radius of the head, HY: height of its middle, c1 and c2: colour at the root and the tip
@@ -190,15 +232,15 @@ function ribbon(h) {
   const up = V().crossVectors(along, out), knot = seat.clone().addScaledVector(out, .009);
   for (const sign of [-1, 1]) sweep(13, 16, u => {
     const arch = Math.sin(PI * u);
-    const width = (.006 + .011 * smooth(0, .72, u)) * Math.sqrt(1.006 - u ** 9);
-    const depth = .003 + .006 * arch;
+    const width = (.0048 + .0128 * smooth(0, .78, u)) * Math.sqrt(1.006 - u ** 15);
+    const depth = .0036 + .0054 * arch;
     return (x, y) => {
-      const crease = Math.exp(-16 * (x + .22 * u) ** 2) * arch;
-      p.copy(knot).addScaledVector(along, sign * (.002 + u * (.037 + .002 * sign)))
-        .addScaledVector(up, .003 * arch + x * width * sign)
-        .addScaledVector(out, .003 * arch - .002 * u - y * depth - .005 * crease);
-      c.set(y < 0 ? '#e03a2e' : '#a82928').multiplyScalar(1 + .38 * x * sign - .53 * crease);
-      return .135 * u * u;
+      const high = x * sign, pleat = Math.exp(-9 * (high + .38 * u) ** 2) * arch;
+      p.copy(knot).addScaledVector(along, sign * (.002 + u * (.033 + .002 * sign) + .003 * high * arch))
+        .addScaledVector(up, .002 * arch + high * width)
+        .addScaledVector(out, .002 * arch - .002 * u - y * depth - .005 * pleat);
+      c.set(y < 0 ? '#e03a2e' : '#a82928').multiplyScalar(1 + .40 * high - .69 * pleat + .22 * u ** 6);
+      return .15 * u * u;
     };
   });
   sweep(8, 12, u => {
@@ -239,20 +281,30 @@ export function tansyHair(h) {
   for (const [a0, a, a2, e, r2, w, f] of [[1.9, 2.30, 2.56, 2.13, 1.70, .28, -1], [2.7, 2.98, 2.74, 2.30, 1.82, .31, 1], [-2.4, -2.70, -2.44, 2.04, 1.90, .29, -1], [-1.75, -2.12, -2.38, 2.04, 1.74, .26, 1], [3.1, 3.34, 3.56, 1.84, 1.82, .26, -1]]) h.piece(A([a0, .14, 1.18], [lerp(a0, a, .6), .46, 1.38], [a, .84, 1.52], [lerp(a, a2, .25), lerp(.84, e, .55), 1.65], [lerp(a, a2, .60), lerp(.84, e, .88), lerp(1.65, r2, .42)], [lerp(a, a2, .92), e, lerp(1.65, r2, .82)], [a2 - (a2 - a) * -.12, e - .06, r2 + .06]), w, .085, { v0: .30, v1: .5, sw: .86, m: .44, p: 1.65, s: 28, fk: w > .285 ? [[f, .48, .92, .18, .5]] : null });
   // A few longer, finer strands trace the slipstream above the bob.
   for (const sign of [-1, 1]) {
-    h.piece(A([sign*1.93,.63,1.36], [sign*2.06,.97,1.50], [sign*2.14,1.31,1.63],
-      [sign*2.35,1.55,1.78], [sign*2.58,1.61,1.90], [sign*2.68,1.49,1.94]),
-      .060, .032, { sw: .9, n: 8, s: 20, v0: .4, v1: .5, m: .27, p: 1.65 });
+    h.piece([[1.19,.41,.48],[1.30,.09,.82],[1.30,-.12,1.09],[1.23,-.28,1.32],
+      [1.09,-.34,1.57],[.94,-.30,1.68],[.90,-.21,1.72]].map(([x,y,z])=>h.H(sign*x,y,z)),
+      .068,.031,{ sw:.9,n:8,s:20,v0:.35,v1:.46,m:.26,p:1.5 });
   }
   // The fringe falls both ways from just off the middle
   for (const [a0, a, a2, e, r, w, v, f] of [[-.10, -.98, -1.24, 1.70, 1.17, .19, .22, 0], [.10, -.62, -.86, 1.47, 1.155, .26, .28, 1], [.16, -.23, -.45, 1.30, 1.10, .25, .24, 0], [.28, .12, -.07, 1.27, 1.105, .16, .32, 0], [.32, .50, .59, 1.19, 1.12, .23, .26, 1], [.30, .70, .92, 1.46, 1.155, .26, .22, 0], [.40, 1.04, 1.24, 1.64, 1.17, .22, .28, 0]]) h.piece(A([a0, .12, 1.155], [lerp(a0, a, .52), .46, 1.30], [lerp(a0, a, .91), .82, 1.32], [lerp(a, a2, .46), lerp(.84, e, .68), 1.22], [a2, e, r]), w, .065, { v0: v, v1: .34, sw: .23, m: .38, p: 1.52, rt: .42, fk: f ? [[f, .50, .86, .12, .5, .0]] : null });
   // The strand that never lies down, and the little ones round it
-  h.piece([[.00, 1.16, .06], [.01, 1.42, .17], [.10, 1.61, .08], [.18, 1.67, -.16], [.24, 1.62, -.44], [.27, 1.51, -.64], [.29, 1.39, -.76]].map(p => h.H(...p)), .089, .046, { v0: .34, v1: .5, sw: .56, m: .10, p: 1.15, q: 1.15, rt: .12, r0: .8, wr: 0, s: 30 });
-  for (const [P, w] of [[[[-.04, 1.18, .02], [-.12, 1.34, -.18], [-.20, 1.36, -.52], [-.25, 1.24, -.84], [-.27, 1.04, -1.06]], .05], [[[.06, 1.18, .0], [.16, 1.32, -.16], [.30, 1.31, -.48], [.40, 1.18, -.74]], .042], [[[-.05, 1.16, .14], [-.14, 1.32, .38], [-.26, 1.36, .66], [-.36, 1.50, .90]], .044]]) h.piece(P.map(p => h.H(...p)), w, w * .6, { v0: .38, v1: .5, sw: .34, s: 20, n: 8, m: .15, p: 1.2, q: 1.1, wr: 0 });
+  h.piece([[.08,1.15,-.15],[.16,1.33,-.31],[.24,1.52,-.27],[.35,1.61,-.09],
+    [.47,1.62,.15],[.58,1.56,.39],[.64,1.45,.53]].map(p => h.H(...p)),
+    .068,.038,{ v0:.28,v1:.55,sw:.59,m:.15,p:1.23,q:1.16,rt:.27,r0:.6,wr:0,s:28 });
+  for (const [P, w] of [
+    [[[-.01,1.13,.04],[-.15,1.32,-.15],[-.27,1.29,-.43],[-.39,1.12,-.72],[-.48,.92,-.74]],.045],
+    [[[.09,1.15,-.06],[.15,1.26,-.24],[.26,1.21,-.54],[.33,.94,-.72]],.042],
+    [[[-.05,1.16,.14],[-.15,1.27,.38],[-.26,1.19,.66],[-.36,.94,.82]],.044]
+  ]) h.piece(P.map(p => h.H(...p)),w,w*.6,{v0:.38,v1:.5,sw:.29,s:16,n:8,m:.15,p:1.2,q:1.1,wr:0});
   // Two fine flicks that lift off the back of her head
-  for (const [a, e, l, w] of [[2.80, .56, .57, .052], [-2.66, .84, .48, .048]]) h.piece(A([a, e - .30, 1.33], [a, e, 1.49], [a, e + l * .62, 1.64], [a, e + l * 1.02, 1.82], [a - .02, e + l * 1.11, 1.93], [a - .04, e + l * 1.03, 2.02]), w, w * .6, { v0: .40, v1: .45, sw: .72, s: 24, n: 8, m: .2, p: 1.2, q: 1.1, wr: 0 });
+  for (const s of [1,-1]) {
+    h.piece([[.71,1.00,.34],[.86,.90,.65],[.97,.70,.97],[1.00,.58,1.23],
+      [.85,.52,1.49],[.71,.53,1.62],[.60,.57,1.72],[.53,.66,1.78]].map(([x,y,z])=>h.H(s*x,y+.05*s,z)),
+      .059,.026,{ v0:.32,v1:.42,sw:.64,s:22,n:8,m:.31,p:1.28,q:1.15,wr:0 });
+  }
   // Vary the spacing of the fringe and tuck a short strand over each ear.
-  h.piece(A([.23,.58,1.19], [.18,.87,1.25], [.22,1.08,1.18], [.31,1.19,1.095]),
-    .102, .032, { v0: .19, sw: .19, n: 8, s: 12, m: .32, p: 1.2 });
+  h.piece(A([.24,.56,1.16], [.16,.86,1.21], [.05,1.03,1.18], [-.19,1.24,1.13]),
+    .18, .042, { v0:.14,sw:.2,n:8,s:16,m:.4,p:1.41 });
   for (const s of [-1,1]) {
     h.piece(A([s*1.14,.88,1.22], [s*1.37,1.19,1.27], [s*1.35,1.38,1.16],
       [s*1.29,1.55,1.095], [s*1.31,1.70 + .06*s,1.085]),
@@ -274,6 +326,12 @@ export function tansyHair(h) {
   h.piece(A([-.28,.50,1.19],[-.36,.79,1.31],[-.30,1.04,1.27],
     [-.22,1.18,1.20],[-.19,1.31,1.09]),
     .088,.040,{ v0:.21,sw:.22,n:8,s:14,m:.31,p:1.4 });
+  // Short underlocks bridge the part without squaring off the lower edge
+  // of the fringe. Each ends beneath the neighbouring, longer sweep.
+  h.piece(A([.16,.61,1.11], [.22,.82,1.13], [.36,1.03,1.14], [.49,1.13,1.11]),
+    .133,.034,{ v0:.05,v1:.12,sw:.13,n:6,s:9,m:.52 });
+  h.piece(A([.16,.61,1.11], [.03,.83,1.13], [-.14,1.08,1.14], [-.34,1.23,1.11]),
+    .16,.034,{ v0:.05,v1:.12,sw:.13,n:6,s:9,m:.52 });
 }
 
 // Juniper: parted to one side, swept in long waves over the ears and gathered at the nape into her braid
@@ -288,12 +346,16 @@ export function juniperHair(h) {
       [[[s * .74, .44, 1.14], [s * 1.12, .88, 1.24], [s * 1.50, 1.16, 1.29], [s * 1.86, 1.52, 1.36], [s * 2.10, 1.98, 1.34], [s * 2.42, 2.38, 1.22]], .20, -.92, .25, .28]]) h.piece(A(...P, N(s * nx, ny)), w, .11, { v0: v, v1: .26, sw: .12, m: .62, p: 2.6, rt: .24, s: 30 });
     // Loose lengths that have slipped out behind the ear
     h.piece(A([s*1.46,1.02,1.32], [s*1.80,1.42,1.40], [s*1.94,1.90,1.36],
-      [s*1.84,2.22,1.24], [s*1.75,2.41,1.16], [s*1.74,2.55,1.15],
-      [s*1.81,2.66,1.21], [s*1.94,2.71+.04*s,1.31]),
-      .18,.074,{ v0:.16,sw:.46,m:.40,p:1.5,s:28,fk:[[s,.46,.92,.13,.5]] });
+      [s*1.90,2.06,1.34], [s*1.78,2.30,1.25], [s*1.74,2.43,1.20],
+      [s*1.78,2.56,1.19], [s*1.92,2.65+.04*s,1.23]),
+      .157,.061,{ v0:.16,sw:.5,m:.34,p:1.33,s:28,fk:[[s,.56,.9,.09,.39]] });
     { const q = s > 0 ? 1 : .55; h.piece(A([s * 2.10, .70, 1.38], [s * 2.36, 1.14, 1.50], [s * 2.46, 1.62, 1.55], [s * 2.40, 2.06, 1.54], [s * 2.29, 2.31, 1.56 + .06 * q], [s * 2.12, 2.49 + s * .06, 1.63 + .08 * q], [s * 1.97, 2.47 + s * .09, 1.70 + .11 * q]), .22, .08, { v0: .26, sw: .60, m: .40, p: 1.9, s: 28, fk: [[-s, .48, .90, .16, .5]] }); }
     // The long lock beside her face, turning out at the jaw
-    h.piece(A([s * .58 + .06, .30, 1.17], [s * .98, .74, 1.32], [s * 1.23, 1.22, 1.30], [s * 1.34, 1.68, 1.14], [s * 1.34, 1.98, 1.06], [s * 1.46, 2.18 + s * .06, 1.10], [s * 1.67, 2.28 + s * .06, 1.19]), .122, .056, { v0: .18, sw: .52, m: .37, p: 1.45, s: 30, fk: [[-s, .44, .76, .095, .44], [s, .56, .85, .09, .30]] });
+    h.piece(A([s*.58+.06,.30,1.17], [s*.98,.74,1.32], [s*1.23,1.22,1.30],
+      [s*1.27,1.56,1.18], [s*1.24,1.83,1.10], [s*1.27,2.00,1.12],
+      [s*1.37,2.16+s*.04,1.13], [s*1.50,2.23+s*.04,1.14]),
+      .129,.056,{ v0:.18,sw:.47,m:.37,p:1.45,s:30,
+        fk:[[-s,.44,.75,.087,.42],[s,.56,.84,.084,.30]] });
     // A little one before the ear
     h.piece(A([s * .92, .60, 1.16], [s * 1.20, 1.02, 1.25], [s * 1.30, 1.40, 1.17], [s * 1.27, 1.74, 1.08], [s * 1.34, 2.02, 1.08]), .095, .045, { v0: .10, sw: .16, m: .35 });
   }
@@ -306,7 +368,12 @@ export function juniperHair(h) {
     .25, .064, { v0: .14, v1: .24, sw: .14, m: .55, rt: .2 });
   // Strands the wind has got hold of
   h.piece([[.06, 1.10, .04], [.05, 1.34, .14], [-.04, 1.48, .06], [-.16, 1.46, -.14], [-.24, 1.32, -.30]].map(p => h.H(...p)), .062, .034, { v0: .30, v1: .45, sw: .36, m: .15, p: 1.2, q: 1.1, wr: 0, s: 24, n: 8 });
-  for (const [P, w] of [[[[.10, 1.10, -.02], [.22, 1.28, -.16], [.40, 1.27, -.44], [.56, 1.12, -.66], [.70, 1.10, -.84]], .044], [[[.0, 1.12, .20], [-.14, 1.30, .50], [-.30, 1.26, .86], [-.40, 1.30, 1.14], [-.44, 1.42, 1.32]], .050], [[[.10, 1.08, .24], [.26, 1.24, .56], [.46, 1.12, .96], [.56, 1.16, 1.26]], .044]]) h.piece(P.map(p => h.H(...p)), w, w * .6, { v0: .30, v1: .45, sw: .5, s: 22, n: 8, m: .15, p: 1.2, q: 1.1, wr: 0 });
+  // Soft arcs at the crown. Their tails fold back into the main locks.
+  for (const [P, w] of [
+    [[[.10,1.10,-.02],[.24,1.22,-.16],[.45,1.14,-.39],[.54,1.05,-.55],[.54,.86,-.62]],.039],
+    [[[.0,1.12,.20],[-.14,1.31,.49],[-.29,1.30,.74],[-.48,1.14,.94],[-.59,.90,1.05]],.044],
+    [[[.10,1.08,.24],[.25,1.22,.48],[.45,1.18,.72],[.59,.93,.87]],.036]
+  ]) h.piece(P.map(p=>h.H(...p)), w, w*.6, { v0:.30,v1:.45,sw:.29,s:20,n:8,m:.18,p:1.28,q:1.08,wr:0 });
   // Overlap the part and the waves at the back. These short locks stay
   // close to the roots, with their ends buried under the gathered hair.
   for (const s of [-1, 1]) {
@@ -316,12 +383,14 @@ export function juniperHair(h) {
   }
   // Fine tapered pieces split away from the thicker swept fringe.
   for (const s of [-1,1]) {
-    h.piece(A([s*.75,.70,1.19], [s*.935,1.07,1.245], [s*1.05,1.32,1.198],
+    // Tuck the longer side of the part beneath its neighbouring lock.
+    const tuck = s > 0 ? .14 : 0;
+    h.piece(A([s*.75,.70,1.19], [s*(.935 - tuck),1.07,1.226], [s*(1.05 - tuck),1.32,1.186],
       [s*1.21,1.56,1.13], [s*1.24,1.76 + s*.06,1.09]),
-      .103, .036, { v0: .22, sw: .29, m: .25, p: 1.2, n: 8, s: 16 });
+      .123, .036, { v0: .22, sw: .29, m: .25, p: 1.2, n: 8, s: 16 });
   }
-  h.piece(A([.25,.55,1.19], [.12,.78,1.24], [-.01,1.03,1.25], [-.28,1.17,1.15], [-.37,1.26,1.09]),
-    .094, .043, { v0: .21, sw: .16, n: 8, s: 16, m: .30, p: 1.45 });
+  h.piece(A([.09,.55,1.17], [-.17,.78,1.20], [-.42,.96,1.18], [-.57,1.14,1.16], [-.73,1.25,1.10]),
+    .167, .04, { v0: .14, sw: .18, n: 8, s: 16, m: .50, p: 1.52 });
   // Narrow, overlapping waves sweep back into the base of the braid.
   // They are gathered at the ends, so they travel with the larger locks.
   for (const s of [-1, 1]) {

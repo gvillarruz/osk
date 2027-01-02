@@ -113,8 +113,25 @@ class Leaves {
 }
 // Leaf surface: a pale midrib, side veins with soft quilting between them, a light edge and patches of sun-bleach
 export const VEIN = `{ float as=abs(vLv.x),t=vLv.y; float vq=t*6.5-as*2.1+(vLv.x>0.?.42:0.)+vLv.z*3.,vw=fwidth(vq),vf=min(fract(vq),1.-fract(vq)),vk=clamp(1.35-vw*2.6,0.,1.); vec3 c=diffuseColor.rgb; c*=.86+.26*vn(vec2(vLv.x*1.8+vLv.z*37.,t*3.+vLv.z*11.)); c*=mix(1.,.86+.24*smoothstep(.0,.42,vf),vk); float rib=smoothstep(.075+fwidth(vLv.x),.02,as)*smoothstep(1.,.75,t),ve=smoothstep(.085+vw*.6,.02,vf)*vk*smoothstep(.02,.12,as)*smoothstep(1.,.7,as); vec3 pale=c*1.42+vec3(.055,.065,.012); c=mix(c,pale,rib*.75+ve*.42); c=mix(c,c*1.30+vec3(.03,.035,.0),smoothstep(.78,.96,as)*.55*vk); c*=mix(.62,1.,smoothstep(.02,.42,t)); diffuseColor.rgb=c; }`;
+// Use one stable vein pattern per leaf. Position-derived values interpolated
+// across triangles made the light stripe on each brow look like broken glass.
+function headLeaf(geo, phase) {
+  const uv = geo.attributes.uv;
+  const data = new THREE.BufferAttribute(new Float32Array(uv.count * 3), 3);
+  for (let i = 0; i < uv.count; i++) data.setXYZ(i, uv.getX(i), uv.getY(i), phase);
+  return geo.setAttribute('lv', data);
+}
+// Pinned at the stem. A ruffle travels back from the forehead, while the
+// tips respond to the same wind and head inertia as the cream fringe.
+const CROWNV = `
+  vLv = lv;
+  float phase = 6.28*lv.z - 2.4*position.z - 1.1*lv.y;
+  float tip = lv.y*lv.y;
+  float lift = uRf*(.48+.13*sin(uTime*6.+phase)) + .006*uFl*sin(uTime*3.7+phase);
+  transformed += tip*(normal*((1.-.65*uSoak)*lift-.016*uSoak) + .17*uSwH);
+`;
 // Little pointed ticks, the way fur is drawn with a brush
-const TICK = `float tick(vec2 p){ p.y+=.5*mod(floor(p.x),2.); vec2 i=floor(p),f=fract(p)-.5; float h=h21(i),aa=fwidth(p.x)*.8+.01; f.x+=(h-.5)*.45+f.y*f.y*(h-.5)*1.6; float w=.13*smoothstep(-.42,.30,f.y)*step(f.y,.36); return smoothstep(w+aa,w-aa,abs(f.x))*smoothstep(-.45,-.2,f.y)*step(.30,h)*clamp(1.5-fwidth(p.x)*2.6,0.,1.); }`;
+const TICK = `float tick(vec2 p){ p.y+=.5*mod(floor(p.x),2.); vec2 i=floor(p),f=fract(p)-.5; float h=h21(i),aa=fwidth(p.x)*.8+.01; f.x+=(h-.5)*.45+f.y*f.y*(h-.5)*1.6; float w=.12*smoothstep(-.44,.21,f.y)*(1.-smoothstep(.22,.4,f.y)); return (1.-smoothstep(w-aa,w+aa,abs(f.x)))*smoothstep(-.43,-.18,f.y)*(1.-smoothstep(.26,.41,f.y))*step(.30,h)*clamp(1.5-fwidth(p.x)*2.6,0.,1.); }`;
 const FURF = 'float f1=vn(vec2(atan(vHP.x,vHP.y-1.7)*19.,vHP.z*7.)); float f2=vn(vHP.xy*21.+vHP.zz*vec2(9.,17.)); diffuseColor.rgb*=.88+.14*f1+.12*f2; { float tk=tick(vec2(atan(vHP.x,vHP.y-1.7)*7.,vHP.z*3.4))*step(.75,vHP.y)+tick(vec2(atan(vHP.x-sign(vHP.x)*.85,vHP.z-sign(vHP.z)*1.6)*3.4,-vHP.y*4.6))*step(vHP.y,.75); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.80,.62,.48),tk*.55); }';
 // The eye: amber iris, wide pupil, soft lids that can smile or droop
 export const eyeU = (la, lb, ia, ib) => ({ uLa: { value: col(la) }, uLb: { value: col(lb) }, uIa: { value: col(ia) }, uIb: { value: col(ib) } });
@@ -126,7 +143,7 @@ function socketGeo() {
   for (let i = 0; i < normal.count; i++) {
     v.fromBufferAttribute(normal, i);
     const k = smooth(-.73, -.28, v.z);
-    v.set(v.x, v.y, v.z - k * .79).normalize();
+    v.set(v.x, v.y, v.z - k * 1.45).normalize();
     normal.setXYZ(i, v.x, v.y, v.z);
   }
   return geo;
@@ -137,6 +154,7 @@ uniform vec3 uLa,uLb,uIa,uIb;
 uniform vec4 uE,uG;
 uniform float uSide;
 float ln(float d,float w,float a){return 1.-smoothstep(w-a,w+a,d);}
+float cornea;
 vec3 eyeCol(vec3 q){
   vec2 p=vec2(atan(q.x,-q.z),asin(clamp(q.y,-1.,1.)));
   float aa=max(fwidth(p.x),fwidth(p.y))+.002;
@@ -147,6 +165,7 @@ vec3 eyeCol(vec3 q){
   float up=mix(cl,hu,op),lo=mix(cl,hl+uE.y*.34*a,op);
   float edge=ln(abs(p.x),w,aa);
   float ins=smoothstep(-aa,aa,up-p.y)*smoothstep(-aa,aa,p.y-lo)*edge*smoothstep(.0,.085,op);
+  cornea=ins;
   vec3 c=lid*(1.-.17*ln(abs(p.y-(up+.17)),.05,.075+aa)*op*a);
   if(ins>0.){
     // Only Osk has outward-tilted sockets. Re-centre his resting gaze.
@@ -166,6 +185,9 @@ vec3 eyeCol(vec3 q){
       // muzzle softens the dark edge below the amber iris.
       outer+=vec3(.20,.095,.055)*(1.-smoothstep(-.8,.4,p.y));
       ir=mix(ir,outer,.54*smoothstep(.55,.69,d));
+      float lower=1.-smoothstep(-.54,-.12,g.y);
+      ir+=vec3(.42,.25,.052)*lower*ln(abs(d-.57),.04,.045+aa);
+      ir*=1.-.36*smoothstep(.0,.42,g.y);
     }
     vec3 y=mix(outer,ir,ln(d,.68,aa));
     float pr=.37*uG.z;
@@ -185,6 +207,13 @@ vec3 eyeCol(vec3 q){
   float sl=abs(up-p.y),sb=abs(p.y-lo);
   c=mix(c,vec3(.16,.07,.045),ln(sl,.024+.04*a,aa*1.2)*edge);
   c=mix(c,vec3(.30,.15,.09),ln(sb,.029,aa*1.5)*edge*min(1.,op));
+  if(uE.w>0.){
+    // Broken glint along the lower waterline and a tapered upper lash.
+    float rim=ln(abs(p.y-lo+.055),.024,aa)*a*min(op,1.);
+    c=mix(c,vec3(1.15,.91,.62),.68*rim);
+    float lash=ln(abs(p.y-up-.023),.025+.052*a,aa)*edge;
+    c=mix(c,vec3(.088,.029,.022),lash*(.55+.33*op));
+  }
   return c;
 }`;
 // Measure lip weights in the rest pose. The mesh has sixteen close rows at
@@ -260,7 +289,9 @@ const CHEEK = `
   float plume=almond(cheek,vec2(-.44,-.070),1.13,vec2(.029,.119));
   plume=max(plume,almond(cheek,vec2(-.395,-.146),1.38,vec2(.022,.084)));
   plume=max(plume,almond(cheek,vec2(-.383,-.207),1.63,vec2(.017,.054)));
-  c=mix(c,vec3(.70,.31,.11),plume*.59*guard);
+  vec2 flush=(cheek-vec2(-.66,-.128))*vec2(4.,7.);
+  c=mix(c,vec3(1.,.39,.25),(.20+.20*uM.z)*exp(-dot(flush,flush))*guard);
+  c=mix(c,vec3(.74,.29,.095),plume*.54*guard);
   vec2 muzzle=vec2(-q.z-.99,q.y+.147);
   float freckles=min(length(muzzle),min(length(muzzle-vec2(.09,.025)),length(muzzle-vec2(.046,-.048))));
   c=mix(c,vec3(.39,.16,.064),.62*(1.-smoothstep(.011-aa,.016+aa,freckles)));
@@ -276,6 +307,16 @@ const BELL = `{
   float shade = 1. - smoothstep(.17-aa*.4,.21+aa*.4,leaf);
   float glint = 1. - smoothstep(.01,.04+aa*.4,abs(leaf-.24));
   diffuseColor.rgb *= 1. + (.32*glint - .34*shade)*band*(1.-smoothstep(.28,1.2,aa));
+  // The two sound holes connect under the bell. Draw the inset along
+  // the actual shell so the dark slot cannot stick out or disappear.
+  vec2 slot = vec2(abs(vBell.x), vBell.y+.289);
+  float hole = min(length(slot*vec2(1.,1.12))-.032, max(slot.x-.011,slot.y));
+  float pen = clamp(fwidth(hole)*.64,.0008,.022);
+  float lip = 1.-smoothstep(.001,.008+pen,abs(hole-.005));
+  diffuseColor.rgb += lip*vec3(.49,.34,.10)*smoothstep(-.02,.02,slot.y+slot.x);
+  diffuseColor.rgb = mix(vec3(.046,.011,.004),diffuseColor.rgb,smoothstep(-pen,pen,hole));
+  // Amber bounce from the rolled hem.
+  diffuseColor.rgb *= 1.-.29*(1.-smoothstep(.0,.042,abs(vBell.y+.239)));
 }`;
 // Head paint: blush, nose bridge and a mouth line that curls or opens
 const HEADF = TICK + LIP + `float almond(vec2 p,vec2 c,float a,vec2 r){ p-=c; p=vec2(cos(a)*p.x-sin(a)*p.y,sin(a)*p.x+cos(a)*p.y)/r; float w=1.-p.y*p.y; float aa=.12; return smoothstep(w+aa,w-aa,abs(p.x))*step(abs(p.y),1.); }
@@ -392,17 +433,29 @@ export class Osk {
       // them on the same skin and material as the cream fur.
       const paw = B['paw' + n];
       const pad = (X, Z, rx, rz) => bone(S, paint(place(new THREE.SphereGeometry(1, 10, 6),
-        X, .028, Z, 0, 0, 0, rx, .040, rz), '#a36150'), paw);
+        X, .028, Z, 0, 0, 0, rx, .040, rz), '#844035', (c, a, b, d) => {
+          const f = 1 - smooth(0, .021, b + .012);
+          c.lerp(TMPC.set('#d88670'), f * (.74 + .25 * (Z - d) / rz));
+        }), paw);
       for (const side of [-1, 1]) pad(x * 1.06 + side * .084, z - .024, .166, .191);
       for (let i = -1; i <= 1; i++) {
         const X = x * 1.06 + i * .235, Z = z - (i ? .49 : .565);
         bone(S, paint(place(new THREE.SphereGeometry(1, 14, 10), X, .135, Z,
-          0, -.09 * i, 0, .14, .139, .178), '#f5cfa2'), paw);
+          0, -.09 * i, 0, .14, .139, .178), '#daa078', (c, a, b, d) => {
+            c.lerp(TMPC.set('#fff0cf'), smooth(.045, .24, b));
+            // Soft shadow around the root of the curved claw.
+            const dist = Math.hypot(a - X, b - .16);
+            c.lerp(TMPC.set('#9c5540'), .66 * smooth(.14, .046, dist) * smooth(Z, Z - .10, d));
+          }), paw);
         pad(X, Z + .048, .091, .117);
         const L = f ? .36 : .265;
         const claw = tube([V(X, .15, Z - .09), V(X + i * .02, .18, Z - .09 - L * .45),
           V(X + i * .048, .074, Z - .09 - L)], .061, '#6b4a3a', 10, 8, t => 1.05 - t * .92);
-        paint(claw, '#6b4a3a', (c, a, b, d) => c.lerp(TMPC.set('#f2dcb6'), smooth(Z - .12, Z - .09 - L, d)));
+        paint(claw, '#6b4a3a', (c, a, b, d) => {
+          const f = smooth(Z - .12, Z - .09 - L, d);
+          c.lerp(TMPC.set('#f2dcb6'), f * .84);
+          c.lerp(TMPC.set('#ffefce'), .44 * smooth(.18, .24, b));
+        });
         bone(S, claw, paw);
       }
     }
@@ -432,10 +485,16 @@ export class Osk {
     skin(L, sc, 0);
     // Ginkgo fan at the tail tip, flank sails for flight
     this.buildSails(J, lit);
-    this.buildHead(J, fur, scP, lit, skinned({ key: 'oskleaf2', soak: this.u.uSoak, wsc: 6, wdk: .22, wgl: .80, vc: true, rim: .35, side: THREE.DoubleSide, back: .55, vhead: 'varying vec3 vLv;', fhead: 'varying vec3 vLv;', vert: 'vLv=vec3(uv,fract(position.x*3.7+position.z*2.3));', frag: 'if(vLv.x*vLv.x+vLv.y*vLv.y>.00001)' + VEIN, post: lit })); this.trim(J); this.garden(J);
+    this.buildHead(J, fur, scP, lit, skinned({ key: 'oskleaf2', soak: this.u.uSoak, wsc: 6, wdk: .22, wgl: .80, vc: true, rim: .35, side: THREE.DoubleSide, back: .55,
+      uniforms: u, vhead: 'attribute vec3 lv;varying vec3 vLv;uniform float uFl,uRf,uSoak;uniform vec3 uSwH;',
+      fhead: 'varying vec3 vLv;', vert: CROWNV, frag: VEIN, post: lit
+    }));
+    this.trim(J);
+    this.garden(J);
     this.seat = new THREE.Object3D(); this.seat.position.set(0, 1.12, -.75); J.chest.add(this.seat); this.seat2 = new THREE.Object3D(); this.seat2.position.set(0, 1.22, -.1); J.body.add(this.seat2);
     this.umb = blossom(); this.umb.visible = false; root.add(this.umb);
     this.paws = ['FL', 'FR', 'BL', 'BR'].map(n => new Paw(J, n));
+    this.tailYaw = new Float32Array(6);
     this.pose = 'stand'; this.cur = {}; this.t = 0; this.ph = 0; this.speed = 0; this.happy = 0; this.mood = null; this.md = MOOD.calm.slice(); this.gazePoint = V(); this.gx = 0; this.gy = 0; this.sT = 0; this.ox = 0; this.oy = 0; this.lp = V(); this.hv = V(); this.hp = V(); this.lag = [0, 0]; this.lagV = [0, 0]; this.bl = 0; this.blT = 2; this.lidMin = 0; this.root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
   }
   // One skin for the seven leaves on each flank and the nine gold leaves
@@ -572,7 +631,11 @@ export class Osk {
       const e = new THREE.Group();
       e.position.set(s * .484, .188, -.712);
       e.rotation.set(.25, s * -.835, s * -.04, 'YXZ');
-      const q = mesh(socket, skinned({ key: 'oskeye', rim: .15, uniforms: { ...u, ...eyeU('#f5d6b0', '#fae8ca', '#ffce62', '#b56a22'), uSide: { value: s } }, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: EYE, frag: 'diffuseColor.rgb=eyeCol(vHP);', post: 'outgoingLight=mix(outgoingLight,diffuseColor.rgb*(uAmb*.5+uSunCol*.25+.22),.5);' }));
+      const q = mesh(socket, skinned({ key: 'oskeye', rim: .15, uniforms: { ...u, ...eyeU('#fce0bf', '#fff1d8', '#ffce62', '#b56a22'), uSide: { value: s } }, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: EYE, frag: 'diffuseColor.rgb=eyeCol(vHP);', post: `
+        vec3 glassLight=mix(outgoingLight,diffuseColor.rgb*(uAmb*.5+uSunCol*.25+.22),.5);
+        ${lit}
+        outgoingLight=mix(outgoingLight,glassLight,cornea);
+      ` }));
       q.rotation.set(.15, -s * .117, 0, 'YXZ');
       q.scale.set(.262, .262, .149);
       q.position.z = .018;
@@ -600,12 +663,13 @@ export class Osk {
         tint(c, 'fresh', 'gold', .25, uv.getY(i), uv.getX(i), .2);
         c.lerp(TMPC.set('#eed975'), .3 * (1 - smooth(.0, .32, Math.abs(uv.getX(i)))));
       });
-      b.add(mesh(l, lf));
+      b.add(mesh(headLeaf(l, .5 + .11 * s), lf));
       J.head.add(b);
       return b;
     });
     // Crown of autumn leaves sweeping back over the skull
-    const cr = [], C = new THREE.Color(); for (let i = 0; i < 6; i++) for (let k = 0; k < 8; k++) { const ph = -.30 + i * .37 + rr(-.03, .03), h = ((k + (i % 2) * .5) / 7.5 * 2 - 1) * (i < 1 ? .85 : 1.45); if (Math.abs(h) > 1.5) continue; const d = V(Math.sin(h) * Math.cos(ph), Math.cos(h) * Math.cos(ph), Math.sin(ph)), P = sculpt(d.x, d.y, d.z).multiplyScalar(.98), N = V(d.x / .83, d.y / .77, d.z / .9).normalize(), Z = V(0, .15, 1).addScaledVector(N, -V(0, .15, 1).dot(N)).normalize().addScaledVector(N, .34 + (i < 1 ? .3 : 0)).normalize(), X = V().crossVectors(N, Z).normalize(), Y = V().crossVectors(Z, X), s = (i < 1 ? .36 : .42) * rr(.9, 1.15), l = LEAF.clone(), uv = l.attributes.uv, a = new Float32Array(uv.count * 3), tone = rr(-1, 1), mid = Math.abs(h) < .5, e = R(); for (let q = 0; q < uv.count; q++) { tint(C, mid ? 'rust' : e < .5 ? 'fresh' : 'emerald', 'gold', mid ? .25 * e : e * .4, uv.getY(q), uv.getX(q), tone); a.set([C.r, C.g, C.b], q * 3); } l.setAttribute('color', new THREE.BufferAttribute(a, 3)); l.applyMatrix4(new THREE.Matrix4().makeBasis(X.multiplyScalar(s), Y.multiplyScalar(s), Z.multiplyScalar(s)).setPosition(P)); cr.push(l); } J.head.add(mesh(merge(cr), lf));
+    const cr = [], C = new THREE.Color(); for (let i = 0; i < 6; i++) for (let k = 0; k < 8; k++) { const ph = -.30 + i * .37 + rr(-.03, .03), h = ((k + (i % 2) * .5) / 7.5 * 2 - 1) * (i < 1 ? .85 : 1.45); if (Math.abs(h) > 1.5) continue; const d = V(Math.sin(h) * Math.cos(ph), Math.cos(h) * Math.cos(ph), Math.sin(ph)), P = sculpt(d.x, d.y, d.z).multiplyScalar(.98), N = V(d.x / .83, d.y / .77, d.z / .9).normalize(), Z = V(0, .15, 1).addScaledVector(N, -V(0, .15, 1).dot(N)).normalize().addScaledVector(N, .34 + (i < 1 ? .3 : 0)).normalize(), X = V().crossVectors(N, Z).normalize(), Y = V().crossVectors(Z, X), s = (i < 1 ? .36 : .42) * rr(.9, 1.15), l = LEAF.clone(), uv = l.attributes.uv, a = new Float32Array(uv.count * 3), tone = rr(-1, 1), mid = Math.abs(h) < .5, e = R(); for (let q = 0; q < uv.count; q++) { tint(C, mid ? 'rust' : e < .5 ? 'fresh' : 'emerald', 'gold', mid ? .25 * e : e * .4, uv.getY(q), uv.getX(q), tone); a.set([C.r, C.g, C.b], q * 3); } l.setAttribute('color', new THREE.BufferAttribute(a, 3)); l.applyMatrix4(new THREE.Matrix4().makeBasis(X.multiplyScalar(s), Y.multiplyScalar(s), Z.multiplyScalar(s)).setPosition(P)); cr.push(headLeaf(l, e)); }
+    J.head.add(mesh(mergeGeometries(cr), lf));
     const pinna = earGeo();
     this.ears = [-1, 1].map(s => {
       const e = new THREE.Group(), m = mesh(pinna, sc);
@@ -617,7 +681,21 @@ export class Osk {
       return e;
     });
     // Cheek, chin and chest fluff
-    const hm2 = skinned({ key: 'oskfluff', soak: this.u.uSoak, wsc: 8, wdk: .38, wgl: .45, vc: true, soft: true, uniforms: u, vhead: 'attribute vec3 lk;uniform vec3 uSwH;uniform float uFl;varying vec3 vLk;varying vec3 vHq;', vert: HAIRV, fhead: 'varying vec3 vLk;varying vec3 vHq;', frag: '{ float st=vn(vec2(vLk.z*7.+vLk.x*61.,vLk.y*3.)); diffuseColor.rgb*=mix(.86,1.06,st); }', post: HAIRF.replace('*ring*', '*ring*.35*') + lit, rim: .4, back: .35 }); const tuft = (P, D, l, w, o) => lock([P, P.clone().addScaledVector(D, l * .45).add(V(0, l * .06, 0)), P.clone().addScaledVector(D, l).add(V(0, -l * .22, 0))], w, w * .5, { c1: '#efcfa2', c2: '#fffaec', o, s: 5, sw: .7, st: .1, nb: .6 }); const fl = []; for (const s of [-1, 1]) for (let i = 0; i < 16; i++) { const a = i / 15, P = sculpt(s * Math.cos(-.55 + a * .75) * .93, Math.sin(-.95 + a * 1.2) * .72, -.26 + .34 * rr(0, 1)); fl.push(tuft(P.multiplyScalar(.95), V(s * .75, -.38 + .5 * a, .72).normalize(), rr(.26, .40), .085, V(0, 0, 0))); }
+    const hm2 = skinned({ key: 'oskfluff', soak: this.u.uSoak, wsc: 8, wdk: .38, wgl: .45, vc: true, soft: true, uniforms: u, vhead: 'attribute vec3 lk;uniform vec3 uSwH;uniform float uFl;varying vec3 vLk;varying vec3 vHq;', vert: HAIRV, fhead: 'varying vec3 vLk;varying vec3 vHq;', frag: '{ float st=vn(vec2(vLk.z*7.+vLk.x*61.,vLk.y*3.)); diffuseColor.rgb*=mix(.86,1.06,st); }', post: HAIRF.replace('*ring*', '*ring*.35*') + lit, rim: .4, back: .35 });
+    const tuft = (P, D, l, w, o, curl = 0) => lock([
+      P, P.clone().addScaledVector(D, l * .45).add(V(0, l * .06, 0)),
+      P.clone().addScaledVector(D, l).add(V(0, l * (curl - .22), 0))
+    ], w, w * .48, { c1: '#eac493', c2: '#fff7e8', o, s: 5, sw: .7, st: .1, nb: .65 });
+    // Two overlapping fans, with the upper tips curling up behind his ear.
+    const fl = [];
+    for (const s of [-1, 1]) for (let i = 0; i < 16; i++) {
+      const under = i % 2, a = i / 15, phi = -.85 + 1.23 * a;
+      const z = -.205 + .22 * under + rr(-.04, .04);
+      const P = sculpt(s * Math.cos(phi) * .96, Math.sin(phi), z).multiplyScalar(.975);
+      const D = V(s * (.52 + under * .22), -.42 + .73 * a, .87).normalize();
+      const curl = -.04 + a * .24 + .065 * Math.sin(3.6 * i + s * .4);
+      fl.push(tuft(P, D, rr(.30, .42), .105 - .025 * under, V(), curl));
+    }
     // Root the short tufts under the stationary part of the chin so none
     // appear as detached slivers when the jaw opens.
     for (let i = 0; i < 9; i++) {
@@ -639,7 +717,13 @@ export class Osk {
   trim(J) {
     // Braided red cord, bronze bell and two tassels
     const rope = (k, c, r) => { const pts = []; for (let i = 0; i < 90; i++) { const a = i / 90 * TAU, q = a * 13 + k * TAU / 3; pts.push(V(Math.cos(a) * (.90 + Math.cos(q) * .032), Math.sin(a) * (.90 + Math.cos(q) * .032) - .02, Math.sin(q) * .032 + .10 * -Math.sin(a))); } return paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 260, r, 7, true), c); }; const cm = toon({ key: 'oskCord', vc: true, side: THREE.DoubleSide }), cd = mesh(merge([rope(0, '#d8382f', .042), rope(1, '#b8262a', .042), rope(2, '#f0b84a', .026)]), cm); cd.position.z = -.30; J.neck.add(cd);
-    this.bell = new THREE.Group(); this.bell.position.set(0, -.93, -.38); const bp = [[0, -.21], [.09, -.205], [.165, -.16], [.205, -.08], [.213, 0], [.19, .10], [.13, .17], [.06, .20], [.045, .235], [0, .24]].map(q => new THREE.Vector2(...q)); this.bell.add(mesh(merge([paint(place(new THREE.LatheGeometry(bp, 32), 0, -.20, 0), '#e8ab38', (c, x, y) => c.lerp(TMPC.set('#fff0a8'), smooth(-.2, 0, y) * .5)), paint(place(new THREE.TorusGeometry(.214, .017, 8, 34), 0, -.20, 0, PI / 2), '#c98524'), paint(place(new THREE.TorusGeometry(.212, .012, 8, 34), 0, -.225, 0, PI / 2), '#ffdf7a'), place(cyl(.030, .030, .02, 12, '#3b2412'), 0, -.29, -.19, PI / 2 - .4), paint(place(new THREE.BoxGeometry(.030, .02, .20), 0, -.385, -.09, .5), '#3b2412'), ...[-1, 1].flatMap(s => [paint(place(new THREE.SphereGeometry(1, 16, 12), s * .14, .045, 0, 0, 0, s * .45, .135, .075, .06), '#e23f36'), paint(place(new THREE.CapsuleGeometry(.028, .22, 4, 8), s * .10, -.10, .03, 0, 0, s * .42), '#c42d2c')]), paint(place(new THREE.SphereGeometry(.055, 14, 10), 0, .045, -.015), '#b8262a')]), toon({ key: 'oskBell', vc: true, rim: 1.2, vhead: 'varying vec3 vBell;', vert: 'vBell=position;', fhead: 'varying vec3 vBell;', frag: BELL }))); J.neck.add(this.bell);
+    this.bellV = V();
+    this.bell = new THREE.Group(); this.bell.position.set(0, -.93, -.38);
+    const bp = new THREE.SplineCurve([
+      [0, -.21], [.09, -.192], [.165, -.139], [.203, -.074], [.213, 0], [.19, .10],
+      [.13, .17], [.06, .20], [.045, .235], [0, .24]
+    ].map(q => new THREE.Vector2(...q))).getPoints(18);
+    this.bell.add(mesh(merge([paint(place(new THREE.LatheGeometry(bp, 32), 0, -.20, 0), '#e8ab38', (c, x, y) => c.lerp(TMPC.set('#fff0a8'), smooth(-.2, 0, y) * .5)), paint(place(new THREE.TorusGeometry(.214, .017, 6, 32), 0, -.20, 0, PI / 2), '#c98524'), paint(place(new THREE.TorusGeometry(.212, .012, 6, 32), 0, -.225, 0, PI / 2), '#ffdf7a'), ...[-1, 1].flatMap(s => [paint(place(new THREE.SphereGeometry(1, 12, 8), s * .14, .045, 0, 0, 0, s * .45, .135, .075, .06), '#e23f36'), paint(place(new THREE.CapsuleGeometry(.028, .22, 4, 8), s * .10, -.10, .03, 0, 0, s * .42), '#c42d2c')]), paint(place(new THREE.SphereGeometry(.055, 14, 10), 0, .045, -.015), '#b8262a')]), toon({ key: 'oskBell', vc: true, rim: 1.2, vhead: 'varying vec3 vBell;', vert: 'vBell=position;', fhead: 'varying vec3 vBell;', frag: BELL }))); J.neck.add(this.bell);
   }
   garden(J) {
     // A small garden lives on his back: ferns, moss flowers and toadstools, all low and leafy
@@ -668,9 +752,17 @@ export class Osk {
     dt = Math.min(dt, .08); const J = this.J; this.t += dt; const t = this.t, pose = s.pose || this.pose, sp = this.speed = s.speed ?? this.speed, asp = Math.abs(sp), run = smooth(4, 8, asp);
     // Stride by distance on the ground; breathing and wing beats by time (periods from the supplied motion kit)
     const rate = pose === 'fly' ? 1 / 2.992 : clamp(asp / lerp(2.1, 5.2, smooth(1, 8, asp)), 1 / 3.927, 2.35); this.ph += dt * rate * TAU * (sp < 0 ? -1 : 1); const a = this.ph, S = Math.sin(a), C = Math.cos(a), mv = clamp(asp / 1.5), still = 1 - mv;
+    const placed = this.cur.by === undefined;
+    if (placed) {
+      // A cut to a different location isn't a burst of forward speed.
+      this.lp.copy(this.root.position);
+      this.hp.set(0, 0, 0);
+      this.hv.set(0, 0, 0);
+    }
     const feetFree = !s.afloat && s.over?.FL == null && s.over?.FR == null && s.over?.BL == null && s.over?.BR == null;
     const ground = pose === 'stand' && feetFree, lying = pose === 'low' && feetFree;
     const A = {
+      tailStand: pose === 'stand' ? 1 : 0,
       planted: ground || lying ? 1 : 0,
       lying: lying ? 1 : 0,
       stepLength: ground ? Math.min(5.6, asp / rate) : 0,
@@ -716,8 +808,27 @@ export class Osk {
     // On his hind legs the back feet stay exactly where they stood, and everything else is worked out from them
     let by = K.by, pz = 0; if (K.pl > .002) { const f = K.bx + K.hpx, foot = n => { const a = f + K[n], c = a + K['k' + n]; return [.85 * Math.cos(a) + .55 * Math.cos(c) + Math.max(.32 * Math.sin(c), -.60 * Math.sin(c)), -.85 * Math.sin(a) - .55 * Math.sin(c)]; }, L = foot('BL'), Q = foot('BR'); by = lerp(by, Math.sin(K.bx) + .45 * Math.cos(f) + .5 * Math.sin(f) + Math.max(L[0], Q[0]), K.pl); pz = K.pl * (1.5 - (Math.cos(K.bx) - .45 * Math.sin(f) + .5 * Math.cos(f) + (L[1] + Q[1]) / 2)); }
     J.body.position.set(K.px, by, pz); J.body.rotation.set(K.bx, K.bY, K.bz); const b = 1 + K.br; J.body.scale.set(b, b, 1 + K.br * .3); J.chest.rotation.set(K.chx, K.chy, 0); J.neck.rotation.set(K.nx, K.ny, 0); J.hip.rotation.set(K.hpx, K.hpy, 0);
-    // Tail and ears follow late, and overshoot
-    const tv = [K.ty + (K.hy + K.ny) * -.04, K.tx + e[7] * -.03]; for (let i = 0; i < 2; i++) { this.lagV[i] += ((tv[i] - this.lag[i]) * 26 - this.lagV[i] * 4.2) * dt; this.lag[i] += this.lagV[i] * dt; } for (let i = 0; i < 6; i++) J['t' + i].rotation.set(this.lag[1] + (pose === 'stand' ? (i < 2 ? -.05 : .05) : 0) + (i < 2 ? K.tb - this.gd.t * .5 : 0) + Math.sin(t * 1.3 - i * .7) * K.tw * .35, this.lag[0] + Math.sin(t * 1.7 - i * .62) * K.tw, 0);
+    // Pass the turn from the hips to the fan. Smooth the standing tail
+    // bend with the pose too, so the tip cannot pop at takeoff or landing.
+    const tv = [K.ty - (K.hy + K.ny) * .04, K.tx - e[7] * .03];
+    if (placed) {
+      this.tailYaw.fill(tv[0]);
+      this.lag[0] = tv[0];
+      this.lag[1] = tv[1];
+      this.lagV.fill(0);
+    }
+    for (let i = 0; i < 2; i++) {
+      this.lagV[i] += ((tv[i] - this.lag[i]) * 26 - this.lagV[i] * 4.2) * dt;
+      this.lag[i] += this.lagV[i] * dt;
+    }
+    const drag = 1 - Math.exp(-dt * 16);
+    for (let i = 0; i < this.tailYaw.length; i++) {
+      this.tailYaw[i] = i ? lerp(this.tailYaw[i], this.tailYaw[i-1], drag) : this.lag[0];
+      const lift = i < 2 ? K.tb - this.gd.t * .5 - .05 * K.tailStand : .05 * K.tailStand;
+      J['t' + i].rotation.set(
+        this.lag[1] + lift + Math.sin(t * 1.3 - i * .7) * K.tw * .35,
+        this.tailYaw[i] + Math.sin(t * 1.7 - i * .62) * K.tw, 0);
+    }
     // Target in the plane already fitted to the slope. The spine and
     // saddle may twist and breathe without displacing a planted paw.
     if (K.planted > .0009) { J.body.updateMatrix(); J.chest.updateMatrix(); J.hip.updateMatrix(); }
@@ -727,9 +838,28 @@ export class Osk {
     const h = J.head, root = this.root; h.rotation.set(K.hx, K.hy, K.hz); const vx = (root.position.x - this.lp.x) / Math.max(dt, .004), vy = (root.position.y - this.lp.y) / Math.max(dt, .004), vz = (root.position.z - this.lp.z) / Math.max(dt, .004); this.lp.copy(root.position); const ry = root.rotation.y, fw = clamp(-vx * Math.sin(ry) - vz * Math.cos(ry), -30, 30), W = U.uWind.value; this.hv.x += ((W * .03 - this.hp.x) * 60 - this.hv.x * 7) * dt; this.hv.z += ((clamp(fw * .012, -.05, .22) + W * .015 - this.hp.z) * 60 - this.hv.z * 7) * dt; this.hv.y += ((clamp(-vy * .012, -.1, .12) - this.hp.y) * 60 - this.hv.y * 7) * dt; this.hp.addScaledVector(this.hv, dt); const u = this.u; u.uSwH.value.copy(this.hp); u.uFl.value = clamp(.6 + W * .5 + asp * .06 + (pose === 'fly' ? 1.4 : 0), 0, 3); u.uRf.value = damp(u.uRf.value, e[8] * .32 + (pose === 'fly' ? .05 : 0), 8, dt);
     this.animateFace(dt, s.look, e, a, pose === 'stand' ? (.08 + .105 * run) * mv : 0, pose === 'fly' ? .35 : 0);
     this.animateMuzzle(dt, e, K.br);
-    this.bell.rotation.x = -K.nx - K.bx + Math.sin(a * 2) * .16 * mv + this.hv.z * .3; this.bell.rotation.z = Math.sin(a * 2 + 1) * .12 * mv - K.bz + (this.happy > 0 ? Math.sin(t * 15) * .25 : 0);
+    this.swingBell(dt, K, a, mv, placed);
     if (this.umb.visible) { const q = J.shinFR.localToWorld(V(0, -.4, -.3)); this.root.worldToLocal(q); this.umb.position.set(q.x + .88, q.y + 3.16, q.z - .06); // the stem runs through his right paw
       this.umb.rotation.set(-.06 + Math.sin(t) * .02, 0, -.13 + Math.sin(t * .8 + 1) * .02); }
+  }
+  swingBell(dt, K, stride, moving, placed) {
+    // A hanging weight follows the collar on a nod, then settles under
+    // gravity. Use the closed-form damped spring so a long frame can't
+    // launch it, even when a happy shake cuts off partway through.
+    const angle = this.bell.rotation, v = this.bellV;
+    const x = -K.nx - K.chx - K.bx + Math.sin(stride * 2) * .15 * moving + clamp(this.hv.z * .24, -.16, .16);
+    const z = -K.bz + Math.sin(stride * 2 + 1) * .11 * moving + Math.sin(this.t * 15) * .18 * smooth(0, .12, this.happy);
+    if (placed) {
+      angle.set(-K.nx - K.chx - K.bx, 0, -K.bz);
+      v.set(0, 0, 0);
+      return;
+    }
+    const dx = angle.x - x, dz = angle.z - z;
+    const decay = Math.exp(-7 * dt), c = decay * Math.cos(12 * dt), s = decay * Math.sin(12 * dt) / 12;
+    angle.x = x + (c + 7*s)*dx + s*v.x;
+    angle.z = z + (c + 7*s)*dz + s*v.z;
+    v.x = (c - 7*s)*v.x - 193*s*dx;
+    v.z = (c - 7*s)*v.z - 193*s*dz;
   }
   animateSails(dt, K, phase) {
     const t = this.t, o = clamp(K.open);
