@@ -19,15 +19,22 @@ function hollow(dt, yaw, osk) {
   osk.root.visible = true;
   const g = { pl, osk, oskA: { pos: osk.root.position, yaw }, at: (x, z) => V(x, 0, z),
     t: 0, dtNow: dt, gfx: { cam: { aspect: 1.6 } }, shot() {} };
-  const scene = confide(g), previous = V(), elbow = V();
-  P.root.rotation.y = pl.yaw;
-  let frames = 0, gap = 0, speed = 0, bend = 0, overlap = 0;
+  P.update(dt, { pose: 'idle' });
+  const scene = confide(g);
+  scene.wide();
+  const previous = P.palm('L'), right = P.palm('R'), elbow = V();
+  let frames = 0, gap = 0, speed = 0, bend = 0, overlap = 0, startStep = 0;
   for (; g.t < 5.1; g.t += dt) {
     if (g.t >= 1 && g.t < 1 + dt) scene.close();
     if (g.t >= 3 && !P.hands.L) scene.touch();
     P.look = P.gaze();
     P.update(dt, { pose: pl.pose, held: true, ...pl.st });
     const hand = P.palm('L'), joint = P.J.foreL.getWorldPosition(V());
+    if (g.t < .5) {
+      const other = P.palm('R');
+      startStep = Math.max(startStep, previous.distanceTo(hand), right.distanceTo(other));
+      right.copy(other);
+    }
     if (g.t > 2.9) {
       speed = Math.max(speed, previous.distanceTo(hand) / dt);
       bend = Math.max(bend, elbow.distanceTo(joint) / dt);
@@ -39,8 +46,8 @@ function hollow(dt, yaw, osk) {
     frames++;
   }
   scene.end();
-  const result = { scene: 26, frames, gap, speed, bend, overlap };
-  if (g.oskScript || pl.held || P.hands.L || P.gaze || !(gap < .003 && speed < 1 && bend < 1 && overlap < .003)) {
+  const result = { scene: 26, frames, gap, speed, bend, overlap, startStep };
+  if (g.oskScript || pl.held || P.hands.L || P.gaze || !(startStep < .015 && gap < .003 && speed < 1 && bend < 1 && overlap < .003)) {
     throw Error(JSON.stringify(result));
   }
   return result;

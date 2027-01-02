@@ -220,9 +220,12 @@ class Cape {
     for (let b = 0; b < bm.length; b++) { if (!L.M[this.BN[b]]) continue; const e = L.M[this.BN[b]].elements, w = L.bind[this.BN[b]], q = bm[b]; q[0] = e[0]; q[1] = e[4]; q[2] = e[8]; q[3] = e[12] - e[0] * w.x - e[4] * w.y - e[8] * w.z; q[4] = e[1]; q[5] = e[5]; q[6] = e[9]; q[7] = e[13] - e[1] * w.x - e[5] * w.y - e[9] * w.z; q[8] = e[2]; q[9] = e[6]; q[10] = e[10]; q[11] = e[14] - e[2] * w.x - e[6] * w.y - e[10] * w.z; }
     for (let i = 0; i < N; i++) { const w = this.wy[i], x = B[i * 3] + sB.x * w, y = B[i * 3 + 1] + sB.y * w * .6, z = B[i * 3 + 2] + sB.z * w; let X = 0, Y = 0, Z = 0; for (let j = 0; j < 4; j++) { const k = this.sw[i * 4 + j]; if (!k) continue; const q = bm[this.si[i * 4 + j]]; X += k * (q[0] * x + q[1] * y + q[2] * z + q[3]); Y += k * (q[4] * x + q[5] * y + q[6] * z + q[7]); Z += k * (q[8] * x + q[9] * y + q[10] * z + q[11]); } S[i * 3] = X; S[i * 3 + 1] = Y; S[i * 3 + 2] = Z; }
     this.normals(S, Nm); const cx = L.M.chest.elements[12], cz = L.M.chest.elements[14];
+    const riding = !this.open && L.P.pose === 'ride';
+    const gather = !this.open && !riding;
     // Where each arm comes out
     if (this.open) swingCoat(this, dt); else for (const k of ['L', 'R']) {
       const A = L.arm[k], x = this.ex[k], a = T1.setFromMatrixPosition(L.M['arm' + k]).clone(), E = T2.setFromMatrixPosition(L.M['fore' + k]).clone(), W = T3.setFromMatrixPosition(L.M['hand' + k]).clone(), K = T4.set(0, -L.kn, 0).applyMatrix4(L.M['hand' + k]).clone(), pt = this.pt; x.a = a; x.E = E; x.W = W; x.K = K; void A;
+      if (riding) { x.k = 0; continue; }
       pt[0].lerpVectors(a, E, .55); pt[1].lerpVectors(a, E, .75); pt[2].lerpVectors(a, E, .90); pt[3].copy(E); for (let i = 1; i < 5; i++) pt[3 + i].lerpVectors(E, W, i * .22); pt[8].copy(W); pt[9].lerpVectors(W, K, .5); pt[10].copy(K);
       let hit = -1, pv = null; x.lo = null; for (let i = 10; i >= 0; i--) { const q = this.where(pt[i]); const inside = q.sd < (i < 3 ? this.rU * .5 : this.rF * .4) && !(q.r > NT - 1.35 && pt[i].y < q.y); if (inside) { hit = i; if (i === 10) { x.h = 1.01; break; } const f = clamp((q.sd - this.rF * .4) / Math.min(-1e-4, q.sd - pv.sd)); x.nt = lerp(q.r, pv.r, f) / (NT - 1); x.nX = (x.nX || V()).lerpVectors(pt[i], pt[i + 1], f); x.h = (i + f) / 10; break; } pv = { ...q }; }
       const on = hit >= 0 && hit < 10; if (hit < 0) { x.nt = pv.r / (NT - 1); x.nX = (x.nX || V()).copy(pt[0]); x.h = 0; } const go = on || hit < 0 && pv.r < NT - 1.6; const kT = go ? smooth(.97, .86, x.nt) : 0; if (go) { if (x.k < .02) { x.X.copy(x.nX); x.t = x.nt; } else { const f = this.first ? 1 : 1 - Math.exp(-dt * 16); x.X.lerp(x.nX, f); x.t += (x.nt - x.t) * f; } } x.k = this.first ? kT : damp(x.k, kT, 15, dt); x.o.set(x.X.x - cx, 0, x.X.z - cz); x.r = x.o.length(); x.o.multiplyScalar(1 / Math.max(1e-4, x.r));
@@ -235,7 +238,8 @@ class Cape {
       moving += x.k;
     }
     // Gather each column of the net up to the arm it has to clear
-    const hem = (NT - 1) * NA * 3; if (!this.open) for (let c = 0; c < NA; c++) { let s = 1; for (const k of ['L', 'R']) { const x = this.ex[k]; if (x.k < .004) continue; const hx = S[hem + c * 3] - cx, hz = S[hem + c * 3 + 2] - cz, along = hx * x.o.x + hz * x.o.z; if (along < 0) continue; const m = Math.abs((hx * x.o.z - hz * x.o.x)) * clamp(x.r / Math.max(along, .02), .5, 1.1); const w = x.k * smooth(this.rF * 3.6, this.rF * .8, m); s = Math.min(s, lerp(1, clamp(x.t - .05, .40, 1), w)); }
+    if (riding) this.rideDrape();
+    const hem = (NT - 1) * NA * 3; if (gather) for (let c = 0; c < NA; c++) { let s = 1; for (const k of ['L', 'R']) { const x = this.ex[k]; if (x.k < .004) continue; const hx = S[hem + c * 3] - cx, hz = S[hem + c * 3 + 2] - cz, along = hx * x.o.x + hz * x.o.z; if (along < 0) continue; const m = Math.abs((hx * x.o.z - hz * x.o.x)) * clamp(x.r / Math.max(along, .02), .5, 1.1); const w = x.k * smooth(this.rF * 3.6, this.rF * .8, m); s = Math.min(s, lerp(1, clamp(x.t - .05, .40, 1), w)); }
       // Crossing the arms lifts the front of the cape onto the upper sleeve.
       if (L.folded) {
         const f = L.folded * smooth(.115, -.070, B[hem + c * 3 + 2]);
@@ -243,11 +247,11 @@ class Cape {
       }
       for (let r = 0; r < NT; r++) { const t = r / (NT - 1), q = t < .2 ? t : .2 + (t - .2) * (s - .2) / .8, y = q * (NT - 1), i = Math.min(NT - 2, y | 0), f = y - i, k = (r * NA + c) * 3, a = (i * NA + c) * 3, b = a + NA * 3, g = (1 - s) * smooth(.15, .7, t) * (.022 + .008 * Math.sin(t * 15 + c)); for (let j = 0; j < 3; j++) P[k + j] = lerp(S[a + j], S[b + j], f) + Nm[k + j] * g; } }
     // Down on the floor, and it has laps and knees and elbows to fall over, it is hung properly: see drape()
-    const down = this.dn = this.open ? 0 : damp(this.dn || 0, /^(sit|kneel|kneelhug|crouch)$/.test(L.P.pose) ? 1 : 0, 7, dt); if (!this.open) this.push(cx, cz, 2); if (down > .01) { this.drape(dt, cx, cz); const k = smooth(0, 1, down), X = this.X; for (let i = NA; i < N; i++) for (let j = i * 3; j < i * 3 + 3; j++) P[j] = lerp(P[j], X[j], k); } else this.hung = false;
+    const down = this.dn = !gather ? 0 : damp(this.dn || 0, /^(sit|kneel|kneelhug|crouch)$/.test(L.P.pose) ? 1 : 0, 7, dt); if (gather) this.push(cx, cz, 2); if (down > .01) { this.drape(dt, cx, cz); const k = smooth(0, 1, down), X = this.X; for (let i = NA; i < N; i++) for (let j = i * 3; j < i * 3 + 3; j++) P[j] = lerp(P[j], X[j], k); } else this.hung = false;
     for (let i = 0; i < N * 3; i++) O[i] = P[i] - S[i];
     // Cloth does not turn corners in the space of one stitch
     for (let it = 0; it < 2; it++) { for (let r = 0; r < NT; r++) for (let c = 0; c < NA; c++) { const k = (r * NA + c) * 3, a = (r * NA + this.at(c + 1)) * 3, b = (r * NA + this.at(c - 1)) * 3, u = (Math.max(0, r - 1) * NA + c) * 3, d = (Math.min(NT - 1, r + 1) * NA + c) * 3; for (let j = 0; j < 3; j++) O2[k + j] = O[k + j] * .40 + (O[a + j] + O[b + j] + O[u + j] + O[d + j]) * .15; } O.set(O2); }
-    for (let i = 0; i < N * 3; i++) P[i] = S[i] + O[i]; if (down > .5) { const p = this.cp ||= V(); for (let i = NA * 2; i < N; i++) { p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); if (this.keep(p, cx, cz, .007)) { P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; } } } else if (!this.open) this.push(cx, cz, 1);
+    for (let i = 0; i < N * 3; i++) P[i] = S[i] + O[i]; if (down > .5) { const p = this.cp ||= V(); for (let i = NA * 2; i < N; i++) { p.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); if (this.keep(p, cx, cz, .007)) { P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; } } } else if (gather) this.push(cx, cz, 1);
     // As the knees fold up, carry the hem with them for the first beat.
     // Let it return to its slower follow-through as she settles.
     const landing = L.P.pose === 'sit' ? 1 - smooth(.72, 1, L.P.settle) : 0;
@@ -262,10 +266,11 @@ class Cape {
     if (this.open) clearCoat(this);
     const cloth = L.P.hands?.L?.cloth || L.P.hands?.R?.cloth;
     if (cloth) cloth(this);
-    // A seated hem can settle *between* the two knees while going from
-    // one supported pose to the next. Leave a little ease in the cloth
-    // after blending. Only the fabric moves, never the skeleton.
-    if (!this.open && L.P.pose === 'sit' && L.stand < .9) {
+    // The hem can settle between the knees while sitting or catch on
+    // a bent leg as the umbrella opens. Leave a little ease after the
+    // wind and pose offsets blend. Only the fabric moves.
+    const pose = L.P.pose;
+    if (!this.open && L.stand < .9 && (pose === 'sit' || pose === 'fall' || pose === 'glide')) {
       const point = this.hemPoint ||= V(), normal = this.hemNormal ||= V();
       for (let i = 3 * NA; i < N; i++) {
         const j = i * 3;
@@ -287,6 +292,41 @@ class Cape {
       }
     }
     this.first = false; if (big < 1e-5 && this.rest) return; this.rest = big < 1e-5; this.normals(P, O2); const h = THREE.DataUtils.toHalfFloat, a = this.tO.image.data, b = this.tN.image.data; for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { a[i * 4 + j] = h(Of[i * 3 + j]); b[i * 4 + j] = h(O2[i * 3 + j] - Nm[i * 3 + j]); } this.tO.needsUpdate = this.tN.needsUpdate = true; void moving;
+  }
+  // On the saddle the arms are always under the cape, including the
+  // transition from holding a leaf to spreading both arms in flight.
+  rideDrape() {
+    const { S, B, P, NA, NT, ex } = this;
+    const cx = (ex.L.a.x + ex.R.a.x) * .5, cz = (ex.L.a.z + ex.R.a.z) * .5;
+    P.set(S);
+    for (let r = 1; r < NT; r++) for (let c = 0; c < NA; c++) {
+      const j = (r * NA + c) * 3;
+      const hem = ((NT - 1) * NA + c) * 3;
+      // Bring the hem forward with the shoulders under wind pressure,
+      // keeping the neckline attached and the back free to billow.
+      const front = smooth(.125, -.045, B[hem + 2]) * smooth(1.8, 5, r);
+      P[j] = lerp(S[j], cx + B[j] * 1.1, front);
+      P[j + 2] = lerp(S[j + 2], cz + B[j + 2] * .86, front);
+      let top = P[j + 1] + .022 * front * smooth(0, -.12, B[hem + 2]) * smooth(2, 10, r);
+      for (let side = 0; side < 2; side++) {
+        const arm = side ? ex.R : ex.L;
+        for (let part = 0; part < 3; part++) {
+          const a = part === 0 ? arm.a : part === 1 ? arm.E : arm.W;
+          const b = part === 0 ? arm.E : part === 1 ? arm.W : arm.K;
+          const x = P[j] - a.x, z = P[j + 2] - a.z;
+          const dx = b.x - a.x, dz = b.z - a.z, dy = b.y - a.y;
+          // A soft arch above each segment, widest over the sleeve.
+          // Its maximum along the bone is at t. This stays continuous
+          // when support passes from elbow to wrist during a release.
+          const R = part === 0 ? .066 : part === 1 ? .057 : .049;
+          const ease = R * 1.21;
+          const t = clamp((x * dx + z * dz + dy * ease) / Math.max(1e-6, dx * dx + dz * dz));
+          const u = x - t * dx, v = z - t * dz;
+          top = Math.max(top, a.y + t * dy + R - (u * u + v * v) / (2 * ease));
+        }
+      }
+      P[j + 1] = lerp(P[j + 1], top, smooth(1.6, 4.4, r));
+    }
   }
   // Cloth, hanging: held at the collar, pulled down by its own weight, as long and as wide as it was cut, and kept out of whoever is wearing it
   drape(dt, cx, cz) {

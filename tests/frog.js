@@ -8,30 +8,44 @@ import { V } from '../src/util.js';
 
 export async function testFrog() {
   const runs = [];
-  for (const [aspect, fps] of [[16 / 9, 60], [9 / 16, 24]]) {
-    const floor = 12.66, dt = 1 / fps, camera = new PerspectiveCamera(42, aspect, .01, 200);
+  for (const [aspect, fps, variable = false] of [[16 / 9, 60], [9 / 16, 24], [16 / 9, 20], [9 / 16, 30, true]]) {
+    const floor = 12.66, camera = new PerspectiveCamera(42, aspect, .01, 200);
     const [shoe] = emptyShoes('tansy');
     shoe.position.set(1.572, floor, 4.97);
     shoe.rotation.y = Math.PI - .05;
     const ray = new Raycaster(V(), V(0, -1, 0)), q = V(), contacts = [], peaks = [];
+    const last = V(), cadence = [1 / 60, 1 / 30, 1 / 20];
+    let elapsed = 0, lens = 0, maxSpeed = 0, maxZoom = 0, shot, lastCall = 0;
     let frog, step, frames = 0, peak = 0, edge = 0, gap = 0, perched = 0;
     const g = {
       gfx: { cam: camera, focus() {}, invalidateView() {} }, input: { look: () => [0, 0] },
-      cut: true, shot: Game.prototype.shot, camFn: Game.prototype.camFn,
+      cut: true, waits: [], shot: Game.prototype.shot, camFn: Game.prototype.camFn,
       add(o) { if (o.name === 'doorstep-frog') frog = o; },
       each(fn) { step = fn; },
       audio: { s(k) {
+        if (k === 'frog') lastCall = elapsed;
         if (k !== 'pat' && k !== 'squish') return;
         contacts.push(k);
         peaks.push(peak);
         peak = 0;
       } },
       wait(seconds) {
-        for (let i = 0; i < seconds * fps; i++) {
+        const end = elapsed + seconds;
+        while (elapsed < end) {
+          const dt = variable ? cadence[frames % cadence.length] : 1 / fps;
+          elapsed += dt;
           step(dt);
           this.cam.update(dt);
           camera.updateMatrixWorld();
           frog.updateMatrixWorld();
+          if (frames) {
+            if (shot !== this.cam.shot) throw Error('Frog close-up cut');
+            maxSpeed = Math.max(maxSpeed, camera.position.distanceTo(last) / dt);
+            maxZoom = Math.max(maxZoom, Math.abs(camera.fov - lens) / dt);
+          }
+          shot = this.cam.shot;
+          last.copy(camera.position);
+          lens = camera.fov;
           frames++;
           peak = Math.max(peak, frog.position.y - floor);
           // Keep all joints in frame, including hind feet at full extension.
@@ -70,7 +84,11 @@ export async function testFrog() {
     if (contacts.join() !== 'squish,squish,pat' || !(peaks[0] > .11 && peaks[1] > .07 && peaks[2] > .14))
       throw Error('Missing frog hop or landing ' + peaks);
     if (!(edge < .96 && gap < .003 && perched > 2 * fps)) throw Error('Frog framing or contact ' + [edge, gap, perched]);
-    runs.push({ fps, frames, peaks, edge, gap });
+    // The second call starts at 6.512 s, within one simulation tick
+    // of the same moment even if a frame spans a cue.
+    if (!(lastCall >= 6.51 && lastCall < 6.57 && maxSpeed < .70 && maxZoom < 5))
+      throw Error('Frog camera or clock discontinuity ' + [lastCall, maxSpeed, maxZoom]);
+    runs.push({ fps, variable, frames, peaks, edge, gap, lastCall, maxSpeed, maxZoom });
   }
   return runs;
 }

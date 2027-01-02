@@ -9,8 +9,9 @@ import { testFrog } from './frog.js';
 
 // Exercise the actual playback decoder without a renderer or chapter clock.
 function checkMurals() {
-  const stage = { add() {}, each() {}, off() {} }, shapes = new Set();
-  for (const key of ['flower', 'osk', 'sit']) {
+  const active = new Set(), shapes = new Set();
+  const stage = { add() {}, each(f) { active.add(f); return f; }, off(f) { active.delete(f); } };
+  for (const [i, key] of ['flower', 'osk', 'sit'].entries()) {
     const capture = mural(key);
     if (!capture?.d || shapes.has(capture.d)) throw Error('Missing or repeated 3D capture ' + key);
     shapes.add(capture.d);
@@ -30,8 +31,31 @@ function checkMurals() {
       if (!motion?.every(Number.isFinite) || !motion.some((v, i) => Math.abs(v - start[i]) > .0001)) {
         throw Error('Missing movement in light mural ' + key);
       }
+      const side = V(4.2, .68, 4.85);
+      if (i < 2) memory.aside(side, memory.s0 * .83, .46);
+      const pose = motion.slice();
+      memory.settle();
+      if (memory.u.uK.value !== 1 || (i < 2 && memory.o.position.distanceTo(side) > 1e-6) ||
+          motion.some((v, j) => v !== pose[j])) throw Error('Seek moved the recorded pose in ' + key);
+      // Normal release, skip during a delayed release, skip at its start.
+      let disposals = 0;
+      geo.addEventListener('dispose', () => disposals++);
+      stage.skipping = i === 2;
+      memory.go(3.4, i * .12);
+      if (!stage.skipping) {
+        memory.update(.05);
+        if ((memory.u.uGo.value > 0) !== (i === 0)) throw Error('Wrong release timing in ' + key);
+        memory.update(.25);
+        if (!(memory.u.uGo.value > 0)) throw Error('Missing release in ' + key);
+        stage.skipping = i === 1;
+        memory.update(stage.skipping ? .05 : 3.2);
+      }
+      if (active.size || disposals !== 1) throw Error('Mural survived release ' + key);
+      memory.drop();
+      if (disposals !== 1) throw Error('Mural disposed twice ' + key);
     } finally {
       memory.drop();
+      stage.skipping = false;
     }
   }
   return shapes.size;
@@ -65,11 +89,15 @@ export async function testStaging() {
 
   // Render only the effects, through the same stereo mixer as the game.
   const peaks = {};
-  for (const k of ['wingWash', 'lampDraw', 'lampOut']) {
+  for (const k of ['wingWash', 'mothBreath', 'lampDraw', 'lampOut', 'wither']) {
     const c = new OfflineAudioContext(2, 36000, 24000);
     const mix = new Audio();
     mix.start(c);
-    mix.s(k, { progress: .8 });
+    mix.ring = () => { throw Error('Instrument note in ' + k); };
+    if (k === 'mothBreath' || k === 'lampDraw') {
+      mix.tone = () => { throw Error('Pitched attack in ' + k); };
+    }
+    mix.s(k);
     const b = await c.startRendering();
     let peak = 0, width = 0;
     const l = b.getChannelData(0), r = b.getChannelData(1);

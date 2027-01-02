@@ -131,6 +131,32 @@ let nB = 0; export function bowl(g, a) { // It sits in her two hands: palms unde
     lap: k => { Q.lap = 1; P.letGo(k === 'L' ? 'R' : 'L'); }, // down on her knee, in one hand
     set: (p, k) => { if (Q.set) return; P.letGo(k === 'L' ? 'R' : 'L'); Q.set = { p: p.clone(), h: k, t: 0, k: 0 }; }, // down beside her, and let go
     off: () => { g.off(f); P.clearReach(); g.drop(o); } }; }
+// The bowl and Juniper's sleeve are both full-weight hand targets.
+// Trace an arc between them, turning the palm down before it lands.
+export function reassureJuniper(gran, juni) {
+  const start = gran.t, from = gran.palm('R'), J = juni.J;
+  const grip = gran.J.handR.getWorldQuaternion(new THREE.Quaternion());
+  const turn = new THREE.Quaternion(), frame = new THREE.Matrix4();
+  const target = V(), axis = V(), across = V(), normal = V(), fingers = V(), side = V();
+  gran.reach('R', () => {
+    const t = smooth(0, .84, gran.t - start);
+    J.foreL.getWorldPosition(target);
+    J.handL.getWorldPosition(axis).sub(target).normalize();
+    normal.set(0, 1, 0).addScaledVector(axis, -axis.y).normalize();
+    across.crossVectors(normal, axis);
+    if (across.dot(side.subVectors(target, gran.root.position)) < 0) across.negate();
+    fingers.copy(across).addScaledVector(axis, .25).normalize().negate();
+    frame.makeBasis(normal, fingers, side.crossVectors(normal, fingers));
+    turn.setFromRotationMatrix(frame).slerp(grip, 1 - t);
+    J.foreL.localToWorld(target.set(0, -.052, 0)).addScaledVector(normal, .046);
+    target.lerp(from, 1 - t);
+    target.y += .068 * 4 * t * (1 - t);
+    normal.set(1, 0, 0).applyQuaternion(turn);
+    fingers.set(0, -1, 0).applyQuaternion(turn);
+    return target;
+  }, { n: normal, f: fingers, up: -.9 });
+}
+
 // "Can we just sit for a bit?" And there is a button for everything but that
 export async function cheer(g, Y) {
   const { pl, juni } = g, seat = V(1.15, Y - .18, 6.74), front = V(1.15, 12, 8.55), J = juni.p, P = pl.p; juni.auto = null; juni.goal = null; const smile = (k = 1) => J.setFace(k ? 'mask' : 'low');

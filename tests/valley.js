@@ -1,9 +1,60 @@
 // Verify action targets on the actual rigs without loading a chapter.
-import { Group } from 'three';
+import { Group, PerspectiveCamera } from 'three';
+import { Cam } from '../src/player.js';
 import { Person } from '../src/people.js';
 import { V } from '../src/util.js';
 import { cupDaisy, lastDaisy, SPOT, TREE } from '../src/barren.js';
-import { catchSunlight, lookAtSunrise } from '../src/daybreak.js';
+import { catchSunlight, lookAtSunrise, lakeProgress, sunriseWave } from '../src/daybreak.js';
+
+// Gran is on the headland while the sisters are still on the distant hill.
+// Only subjects inside the composition should incur a terrain query.
+function checkFraming() {
+  const actor = (x, z) => {
+    const headM = new Group();
+    headM.position.set(x, 0, z);
+    return { p: { root: headM, headM, o: { HR: .13 }, s: 1 } };
+  };
+  for (const aspect of [16 / 9, 9 / 16]) {
+    const rays = [], camera = new PerspectiveCamera(42, aspect, .1, 600);
+    const cam = new Cam({
+      gfx: { cam: camera }, pl: actor(250, -45), juni: actor(0, 300), gran: actor(0, -4),
+      phys: { ray(origin, direction, length) { rays.push(length); return length; } }
+    });
+    cam.shot = {};
+    cam.frame(.05);
+    if (rays.length !== 1 || rays[0] !== 4) throw Error('Offscreen occlusion query or missing subject');
+    cam.shot.low = 1;
+    cam.frame(.05);
+    if (rays.length !== 1) throw Error('Reframed a fixed composition');
+  }
+  return { name: 'Daybreak framing', frames: 4 };
+}
+
+function checkSunrise() {
+  let frames = 0;
+  for (const dt of [1 / 60, 1 / 24, .05]) {
+    const B = { life: 2.1 }, wave = sunriseWave(B);
+    // Cut early, then stay on a line past the end of its camera move.
+    for (const [end, duration, hold] of [[5.6, 5.3, 5.1], [8.9, 5.8, 5.8],
+      [12.55, 5.4, 6.6], [12.92, 5.4, 5.4], [14.05, 6.6, 12], [15.56, 10.2, 10.2]]) {
+      wave.advance(end, duration);
+      for (let t = 0; t < hold; t += dt) {
+        const previous = B.life;
+        wave.update(dt);
+        if (!(B.life >= previous && B.life - previous < dt)) throw Error('Daybreak jumped at ' + end);
+        frames++;
+      }
+    }
+    let last = 0;
+    for (let t = dt; t < 6.6; t += dt) {
+      const u = lakeProgress(t);
+      if (!(u > last && u <= 1 && u - last < .22 * dt)) throw Error('Lake tracking stalled or jumped');
+      last = u;
+    }
+    if (lakeProgress(6.6) !== 1) throw Error('Lake tracking fell short');
+  }
+  return { name: 'Sunrise continuity', frames };
+}
 
 export async function testValley() {
   const P = new Person('tansy'), dt = 1 / 30;
@@ -104,5 +155,5 @@ export async function testValley() {
       if (!(dy > -.003 && dy < .021)) throw Error('Petal off slope ' + dy);
     }
   }
-  return [daisy, { name: 'Catch and release', frames: 225, gap, wrist, clip, motion }, gasp, { name: 'Petal landing', frames: 60 }];
+  return [checkFraming(), checkSunrise(), daisy, { name: 'Catch and release', frames: 225, gap, wrist, clip, motion }, gasp, { name: 'Petal landing', frames: 60 }];
 }

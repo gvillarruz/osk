@@ -33,7 +33,30 @@ export async function mantas(g, c) {
   });
   // White, all at once, and then not
   const veil = new THREE.Mesh(new THREE.SphereGeometry(.6, 12, 8), new THREE.MeshBasicMaterial({ color: '#fff0e2', side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); veil.renderOrder = 55; veil.frustumCulled = false; veil.visible = false; g.add(veil); let vT = 0, vK = 3; const vl = g.each(dt => { veil.position.copy(g.gfx.cam.position); veil.material.opacity = damp(veil.material.opacity, vT, vK, dt); veil.visible = veil.material.opacity > .004; });
-  const cam = (fn, d, f0, f1 = f0) => g.camFn((p, l, k, tt) => { const u = clamp(tt / d); fn(ease.io(u), u, tt); if (C.live) P1.y = Math.max(P1.y, C.top(P1.x, P1.z) + 1.3); p.copy(P1); l.copy(L1); }, 90, f0, f1), cut = f => { B.t = 0; me.new = true; f(); K.forEach(q => { q.on = null; }); me.under = undefined; };
+  // Look a little ahead on a skim. Lift before a crest reaches the lens,
+  // then ease down over the trough instead of tracing each small puff.
+  const cam = (fn, d, f0, f1 = f0) => {
+    const last = V(), travel = V();
+    let lift = 0, prev = 0;
+    return g.camFn((p, l, k, tt) => {
+      const u = clamp(tt / d), dt = tt - prev;
+      fn(ease.io(u), u, tt);
+      p.copy(P1); l.copy(L1);
+      if (C.live && !g.skipping) {
+        const floor = C.top(p.x, p.z) + 1.3;
+        const need = Math.max(0, floor - p.y);
+        if (prev && dt > 0 && last.distanceToSquared(p) < 16) {
+          travel.subVectors(p, last).multiplyScalar(.20 / dt).clampLength(0, 4);
+          const next = C.top(p.x + travel.x, p.z + travel.z) + 1.3 - p.y - travel.y;
+          const aim = Math.max(need, next * .72);
+          lift = Math.max(need, damp(lift, aim, aim > lift ? 9 : 3.4, dt));
+        } else lift = need;
+        last.copy(p); prev = tt;
+        p.y += lift;
+      }
+    }, 90, f0, f1);
+  };
+  const cut = f => { B.t = 0; me.new = true; f(); K.forEach(q => { q.on = null; }); me.under = undefined; };
   const sing = (i, v = 1, f) => { const r = R[i], cx = g.gfx.cam.position, el = g.gfx.cam.matrixWorld.elements, d = Math.max(10, cx.distanceTo(r.pos)); g.audio.s('ray', { f: f ?? lerp(1.5, .7, clamp((r.s - 1.1) / 5.5)), v, pan: clamp(((r.pos.x - cx.x) * el[0] + (r.pos.z - cx.z) * el[2]) / d, -.8, .8) }); };
   // All together. Each of them in its own place in the line, which is never quite still
   const form = (i, dT, out, k = 1) => { const [ds, lat, up] = SLOT[i], t = B.t + dT; return way(B.s + S.v * dT + ds + Math.sin(t * .43 + i * 1.7) * 1.3, lat * k + Math.sin(t * .37 + i * 2.3) * 1.0, up + .4 + R[i].s * .10 + Math.sin(t * .6 + i) * .35, out); };

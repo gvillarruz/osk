@@ -87,7 +87,7 @@ export async function firstMoth(g) {
   // Going round and round -----------------------------------------------------------------------------------------------------------------
   await g.scene_(async () => {
     g.oskScript = true; const f = g.each(dt => { const v = 15; lead.p += 0; const q = at(lead.p + v * dt), t = tan(lead.p); lead.p += v * dt; o.pos.copy(q).add(V(0, 15 + Math.sin(g.t * .8), 0)); const ny = Math.atan2(-t.x, -t.z); pl.fly.bank = damp(pl.fly.bank, clamp(angDiff(o.yaw, ny) * 6, -.4, .4), 2, dt); o.yaw = dampAng(o.yaw, ny, 3, dt); osk.root.rotation.y = o.yaw; osk.update(dt, { pose: 'fly', bank: pl.fly.bank }); pl.seat(dt); }), R = () => V(Math.cos(o.yaw), 0, -Math.sin(o.yaw)), F = () => fwd(o.yaw);
-    g.camFn((p, l, k, tt) => { const m = FM.root.position; p.copy(m).addScaledVector(F(), 34 - tt * 1.6).addScaledVector(R(), -26 + tt * 1.4).add(V(0, 12 - tt * .4, 0)); l.copy(m).add(V(0, 3, 0)); }, 60, 52, 48); await g.wait(1.6); g.audio.s('moth', { v: .9 }); await g.wait(5.2);
+    g.camFn((p, l, k, tt) => { const m = FM.root.position; p.copy(m).addScaledVector(F(), 34 - tt * 1.6).addScaledVector(R(), -26 + tt * 1.4).add(V(0, 12 - tt * .4, 0)); l.copy(m).add(V(0, 3, 0)); }, 60, 52, 48); await g.wait(1.6); g.audio.s('mothBreath', { v: .9 }); await g.wait(5.2);
     g.camFn((p, l, k, tt) => { p.copy(o.pos).addScaledVector(F(), 6.4).addScaledVector(R(), 2.8 - tt * .1).add(V(0, 4.0, 0)); l.copy(o.pos).add(V(0, 2.7, 0)); }, 60, 40, 38); await g.lines([['Juniper', 'It’s the wings. Every time they beat, the wind drags us round again.', 'worry'], ['Tansy', 'Osk can’t get out of it! He’s trying and trying!', 'worry']]);
     FM.veil = .22; FM.edge = 2; g.camFn((p, l, k, tt) => { const q = Math.min(tt, 9), m = FM.root.position; p.copy(m).addScaledVector(F(), -19 + q * .7).addScaledVector(R(), 11 - q * .9).add(V(0, 12.5 - q * .45, 0)); l.copy(m).addScaledVector(R(), 2 + q * .15).add(V(0, 1, 0)); }, 60, 50, 44); await g.lines([['Juniper', 'Look at its wings. They’re all tied up in knots.', 'wow'], ['Tansy', 'There’s light in them! That’s where everything went. It’s holding on so tight, it can’t let go.', 'worry']]); g.off(f); await g.fade(1, .35); g.oskScript = false; g.fade(0, .5);
   }, 'knots');
@@ -99,7 +99,7 @@ export async function firstMoth(g) {
   const C = V(); phase = 1; await g.scene_(async () => {
     g.oskScript = true; g.aid = null; g.audio.play('hush'); g.audio.level(.7, 1.5); C.copy(FM.root.position); FM.edge = .6; FM.w.uEdg.value = 1; C.y = Math.max(C.y, 50); const y0 = FM.root.rotation.y, d = fwd(o.yaw), rt = V(-d.z, 0, d.x), hov = C.clone().addScaledVector(d, -30).add(V(0, 2, 0)); let t = 0, w = 0; o.yaw = Math.atan2(-d.x, -d.z); const W = { pose: 'fly', flap: .3, eyes: 1 };
     const f = g.each(dt => { t += dt; FM.root.position.lerp(C, 1 - Math.exp(-dt * 1.4)); FM.root.position.y += Math.sin(g.t * .7) * .01; if (w) FM.update(dt, { pose: 'wrap', k: 1.1, eyes: Math.max(0, 1 - w * .35), droop: 1 }); else FM.update(dt, W); if (w) w += dt; FM.core = damp(FM.core, .25, .6, dt); o.pos.lerp(hov, 1 - Math.exp(-dt * 1.3)); osk.root.rotation.y = o.yaw; osk.update(dt, { pose: 'fly', flap: .35, bank: Math.sin(g.t * .9) * .05 }); pl.seat(dt); g.dread = .3; g.rumble = .12; });
-    g.camFn((p, l, k, tt) => { p.copy(C).addScaledVector(d, -47 + tt * .5).addScaledVector(rt, 21).add(V(0, 11, 0)); l.copy(FM.root.position).addScaledVector(d, -6); }, 60, 54, 50); await g.wait(1.2); g.audio.s('moth', { to: 3, v: 1 }); await g.wait(1.4); w = .001; g.audio.s('gale', { v: .6 }); await g.wait(4.2);
+    g.camFn((p, l, k, tt) => { p.copy(C).addScaledVector(d, -47 + tt * .5).addScaledVector(rt, 21).add(V(0, 11, 0)); l.copy(FM.root.position).addScaledVector(d, -6); }, 60, 54, 50); await g.wait(1.2); g.audio.s('mothBreath', { v: 1 }); await g.wait(1.4); w = .001; g.audio.s('gale', { v: .6 }); await g.wait(4.2);
     const h1 = V(), h2 = V(), c = () => { pl.p.J.head.getWorldPosition(h1); juni.p.J.head.getWorldPosition(h2); return h1.lerp(h2, .5); }, tall = g.gfx.cam.aspect < .8; g.camFn((p, l, k, tt) => { const m = c(); p.copy(m).addScaledVector(d, (tall ? 4.9 : 4.1) - tt * .04).addScaledVector(rt, tall ? -1.5 : -2.3).add(V(0, .55, 0)); l.copy(m).add(V(0, tall ? -.35 : -.18, 0)); }, 60, 42, 38); await g.lines([['Juniper', 'We did it. We got every one. Why isn’t it flying?', 'worry'], ['Tansy', 'It’s hiding.', 'sad'], ['Tansy', 'I do that. Under the covers, with my knees up.', 'sad'], ['Tansy', 'Does it want to be left alone?', 'worry'], ['Juniper', 'It’d say so, if you asked it.', 'soft']]); juni.p.gaze = juni.p.J.head.getWorldPosition(V()).addScaledVector(d, 6).add(V(0, -1.6, 0)); await g.wait(1.5); await g.say('Juniper', '…I did.', 'low'); pl.p.setFace('worry'); pl.p.gaze = juni.p.J.head.getWorldPosition(V()); await g.wait(2.0); pl.p.gaze = juni.p.gaze = null; await g.wait(.7);
     osk.lookAt = false; await dragged(g, C, d, rt, () => g.off(f)); g.oskScript = false;
   }, 'folded-wings');
@@ -116,7 +116,7 @@ export async function theEnd(g) {
 // Three memories of reaching out. In the viewer there may be no earlier
 // chapters, so use depth and motion recorded from the same three scenes.
 const DAY = [
-  { key: 'flower', face: 'soft', sound(g) { g.audio.s('boing', { n: 3 }); g.later(.7, () => g.audio.s('pat')); } },
+  { key: 'flower', face: 'soft', sound(g) { g.audio.s('boing', { n: 3 }); return g.later(.7, () => { if (!g.skipping) g.audio.s('pat'); }); } },
   { key: 'osk', face: 'tender', sound(g) { g.audio.s('bell'); g.audio.s('stroke'); } },
   { key: 'sit', face: 'cry', sound(g) { g.audio.s('sigh', { v: .7 }); } }
 ];
@@ -153,7 +153,9 @@ async function remember(g, W, items, { ms, see, lamp }) {
   for (const [i, { key, face, sound }] of DAY.entries()) {
     const last = i === DAY.length - 1, progress = (i + 1) / DAY.length;
     const item = items[i];
-    const form = i ? 2.2 : 2.8, hold = last ? 3.2 : 2.3;
+    // Let the eye find the figures in the loose light, then give the
+    // recorded gestures a beat of their own before moving the scene aside.
+    const form = [6.4, 5.8, 6.8][i], hold = last ? 4.3 : 3.2;
     const q = new Moment(g, item.capture, at, 0, 2.5, form, item);
     item.job = item.data = null;
     q.o.name = 'memory-' + key;
@@ -170,20 +172,22 @@ async function remember(g, W, items, { ms, see, lamp }) {
     g.cam.shot.low = 1;
     if (!i) g.camHold = 0;
     P.setFace(i ? 'soft' : 'wow');
-    g.audio.s('ting', { n: i, v: .22 });
-    for (let j = 0; j < 3; j++)
-      g.later(form * (.25 + j * .17), () => g.audio.s('ting', { n: i + 2 * j + 2, v: .12 + j * .05 }));
-    await g.wait(form * .72);
-    sound(g); lamp(W(0, .42, 2), .5 + .7 * progress);
+    // A single soft rush as the lights gather, followed by the actual
+    // sound of the memory once its subjects are recognizable.
+    if (!g.skipping && !g.reviewSeeking) g.audio.s('wingWash', { v: .12, pan: -.18 * side });
+    await g.wait(form * .84);
+    const tail = !g.skipping && !g.reviewSeeking ? sound(g) : null;
+    lamp(W(0, .42, 2), .5 + .7 * progress);
     g.spark.to(.62 * progress, 1.6); g.audio.full(.15 + .7 * progress);
     P.setFace(face);
-    await g.wait(form * .28 + hold);
+    await g.wait(form * .16 + hold);
+    if (tail) g.off(tail);
     if (!last) {
       q.aside(W(side * 4.2, .68, 4.85), q.s0 * .83, side * .46);
       await g.wait(.95);
     }
   }
-  if (g.skipping) for (const q of all) q.update(q.sec);
+  if (g.skipping) for (const q of all) q.settle();
   g.off(seen);
   g.shot(W(-.3, 1.05, -1.3), mid.clone(), W(.16, 1.66, -4.7), W(0, 1.4, 4), 4.6, ease.io, 42, 55);
   g.cam.shot.low = 1; P.setFace('soft');
@@ -297,7 +301,7 @@ async function inside(g) {
     const all = await remember(g, W, day, { ms, see: v => { m.look = v; }, lamp: (p, k) => { if (p) seed.position.copy(p); lampK = k; } });
     pl.p.setFace('tender'); await g.wait(.6); await g.say('Tansy', 'It was a good day.', 'tender'); await g.wait(1.8); await g.say('Tansy', 'Even the bad bits.', 'soft'); await g.wait(1.6);
     // She hums the beginning of it. After a while, somebody hums the end
-    g.shot(W(-.15, .74, 1.75), W(0, .46, 0), W(-.1, .70, 1.55), W(0, .47, 0), 14, ease.io, 36, 32); pl.p.setFace('soft'); pl.p.gaze = W(-.35, .3, .1); g.audio.level(.25, 1); await g.wait(.9); g.audio.s('hum', { n: 3, v: .8 }); await g.wait(3.0); ms.eyes = 1; ms.pose = 'glide'; m.look = pl.p.J.head.getWorldPosition(V()); await g.wait(.7); g.audio.s('moth', { from: 3, to: 5, up: 12, v: .7, slow: .8 }); pl.p.setFace('wow'); await g.wait(2.8); pl.p.setFace('tender'); await g.wait(.5); memories = all;
+    g.shot(W(-.15, .74, 1.75), W(0, .46, 0), W(-.1, .70, 1.55), W(0, .47, 0), 14, ease.io, 36, 32); pl.p.setFace('soft'); pl.p.gaze = W(-.35, .3, .1); g.audio.level(.25, 1); await g.wait(.9); if (!g.skipping) g.audio.s('hum', { n: 3, v: .8 }); await g.wait(3.0); ms.eyes = 1; ms.pose = 'glide'; m.look = pl.p.J.head.getWorldPosition(V()); await g.wait(.7); if (!g.skipping) g.audio.s('moth', { from: 3, to: 5, up: 12, v: .7, slow: .8 }); pl.p.setFace('wow'); await g.wait(2.8); pl.p.setFace('tender'); await g.wait(.5); memories = all;
   }, 'day');
   // Whistle
   pl.held = true; pl.pose = 'sit'; pl.st = { flat: true }; { const p0 = W(-.6, .8, 1.9), l0 = W(0, .46, 0); g.cam.shot = { p0, l0, p1: W(-.5, .76, 1.7), l1: l0, dur: 14, t: 0, ease: ease.io, f0: 38, f1: 35 }; } g.goal('Whistle', `Press ${g.input.key('call')}`, null, 'When somebody’s lost, you put a light on, and you whistle'); await g.until(() => g.input.h?.call || g.input.h?.act); g.goal('');
@@ -336,7 +340,8 @@ async function inside(g) {
     // It lights, all on its own ----------------------------------------------------------------------------------------------------------------
     { let q = 0; const f = g.each(dt => { q = Math.min(1, q + dt / 3.4); m.lit(lerp(.3, 1, ease.io(q))); m.w.uGlow.value = .55; seed.position.copy(h1); lampK = lerp(.3, 1.5, ease.io(q)); }); void f; } g.audio.s('good'); g.audio.s('moth', { lit: true, v: .5, slow: .7 }); pl.p.setFace('wow'); g.fx.burst(h1.clone(), 40, [2, 1.5, .6], 1.6, .05); await g.wait(2.8); pl.p.setFace('tender'); await g.say('Tansy', 'You can let go of them, you know.', 'tender'); await g.wait(.6); await g.say('Tansy', 'They’ll come back.', 'joy'); await g.wait(.5);
     // Everything lets go at once
-    all.forEach((q, i) => g.later(i * .12, () => q.go(3.4))); H.want = 1.05; H.rise = true; g.cam.also = null; juni.p.setFace('wow'); g.audio.play('lanterns'); g.audio.level(1.1, 2); await g.wait(.8);
+    all.forEach((q, i) => q.go(3.4, i * .12));
+    H.want = 1.05; H.rise = true; g.cam.also = null; juni.p.setFace('wow'); g.audio.play('lanterns'); g.audio.level(1.1, 2); await g.wait(.8);
     g.camFn((p, l, e, tt) => { const a = -.55 + tt * .16, r = lerp(2.0, 13, ease.io(clamp(tt / 6))); p.set(mp.x + .35 + Math.sin(a) * r, O.y + lerp(1.54, 7.6, ease.io(clamp(tt / 6))), mp.z + .2 + Math.cos(a) * r); l.set(mp.x + .35, O.y + lerp(.6, 3.6, smooth(1, 6, tt)), mp.z + .1); }, 60, 40, 64); pl.p.setFace('joy'); await g.wait(6.6);
     // White gold, all the way across
     const veil = g.veil = new THREE.Mesh(new THREE.SphereGeometry(.6, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffe9bd', side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); veil.renderOrder = 60; veil.frustumCulled = false; g.add(veil); let v = 0; g.veilT = 1; const vf = g.each(dt => { v = damp(v, g.veilT, g.veilT ? 1.9 : 1.1, dt); veil.material.opacity = v > .985 ? 1 : v; veil.position.copy(g.gfx.cam.position); if (!g.veilT && v < .01) { veil.visible = false; g.off(vf); } }); void vf; g.audio.s('big'); await g.wait(2.6); flight = null; cradle.fold(0); all.forEach(q => q.drop()); pl.st = {}; pl.p.gaze = null;

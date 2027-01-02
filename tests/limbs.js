@@ -31,23 +31,44 @@ function handDepth(person) {
 // Measure cloth and held palms in the moving bowl's coordinates. Include
 // the drop of the fringe below Gran's last row of shawl stitches.
 async function checkBowl(p) {
-  const { bowl, SEAT } = await import('../src/home.js');
+  const { bowl, reassureJuniper, SEAT } = await import('../src/home.js');
   const who = p.who, actor = { p }, dt = 1 / 24;
   const seated = { pose: 'sit', held: true, seat: SEAT + .03 };
   p.inScene = true;
   for (let i = 0; i < 20; i++) p.update(dt, seated);
-  let tick;
-  const g = { add() {}, drop() {}, each(f) { return tick = f; }, off() {} };
+  const ticks = [];
+  const g = { add() {}, drop() {}, each(f) { ticks.push(f); return f; }, off() {} };
   if (who === 'gran') g.gran = actor;
   const dish = bowl(g, actor), net = p.limbs.net, local = new Matrix4(), v = V();
+  // Gran releases one side of the bowl and touches the moving forearm
+  // of her neighbour. Exercise the handoff with both bowls in place.
+  const juni = who === 'gran' ? new Person('juniper') : null;
+  const last = V();
+  let other, peakSpeed = 0;
+  if (juni) {
+    juni.inScene = true;
+    juni.root.position.copy(p.root.localToWorld(V(.50, 0, 0)));
+    juni.root.quaternion.copy(p.root.quaternion);
+    for (let i = 0; i < 20; i++) juni.update(dt, seated);
+    other = bowl(g, { p: juni });
+  }
   const bowlFrames = 108;
   let gap = Infinity, error = 0;
   for (let frame = 0; frame < bowlFrames; frame++) {
     if (frame === 18 && who === 'tansy') dish.sip();
-    if (frame === 45 && who === 'gran') { dish.lap('L'); seated.lean = -.55; }
+    if (frame === 45 && juni) {
+      dish.lap('L'); seated.lean = -.55;
+      reassureJuniper(p, juni);
+    }
+    if (juni) juni.update(dt, { ...seated, lean: frame < 45 ? 0 : .30 });
     p.look = V(2 * Math.sin(frame * .05), .1, p.root.position.z - 1.3);
     p.update(dt, seated);
-    tick(dt);
+    for (const tick of ticks) tick(dt);
+    if (juni) {
+      const palm = p.palm('R');
+      if (frame >= 45) peakSpeed = Math.max(peakSpeed, palm.distanceTo(last) / dt);
+      last.copy(palm);
+    }
     dish.o.updateMatrixWorld();
     local.copy(dish.o.matrixWorld).invert().multiply(p.g.matrixWorld);
     for (let i = 0; i < net.N; i++) {
@@ -60,6 +81,8 @@ async function checkBowl(p) {
       error = Math.max(error, p.palm(side).distanceTo(p.hands[side].p()));
   }
   dish.off();
+  other?.off();
+  if (!(peakSpeed < 1.2)) throw Error('Gran jumped from bowl to sleeve at ' + peakSpeed + ' m/s');
   if (!(gap > .004 && error < .009)) throw Error(who + ' bowl clearance or grip: ' + [gap, error]);
   return { bowlFrames, minBowlGapMm: gap * dish.o.scale.x * 1000, maxGripErrorMm: error * 1000 };
 }
@@ -88,8 +111,9 @@ function checkLanding(p) {
 // On the quilt, the first knee rises before the other one. Run the
 // authored shuffle and curl with the hands still supporting her weight.
 async function checkShuffle(p) {
-  let frames = 0, peak = 0;
+  let frames = 0, peak = 0, step = 0;
   for (const fps of [20, 30, 60]) {
+    let previous;
     const dt = 1 / fps, actor = { p, pos: p.root.position, yaw: Math.PI }, steps = new Set();
     const g = {
       t: 0, audio: { s() {} },
@@ -99,7 +123,12 @@ async function checkShuffle(p) {
           p.update(dt, { pose: actor.pose, ...actor.st });
           this.t += dt;
           for (const f of steps) f(dt);
-          if (this.t > .8) peak = Math.max(peak, p.limbs.clipDepth()['knee in cape'] * p.s);
+          if (this.t > .8) {
+            peak = Math.max(peak, p.limbs.clipDepth()['knee in cape'] * p.s);
+            const palm = p.palm('L');
+            if (previous) step = Math.max(step, previous.distanceTo(palm));
+            previous = palm;
+          }
           frames++;
         }
       }
@@ -117,7 +146,27 @@ async function checkShuffle(p) {
     await g.wait(.9);
   }
   if (!(peak < .002)) throw Error('Knee passed through cape on quilt by ' + peak + ' m');
-  return { frames, maxShuffleDepthMm: peak * 1000 };
+  if (!(step < .12)) throw Error('Supporting hand snapped to knee by ' + step + ' m');
+  return { frames, maxShuffleDepthMm: peak * 1000, maxShuffleStepMm: step * 1000 };
+}
+
+// Sample different breathing phases as Juniper breaks into a laugh in the
+// opening scene. The fingertips cleared her coat even when the cuff didn't.
+function checkLaugh(p) {
+  p.inScene = true;
+  let frames = 0, peak = 0;
+  for (const pose of ['crouch', 'idle']) for (const phase of [0, .69, 1.38, 2.07]) {
+    p.t = phase;
+    p.setFace('laugh');
+    for (let i = -18; i < 50; ++i) {
+      if (i === 0) p.play('laugh', { any: true });
+      p.update(.05, { pose, held: true });
+      if (i >= 0) peak = Math.max(peak, p.limbs.clipDepth()['arm in body'] * p.s);
+      frames++;
+    }
+  }
+  if (!(peak < .002)) throw Error('Laugh folded sleeve into coat by ' + peak + ' m');
+  return { frames, maxSleeveDepthMm: peak * 1000 };
 }
 
 export async function testLimbs() {
@@ -175,5 +224,6 @@ export async function testLimbs() {
   }
   report.push(checkLanding(new Person('tansy')));
   report.push(await checkShuffle(new Person('tansy')));
+  report.push(checkLaugh(new Person('juniper')));
   return report;
 }

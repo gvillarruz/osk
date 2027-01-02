@@ -286,9 +286,9 @@ export class Gfx {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(50, 1, .12, 1600);
     this.grade = {
-      uniforms: { tDiffuse: u(null), uExp: u(1), uSat: u(1.1), uTint: u(new THREE.Color(1, 1, 1)), uVig: u(.35), uT: u(0), uRes: u(new THREE.Vector2(1, 1)), uPaint: u(1), uCrisp: u(0), uCon: u(.10), uSun: u(new THREE.Vector3(.5, .5, 0)), uSunC: u(new THREE.Color(1, .9, .7)), tDepth: u(null), uLens: u(new THREE.Vector4(0, 5, .12, 1600)), uDread: u(0), tSoft: u(null), uDrain: u(0), uSpk: u(new THREE.Vector4(0, 0, 0, 0)), uPool: u(Array.from({ length: 12 }, () => new THREE.Vector4(0, -999, 0, 0))), uIVP: u(new THREE.Matrix4()), uHasZ: u(1) },
+      uniforms: { tDiffuse: u(null), uExp: u(1), uSat: u(1.1), uTint: u(new THREE.Color(1, 1, 1)), uVig: u(.35), uT: u(0), uRes: u(new THREE.Vector2(1, 1)), uPaint: u(1), uCrisp: u(0), uCon: u(.10), uSun: u(new THREE.Vector3(.5, .5, 0)), uSunC: u(new THREE.Color(1, .9, .7)), tDepth: u(null), uLens: u(new THREE.Vector4(0, 5, .12, 1600)), uDread: u(0), tSoft: u(null), uDrain: u(0), uAsh: u(0), uSpk: u(new THREE.Vector4(0, 0, 0, 0)), uPool: u(Array.from({ length: 12 }, () => new THREE.Vector4(0, -999, 0, 0))), uIVP: u(new THREE.Matrix4()), uHasZ: u(1) },
       vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: SAFE + `uniform sampler2D tDiffuse; vec3 tap(vec2 p){ return safe3(texture2D(tDiffuse,p).rgb); } float dh(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float dn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(dh(i),dh(i+vec2(1,0)),f.x),mix(dh(i+vec2(0,1)),dh(i+vec2(1,1)),f.x),f.y); } uniform float uDread,uExp,uSat,uVig,uT,uPaint,uCrisp,uCon;uniform vec3 uTint,uSun,uSunC;uniform vec2 uRes;uniform vec4 uLens;uniform highp sampler2D tDepth;uniform sampler2D tSoft;uniform float uDrain,uHasZ;uniform vec4 uSpk,uPool[12];uniform mat4 uIVP;varying vec2 vUv;
+      fragmentShader: SAFE + `uniform sampler2D tDiffuse; vec3 tap(vec2 p){ return safe3(texture2D(tDiffuse,p).rgb); } float dh(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float dn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(dh(i),dh(i+vec2(1,0)),f.x),mix(dh(i+vec2(0,1)),dh(i+vec2(1,1)),f.x),f.y); } uniform float uDread,uExp,uSat,uVig,uT,uPaint,uCrisp,uCon;uniform vec3 uTint,uSun,uSunC;uniform vec2 uRes;uniform vec4 uLens;uniform highp sampler2D tDepth;uniform sampler2D tSoft;uniform float uDrain,uHasZ,uAsh;uniform vec4 uSpk,uPool[12];uniform mat4 uIVP;varying vec2 vUv;
         float cz(float z){
           float f=uLens.y;
           return clamp((z>f?.9:1.15)*(abs(z-f)-f*.10)/max(z,.3),0.,1.)*uLens.x;
@@ -392,6 +392,14 @@ export class Gfx {
           if(uDread>.002){ float lg=dot(c,vec3(.3,.55,.15)),wm=clamp((c.r-c.b)*2.2,0.,1.); c=mix(c,vec3(lg)*vec3(.72,.62,1.08),uDread*.58*(1.-wm)); vec2 q=(vUv-.5)*vec2(1.,.92); float a=atan(q.y,q.x),s=dn(vec2(cos(a),sin(a))*2.4+vec2(uT*.13,-uT*.21))*.6+dn(q*9.+vec2(-uT*.3,uT*.24))*.4; float e=smoothstep(.30,.74,length(q)+(s-.5)*.34); c*=1.-uDread*e*.93; c+=vec3(.010,.008,.030)*uDread*e; }
           { float gn=clamp((c.g-c.b)*2.2,0.,1.)*clamp((c.g-c.r*.82)*4.,0.,1.); float gl=dot(c,vec3(.3,.6,.1)); c=mix(c,vec3(gl)*vec3(.70,1.06,.36)+c*vec3(.14,.06,.10),gn*smoothstep(.30,.95,c.g)*.55); }
           float pk=max(c.r,max(c.g,c.b)); { float hot=smoothstep(1.1,3.6,pk); vec3 wm=mix(vec3(1.,.97,.9),uSunC/max(uSunC.r,max(uSunC.g,uSunC.b)),.55); c=mix(c,vec3(1.1+.22*log(max(pk,1.)))*wm,hot*.8); } vec3 k=.62+.38*(1.-exp(-max(c-.62,0.)/.38)); c=mix(c,k,step(.62,c));
+          // The last wave takes colour from the whole landscape, including
+          // sky, reflections, lit windows, bloom and the balcony underfoot.
+          // The existing character mask also works without a depth texture.
+          if(uAsh>.001){
+            float scenery=smoothstep(.01,.97,centre.a);
+            float grey=dot(c,vec3(.27,.58,.15));
+            c=mix(c,vec3(grey),uAsh*scenery);
+          }
           vec2 q=vUv-.5; c*=1.-uVig*smoothstep(.25,.95,length(q*vec2(1.,.86))*1.25);
           c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));
           c=clamp(c,0.,1.); c=mix(c,c*c*(3.-2.*c),uCon); c+=(h(floor(vUv*uRes*.5)+.5)-.5)*.014; gl_FragColor=vec4(c,1.); }`

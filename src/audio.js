@@ -148,8 +148,8 @@ export class Audio {
       // Everything being breathed in at once: a long draught that gets narrower and higher, over something very low
       case 'drink': { const d = o.d || 5.5, c = this.c, t = c.currentTime, s = c.createBufferSource(), F = c.createBiquadFilter(), g = c.createGain(), v = .30 * (o.v ?? 1); s.buffer = this.white; s.loop = true; F.type = 'bandpass'; F.Q.value = 2.6; F.frequency.setValueAtTime(190, t); F.frequency.exponentialRampToValueAtTime(980, t + d * .86); F.frequency.exponentialRampToValueAtTime(300, t + d); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + d * .80); g.gain.exponentialRampToValueAtTime(.0005, t + d); s.connect(F); F.connect(g); g.connect(this.out(p, .35)); s.start(t); s.stop(t + d + .05);
         for (const [f, a] of [[58, .22], [87, .12], [61.5, .10]]) { const w = c.createOscillator(), h = c.createGain(); w.type = 'triangle'; w.frequency.setValueAtTime(f * 1.5, t); w.frequency.exponentialRampToValueAtTime(f, t + d * .8); h.gain.setValueAtTime(.0001, t); h.gain.exponentialRampToValueAtTime(a * (o.v ?? 1), t + d * .6); h.gain.exponentialRampToValueAtTime(.0005, t + d); w.connect(h); h.connect(this.out(0, .3)); w.start(t); w.stop(t + d + .05); } break; }
-      // Leaves going, all of them: dry, and drier, and a few small notes falling off the end of things
-      case 'wither': { const v = o.v ?? 1; for (let i = 0; i < 26; i++) { const k = i / 26; this.puff(3400 - 1900 * k + r() * 1500, 1.1, .05 + r() * .12, .055 * v * (1 - k * .55), 'bandpass', 1200 + r() * 900, r() * 1.2 - .6, k * 2.4 + r() * .06); } for (let i = 0; i < 6; i++) this.ring('glock', [86, 83, 81, 78, 74, 71][i], .07 * v * (1 - i * .09), r() - .5, .25 + i * .33); this.puff(520, .8, 2.3, .05 * v, 'bandpass', 160); break; }
+      // The leaves dry and fall away beneath the intake of air.
+      case 'wither': { const v = o.v ?? 1; for (let i = 0; i < 26; i++) { const k = i / 26; this.puff(3400 - 1900 * k + r() * 1500, 1.1, .05 + r() * .12, .055 * v * (1 - k * .55), 'bandpass', 1200 + r() * 900, r() * 1.2 - .6, k * 2.4 + r() * .06); } this.puff(520, .8, 2.3, .05 * v, 'bandpass', 160); break; }
       // One flower deciding to
       case 'unfold': for (let i = 0; i < 5; i++) this.puff(1500 + i * 420, 2.4, .10, .05, 'bandpass', 2300 + i * 500, i * .2 - .4, i * .16); [2, 4, 6, 9].forEach((k, i) => { this.ring('box', this.m.tone(k, 74), .22 + i * .04, i * .3 - .45, .35 + i * .24); this.tone(hz(this.m.tone(k, 74)), 1.6, .018, 'sine', 0, 0, .9, .4 + i * .24); }); break;
       // Grass and flowers coming up, outwards from where you are: harps running up, and under them a great soft rustle
@@ -168,26 +168,39 @@ export class Audio {
         this.tone(103, .69, .12 * v, 'sine', 41, p, .18, .054);
         break;
       }
+      case 'mothBreath':
       case 'lampDraw': {
-        // Glass and air being drawn inward. Each side narrows towards the
-        // beacon as the ring of moths contracts, then stops at the blackout.
-        const u = clamp(o.progress ?? 0), v = (.25 + u * u) * (o.v ?? 1);
+        // A single sustained breath. The wings exhale outwards, the lamp
+        // pulls air in until it cuts out. Neither has a pitched attack.
+        const draw = k === 'lampDraw', c = this.c, t = c.currentTime;
+        const d = draw ? 1.9 : 1.72 * (o.slow || 1);
         for (const side of [-1, 1]) {
-          const pan = side * (.82 - .75 * u);
-          this.puff(490 + u * 870, 2.4, .40, .095 * v, 'bandpass', 840 + u * 1050, pan);
-          this.puff(2100 + r() * 1500, 5, .23, .036 * v, 'bandpass', 5500, pan, .035);
+          const air = c.createBufferSource(), filter = c.createBiquadFilter(), level = c.createGain();
+          air.buffer = this.white;
+          air.loop = true;
+          filter.type = 'bandpass';
+          filter.Q.value = draw ? .86 : 1.35;
+          const f = draw ? 640 : 255;
+          filter.frequency.setValueAtTime(f + side * 28, t);
+          filter.frequency.exponentialRampToValueAtTime(draw ? 190 : 365, t + d * .40);
+          filter.frequency.exponentialRampToValueAtTime(draw ? 110 : 96, t + d);
+          const v = (o.v ?? 1) * (draw ? .32 : .24);
+          level.gain.setValueAtTime(0, t);
+          level.gain.linearRampToValueAtTime(v * .58, t + d * .16);
+          level.gain.linearRampToValueAtTime(v, t + d * (draw ? .89 : .38));
+          level.gain.linearRampToValueAtTime(0, t + d);
+          air.connect(filter).connect(level).connect(this.out(p + side * .36));
+          air.start(t, side < 0 ? .04 : .67);
+          air.stop(t + d + .01);
         }
+        if (!draw) this.puff(1120, .72, d * .46, .048 * (o.v ?? 1), 'bandpass', 230, p, d * .27);
         break;
       }
       case 'lampOut': {
-        // The lamp casing ticks as the light pinches off, with a short
-        // reflection from the other side of the tower and a low air thump.
-        this.puff(3400, 1.9, .095, .18, 'bandpass', 1100, -.16);
-        this.tone(1740, .55, .042, 'sine', 1660, -.14, .48);
-        this.tone(2823, .34, .021, 'sine', 2800, .28, .4, .027);
-        this.puff(155, .7, .96, .47, 'lowpass', 46, 0, .028);
-        this.tone(95, 1.2, .16, 'sine', 32, 0, .3, .036);
-        this.puff(1800, 1.6, .24, .041, 'bandpass', 650, .46, .165);
+        const v = o.v ?? 1;
+        this.puff(880, 1.1, .095, .14 * v, 'bandpass', 250, -.16);
+        this.puff(155, .7, .96, .47 * v, 'lowpass', 46, .12, .028);
+        this.tone(95, .83, .14 * v, 'sine', 32, 0, .3, .036);
         break;
       }
       case 'beat': { const v = o.v ?? 1; this.puff(95, .5, 1.1, .75 * v, 'lowpass', 45, p); this.puff(420, .6, .9, .20 * v, 'bandpass', 130, p); this.tone(52, .9, .26 * v, 'sine', 30, p, .3); break; }

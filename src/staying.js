@@ -62,7 +62,7 @@ export async function tooBig(g, lc) {
   const palm = V(), outward = V();
   P.reach('L', () => osk.nose.localToWorld(palm.set(-.119, -.060, -.080)), {
     n: () => outward.set(-.56, -.45, -.48).transformDirection(osk.nose.matrixWorld),
-    f: V(0, 1, 0), up: -.45, rate: 9
+    f: V(0, 1, 0), up: -.45, rate: 4.4, back: 5
   });
   g.camFn((p, l, k, tt) => { const m = hd().lerp(nose(), .5), e = ease.io(clamp(tt / 6)); p.copy(mt(lerp(.75, .45, e) * (tall ? .3 : 1), lerp(2.05, 1.85, e) + (tall ? .55 : 0), lerp(-3.1, -2.7, e) * (tall ? 1.55 : 1))); l.copy(m).add(V(0, .10, 0)); if (tall) l.lerp(osk.J.head.getWorldPosition(V()), .30); }, 60, tall ? 60 : 48, tall ? 56 : 44); g.cam.shot.low = 1; await g.wait(1.3); await g.say('Tansy', 'Somebody’s got to mind the lamp. If it stays lit, I can find my way back.', 'brave'); osk.mood = 'tender'; await g.wait(.7); g.oskV('purr', { v: .9 }); await g.say('Osk', 'Ohhhsk.', 'calm'); await g.wait(.5); P.setFace('soft'); await g.say('Tansy', 'I’ll bring her home, Osk. You’ll see.', 'tender'); await g.wait(.8);
   P.letGo(); P.gaze = null; pl.st = {}; P.setFace('brave'); S.look = 0; S.pose = 'stand'; S.x = -9.5; S.z = 2; S.y = -1.3; g.oskV('hm', { v: .7 }); await g.wait(.75); delete auto.boarding; nw.r.rotation.z = 0;

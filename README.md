@@ -103,6 +103,12 @@ and the handover from fixed views to long flights.
 
     await (await import('./tests/review.js')).testReview({ full: true })
 
+For a WebGL check, open the scene list and run the following. It holds
+the cloud field still while shifting the camera grid across 20 frames.
+It checks for gaps between grid levels and unwanted brightness changes.
+
+    (await import('./tests/clouds.js')).testClouds(window.__game.gfx.r)
+
 ## Controls
 
 | | Keyboard and mouse | Gamepad | Touch |

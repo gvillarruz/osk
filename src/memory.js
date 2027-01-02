@@ -132,7 +132,12 @@ export class Moment {
       #ifdef MOVES
       uniform highp sampler2D tM; attribute vec3 aN,aW;
       #endif
-      void main(){ float hy=clamp(position.y/uH,0.,1.),k=clamp(uK*2.05-hy*.22-aR.x*.83,0.,1.),e=k*k*k*(k*(k*6.-15.)+10.),set=smoothstep(.70,1.,uK),go=clamp(uGo*1.5-aR.y*.5,0.,1.); vec3 p=position; float w=aR.z*6.283;
+      void main(){ float hy=clamp(position.y/uH,0.,1.);
+      // Lead with the low lights. Stagger the upper contours so a few
+      // points reach the silhouette well before the faces come into focus.
+      float delay=.23*hy+.24*aR.x;
+      float k=clamp((uK-delay)/.53,0.,1.);
+      float e=k*k*(3.-2.*k),set=smoothstep(.64,.98,uK),go=clamp(uGo*1.5-aR.y*.5,0.,1.); vec3 p=position; float w=aR.z*6.283;
       #ifdef MOVES
       p+=aW.x*texelFetch(tM,ivec2(int(aN.x+.5),0),0).xyz+aW.y*texelFetch(tM,ivec2(int(aN.y+.5),0),0).xyz+aW.z*texelFetch(tM,ivec2(int(aN.z+.5),0),0).xyz;
       #else
@@ -140,7 +145,7 @@ export class Moment {
       #endif
       // To begin with it is only dust, hanging all across the dark with nothing to say. Then some of it starts to lean one way; it comes in from everywhere, in long slow arms, and for a while there is
       // a shape in it that might be anybody
-      float R=1.1+sqrt(aR.w)*6.4; vec3 far=vec3(cos(w)*R,-.10+aR.y*4.1+.9*sin(w*2.+aR.x*9.),sin(w)*R*.52)*uSp; far+=vec3(sin(uTime*.23+aR.y*17.),.6*sin(uTime*.31+aR.x*23.),cos(uTime*.19+aR.w*19.))*.34*uSp; float s=(1.-e)*(.45+aR.x*.75)+uK*.0; p+=(vec3(vn(vec2(aR.x*90.,uTime*.5)),vn(vec2(aR.y*90.,uTime*.45+7.)),vn(vec2(aR.z*90.,uTime*.5+3.)))-.5)*(1.-set)*.62*uSp; p=mix(far,p,e); p.xz=mat2(cos(s),-sin(s),sin(s),cos(s))*p.xz;
+      float R=1.1+sqrt(aR.w)*6.4; vec3 far=vec3(cos(w)*R,-.10+aR.y*4.1+.9*sin(w*2.+aR.x*9.),sin(w)*R*.52)*uSp; far+=vec3(sin(uTime*.23+aR.y*17.),.6*sin(uTime*.31+aR.x*23.),cos(uTime*.19+aR.w*19.))*.34*uSp; float s=(1.-e)*(.45+aR.x*.75); p+=(vec3(vn(vec2(aR.x*90.,uTime*.5)),vn(vec2(aR.y*90.,uTime*.45+7.)),vn(vec2(aR.z*90.,uTime*.5+3.)))-.5)*(1.-set)*.62*uSp; p=mix(far,p,e); p.xz=mat2(cos(s),-sin(s),sin(s),cos(s))*p.xz;
       // A few never quite settle. They come away at the edges, drift up, and are drawn back in again
       float loose=smoothstep(.955,1.,aR.x),cy=fract(uTime*(.10+.08*aR.w)+aR.w*7.),fl=vn(vec2(p.y*2.2-uTime*.5,p.x*1.7+aR.z*2.))-.5; p+=vec3(sin(uTime*1.3+aR.x*400.),cos(uTime*1.1+aR.y*50.),sin(uTime*.9+aR.z*60.))*(.0022+.03*(1.-e)); p+=loose*vec3(fl*.9*cy+.10*sin(w+cy*5.),cy*.62,.10*cos(w+cy*4.));
       p.y+=go*go*(1.6+aR.w*2.4); p.xz+=vec2(sin(w+go*3.),cos(w+go*2.))*go*(.5+aR.x); vec4 v=viewMatrix*modelMatrix*vec4(p,1.);
@@ -159,10 +164,49 @@ export class Moment {
   }
   // Two seconds, there and back again, slowing at either end as if it were being held on to
   play(dt) { const { M, F, mv, ms, mt } = this, L = F - 1.001; this.t += dt / STEP / L * .80; const w = this.t % 2, u = w < 1 ? w : 2 - w, q = lerp(u, u * u * (3 - 2 * u), .8) * L, i = Math.min(F - 2, q | 0), f = q - i, a = i * M * 3, b = a + M * 3, D = mt.image.data; for (let j = 0; j < M; j++) for (let k = 0; k < 3; k++) D[j * 4 + k] = (mv[a + j * 3 + k] * (1 - f) + mv[b + j * 3 + k] * f) * ms; mt.needsUpdate = true; }
-  update(dt) { this.o.visible = this.want > 0; if (!this.want) return; if (this.mv) this.play(dt); this.u.uK.value = this.k = Math.min(1, this.k + dt / this.sec); if (this.p1 && this.m < 1) { this.m = Math.min(1, this.m + dt / 2.1); const e = ease.io(this.m); this.o.rotation.y = this.yaw * e; this.o.position.lerpVectors(this.p0, this.p1, e); this.o.position.y += Math.sin(e * Math.PI) * .5; const z = lerp(this.s0, this.s1, e); this.o.scale.setScalar(z); this.u.uDot.value = this.dot * z; this.u.uOp.value = lerp(1, .56, e); } if (this.gone) { this.u.uGo.value += dt / this.gone; if (this.u.uGo.value > 1.05) this.drop(); } }
+  // A seek completes assembly and placement. Keep the gesture on its
+  // current frame, including a capture that has just been decoded.
+  settle() { this.update(0, true); }
+  update(dt, settle = false) {
+    this.o.visible = this.want > 0;
+    if (!this.want) return;
+    if (this.gone && this.g.skipping) return this.drop();
+    if (this.mv) this.play(dt);
+    this.u.uK.value = this.k = settle ? 1 : Math.min(1, this.k + dt / this.sec);
+    if (this.p1 && this.m < 1) {
+      this.m = settle ? 1 : Math.min(1, this.m + dt / 2.1);
+      const e = ease.io(this.m);
+      this.o.rotation.y = this.yaw * e;
+      this.o.position.lerpVectors(this.p0, this.p1, e);
+      this.o.position.y += Math.sin(e * Math.PI) * .5;
+      const z = lerp(this.s0, this.s1, e);
+      this.o.scale.setScalar(z);
+      this.u.uDot.value = this.dot * z;
+      this.u.uOp.value = lerp(1, .56, e);
+    }
+    if (this.gone) {
+      this.release += dt;
+      this.u.uGo.value = clamp(this.release / this.gone);
+      if (this.release >= this.gone) this.drop();
+    }
+  }
   show() { this.want = 1; return this; }
   // Make room for the next one
   aside(p, s, yaw = 0) { this.yaw = yaw; this.p1 = p; this.s1 = Math.min(s, this.lim * .92); }
-  go(sec = 2.6) { this.gone ||= sec; }
-  drop() { this.g.off(this.f); this.o.removeFromParent(); this.o.geometry.dispose(); }
+  // The same clock handles the first release and the two delayed ones.
+  // No pending callbacks survive a cut or a skip.
+  go(sec = 2.6, delay = 0) {
+    if (this.gone || this.dropped) return;
+    if (this.g.skipping) return this.drop();
+    this.gone = sec;
+    this.release = -delay;
+  }
+  drop() {
+    if (this.dropped) return;
+    this.dropped = true;
+    this.want = 0;
+    this.g.off(this.f);
+    this.o.removeFromParent();
+    this.o.geometry.dispose();
+  }
 }
