@@ -56,6 +56,20 @@ export async function testEmbrace() {
       for (let i = 0; i < 36; i++) p.update(dt, { pose: a.pose, held: true });
     }
     let done = false, frames = 0, peak = 0, gap = 0, clearance = Infinity;
+    const wrists = new Map();
+    let jump = 0, twist = 0;
+    function sample(p) {
+      for (const k of ['L', 'R']) {
+        const palm = p.palm(k).sub(p.J['arm' + k].getWorldPosition(V()));
+        const wrist = p.J['hand' + k], prev = wrists.get(wrist);
+        if (prev) {
+          jump = Math.max(jump, palm.distanceTo(prev.palm));
+          twist = Math.max(twist, wrist.quaternion.angleTo(prev.rotation));
+        }
+        wrists.set(wrist, { palm, rotation: wrist.quaternion.clone() });
+      }
+    }
+    if (!lift) for (const a of actors) sample(a.p);
     const action = family ? familyHug(g, V()) : lift ? swing(g, juni, pl, V(), Math.PI) : rescueHug(g, () => g.wait(1.5));
     action.then(() => { done = true; });
     while (!done && frames < 180) {
@@ -66,20 +80,26 @@ export async function testEmbrace() {
       for (const a of actors) a.p.root.updateMatrixWorld(true);
       for (const a of actors) {
         const p = a.p, head = p.headM.getWorldPosition(V());
+        if (!lift) sample(p);
         for (const b of actors) if (b !== a) {
           const q = b.p;
           clearance = Math.min(clearance, head.distanceTo(q.headM.getWorldPosition(V())) - p.o.HR * p.s - q.o.HR * q.s);
           peak = Math.max(peak, a.probes.L(q), a.probes.R(q));
         }
-        if (frames >= 30 && frames < 48) for (const k of ['L', 'R']) gap = Math.max(gap, p.palm(k).distanceTo(p.hands[k].p()));
+        // Keep measuring the spin through the descent, when the distance
+        // between Juniper's shoulders and Tansy's waist is greatest.
+        if (lift ? frames * dt >= .56 : frames >= 30 && frames < 48) for (const k of ['L', 'R']) gap = Math.max(gap, p.palm(k).distanceTo(p.hands[k].p()));
       }
       frames++;
       // Allow the scene promises (including the two simultaneous approaches) to resume.
       await new Promise(resolve => setTimeout(resolve, 0));
     }
     if (!done || updates.size || waits.size || actors.some(a => a.held || a.p.hands.L || a.p.hands.R)) throw Error(name + ' failed to release');
+    if (lift && actors.some(({ p }) => p.hl.L || p.hl.R || p.hw.L || p.hw.R)) throw Error('Swing grips survived cut to grass');
     if (!(peak < .005 && clearance > 0 && gap < .012)) throw Error(name + ' contact failure ' + JSON.stringify({ peak, clearance, gap }));
-    report.push({ name, frames, maxDepthMm: peak * 1000, maxHoldGapMm: gap * 1000, minHeadClearanceMm: clearance * 1000 });
+    if (!(jump < .095 && twist < 1.35)) throw Error(name + ' abrupt reach ' + [jump, twist]);
+    report.push({ name, frames, maxDepthMm: peak * 1000, maxHoldGapMm: gap * 1000, minHeadClearanceMm: clearance * 1000,
+      ...(lift ? {} : { maxPalmStepMm: jump * 1000, maxWristDegrees: twist * 180 / Math.PI }) });
   }
   // Deliberately put a pointing hand inside the other actor's jacket.
   // A test with no initial penetration would pass even with the solver off.

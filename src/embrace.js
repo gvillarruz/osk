@@ -41,14 +41,16 @@ export function embrace(a, over, pose = 'hug') {
 
 // A final half step. The hands are already coming up as the feet move. On the way
 // out, keep the shoulders turned until the sleeves have cleared each other.
-function step(g, a, x, z, yaw, duration) {
+function step(g, a, x, z, yaw, duration, arms) {
   const start = a.pos.clone(), y0 = a.yaw, turn = angDiff(y0, yaw);
   const forward = -(x - start.x) * Math.sin(yaw) - (z - start.z) * Math.cos(yaw);
   const stride = clamp(forward / a.p.s, -.34, .34), over = a.st.over;
   let t = 0;
+  arms?.(0);
   return g.until(dt => {
     if (g.skipping) return true;
     t = Math.min(1, t + dt / duration);
+    arms?.(t);
     const e = smooth(0, 1, t);
     a.pos.x = lerp(start.x, x, e); a.pos.z = lerp(start.z, z, e);
     a.yaw = a.yawT = y0 + turn * e;
@@ -60,18 +62,45 @@ function step(g, a, x, z, yaw, duration) {
   });
 }
 
+// Open the elbows first, then let the palms find the fabric. On the
+// back-step the hands peel away before the shoulders go out of reach.
+export function cradle(actors, leaving = false) {
+  const arms = actors.flatMap(a => ['L', 'R'].map(k => {
+    const h = a.p.hands[k], from = a.p.cur, arm = 'a' + k;
+    h.wrap = true;
+    h.rate = 24;
+    return {
+      h, k, arm, over: a.st.over, s: k === 'L' ? -1 : 1,
+      pitch: from[arm] ?? 0, spread: from[arm + 'z'] ?? 0,
+      turn: from[arm + 'y'] ?? 0, bend: from['f' + k] ?? .2
+    };
+  }));
+  return t => {
+    const close = leaving ? 1 - t : t;
+    for (const { h, k, arm, over, s, pitch, spread, turn, bend } of arms) {
+      const u = close - (k === 'R' ? .04 : 0);
+      h.w = leaving ? smooth(.22, .86, u) : smooth(.02, .71, u);
+      const lift = smooth(.02, .86, u), w = leaving ? 1 : smooth(0, .68, u);
+      over[arm] = lerp(pitch, .06 + .83 * lift, w);
+      over[arm + 'z'] = lerp(spread, s * (.18 + .43 * Math.sin(Math.PI * lift)), w);
+      over[arm + 'y'] = lerp(turn, s * (.06 + .22 * lift), w);
+      over['f' + k] = lerp(bend, .21 + .46 * lift, w);
+    }
+  };
+}
+
 export async function rescueHug(g, line) {
   const { pl, juni } = g, dx = pl.pos.x - juni.pos.x, dz = pl.pos.z - juni.pos.z;
-  const yaw = Math.atan2(dx, dz), at = (d, t) => step(g, pl, juni.pos.x + Math.sin(yaw) * d, juni.pos.z + Math.cos(yaw) * d, yaw, t);
+  const yaw = Math.atan2(dx, dz), at = (d, t, out) => step(g, pl, juni.pos.x + Math.sin(yaw) * d, juni.pos.z + Math.cos(yaw) * d, yaw, t, cradle([pl, juni], out));
   juni.yaw = juni.yawT = yaw + Math.PI;
   const lean = () => ({ sz: .20, hz: .04, nz: .34, ny: .68, nx: .085, sx: .035 });
   const leave = [embrace(pl, lean()), embrace(juni, lean(), 'kneelhug')];
   // Tansy's palms on the scarf, Juniper's lower down, below the cape.
-  hold(pl.p, juni.p, { L: [1.04, .81, .012, .04], R: [-.865, .81, .011, -.06], up: .28, wrap: .24, rate: 9 });
-  hold(juni.p, pl.p, { L: [1.16, .19, .038], R: [-1.14, .21, .029], up: -.80, wrap: .24, rate: 9 });
+  hold(pl.p, juni.p, { L: [1.04, .81, .012, .04], R: [-.865, .81, .011, -.06], up: .28, wrap: .24 });
+  hold(juni.p, pl.p, { L: [1.16, .19, .038], R: [-1.14, .21, .029], up: -.80, wrap: .24 });
   await at(.246, .58);
   await line();
-  await at(.68, .72);
+  await at(.68, .78, true);
   leave.forEach(release => release());
 }
 
@@ -84,15 +113,16 @@ export async function familyHug(g, gp) {
   ];
   // Stagger all six elbows. The sisters meet across the back of the group,
   // leaving the outside shoulders clear for Gran.
-  hold(gran.p, pl.p, { L: [.91, .84, .037, -.14], up: -.32, wrap: .24, rate: 8 });
-  hold(gran.p, juni.p, { R: [-1.06, .58, .03], up: -.49, wrap: .31, rate: 8 });
-  hold(pl.p, gran.p, { R: [-1.12, .29, .007], up: -.8, wrap: .24, rate: 8 });
-  hold(pl.p, juni.p, { L: [1.10, .13, .029, -.08], up: -.6, wrap: .24, rate: 8 });
-  hold(juni.p, gran.p, { L: [1.15, .73, .009, -.16], up: .13, wrap: .24, rate: 8 });
-  hold(juni.p, pl.p, { R: [-1.02, .75, .006, -.42], up: .1, wrap: .24, rate: 8 });
-  await Promise.all([step(g, pl, gp.x + .15, gp.z + .24, .43, .7), step(g, juni, gp.x - .184, gp.z + .246, -.34, .76)]);
+  hold(gran.p, pl.p, { L: [.91, .84, .037, -.14], up: -.32, wrap: .24 });
+  hold(gran.p, juni.p, { R: [-1.06, .58, .03], up: -.49, wrap: .31 });
+  hold(pl.p, gran.p, { R: [-1.12, .29, .007], up: -.8, wrap: .24 });
+  hold(pl.p, juni.p, { L: [1.10, .13, .029, -.08], up: -.6, wrap: .24 });
+  hold(juni.p, gran.p, { L: [1.15, .73, .009, -.16], up: .13, wrap: .24 });
+  hold(juni.p, pl.p, { R: [-1.02, .75, .006, -.42], up: .1, wrap: .24 });
+  const family = [pl, juni, gran];
+  await Promise.all([step(g, pl, gp.x + .15, gp.z + .24, .43, .7), step(g, juni, gp.x - .184, gp.z + .246, -.34, .76, cradle(family))]);
   await g.wait(2.5);
-  await Promise.all([step(g, pl, gp.x + .25, gp.z + .60, .41, .68), step(g, juni, gp.x - .52, gp.z + .54, -.74, .74)]);
+  await Promise.all([step(g, pl, gp.x + .25, gp.z + .60, .41, .78), step(g, juni, gp.x - .52, gp.z + .54, -.74, .86, cradle(family, true))]);
   leave.forEach(release => release());
 }
 // How the arms of everybody here are getting on: how short each hand falls, and how far into anybody else it is. For checking

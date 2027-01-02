@@ -37,7 +37,8 @@ export const HV = `{
   float flutter=sin(uTime*6.2-5.*along+lk.x*7.);
   float wet=uSoak*freeEnd, swing=freeEnd*(1.-.46*uSoak);
   vec3 drift=uSwH;
-  drift.x*=.84;
+  // Even in a sudden crosswind the bob cannot travel a whole head radius.
+  drift.x=clamp(drift.x*.84,-.56*uHr.y,.56*uHr.y);
   drift.z=clamp(drift.z,-.054,.16);
   drift.y=clamp(drift.y,-.058,.12);
   drift*=mix(.50,1.,tail);
@@ -47,11 +48,15 @@ export const HV = `{
   // Rotate around the crown. Locks on opposite sides of the part trail in
   // opposite directions. Keep bangs close to the brow and all roots fixed.
   vec3 offset=position-vec3(0.,uHr.x,0.);
+  // Let an inward gust slide a lock around the scalp. The same bend
+  // drives the ink silhouette and the coloured mesh, from a fixed root.
+  float inward=min(0.,dot(offset,drift))/max(dot(offset,offset),.004);
+  drift-=.84*inward*offset;
   drift+=cross(uTurn,offset)*mix(.35,1.,tail);
   transformed+=drift*swing;
   transformed+=vec3(.013*gust,.009*flutter,.009*gust+.005*flutter)*swing*uFl;
   transformed.y-=wet*(.016+.010*fract(lk.x*7.3));
-  transformed.xz*=1.-wet*(.035+.10*smoothstep(.16,-.02,position.y));
+  transformed.xz*=1.-wet*(.035+.10*(1.-smoothstep(-.02,.16,position.y)));
   vLk=lk; vHq=position;
 }`;
 export const HP = `{ float id=floor(vLk.x*600.+.5)/600.,z=vLk.z,u=vLk.w,hy=(vHq.y-uHr.x)/uHr.y; if(id>0.){ float fz=max(fwidth(z),.0005),near=1.-smoothstep(.10,.26,fz);
@@ -187,14 +192,14 @@ export function juniperHair(h) {
     h.piece(A([s * 1.46, 1.02, 1.32], [s * 1.80, 1.42, 1.40], [s * 1.94, 1.90, 1.36], [s * 1.80, 2.30, 1.22], [s * 1.62, 2.62, 1.14], [s * 1.70, 2.88, 1.26]), .19, .08, { v0: .16, sw: .50, m: .40, fk: [[s, .46, .92, .15, .55]] });
     { const q = s > 0 ? 1 : .55; h.piece(A([s * 2.10, .70, 1.38], [s * 2.36, 1.14, 1.50], [s * 2.46, 1.62, 1.55], [s * 2.40, 2.06, 1.54], [s * 2.24, 2.40, 1.56 + .06 * q], [s * 2.08, 2.56, 1.62 + .12 * q], [s * 1.98, 2.54, 1.70 + .16 * q]), .22, .08, { v0: .26, sw: .60, m: .40, p: 1.9, s: 28, fk: [[-s, .48, .90, .16, .5]] }); }
     // The long lock beside her face, turning out at the jaw
-    h.piece(A([s * .58 + .06, .30, 1.17], [s * .98, .74, 1.32], [s * 1.17, 1.22, 1.33], [s * 1.28, 1.68, 1.15], [s * 1.34, 1.98, 1.06], [s * 1.46, 2.18 + s * .06, 1.10], [s * 1.67, 2.28 + s * .06, 1.19]), .122, .056, { v0: .18, sw: .52, m: .37, p: 1.45, s: 30, fk: [[-s, .44, .76, .095, .44], [s, .56, .85, .09, .30]] });
+    h.piece(A([s * .58 + .06, .30, 1.17], [s * .98, .74, 1.32], [s * 1.23, 1.22, 1.30], [s * 1.34, 1.68, 1.14], [s * 1.34, 1.98, 1.06], [s * 1.46, 2.18 + s * .06, 1.10], [s * 1.67, 2.28 + s * .06, 1.19]), .122, .056, { v0: .18, sw: .52, m: .37, p: 1.45, s: 30, fk: [[-s, .44, .76, .095, .44], [s, .56, .85, .09, .30]] });
     // A little one before the ear
     h.piece(A([s * .92, .60, 1.16], [s * 1.20, 1.02, 1.25], [s * 1.30, 1.40, 1.17], [s * 1.27, 1.74, 1.08], [s * 1.34, 2.02, 1.08]), .095, .045, { v0: .10, sw: .16, m: .35 });
   }
   // Down the back
   for (const [a, w, v, q] of [[PI - .40, .38, .16, 0], [PI + .40, .38, .22, 0], [PI, .46, .26, .03]]) h.piece(A([a * (q ? 0 : 1), q ? .16 : .03, 1.20 + q], ...(q ? [[PI, .10, 1.27]] : []), [a, .46, 1.41 + q], [a, 1.02, 1.51 + q], [a, 1.52, 1.54], [lerp(a, PI, .5), 2.00, 1.44], N((a - PI) * .3, -.72, 1.14), N(0, -.90, 1.08)), w, .11, { v0: v, v1: .24, sw: .10, m: .58, p: 2.4, r0: .6 });
   // The fringe, swept both ways from the parting in broad curves
-  for (const [a, k, e, r, w, v, f] of [[-1.00, -.20, 1.86, 1.15, .23, .16, 0], [-.66, -.26, 1.60, 1.155, .27, .24, 1], [-.28, -.46, 1.36, 1.11, .29, .18, 0], [.02, -.30, 1.26, 1.11, .24, .28, 0], [.92, .20, 1.72, 1.155, .24, .16, 0], [.53, .23, 1.28, 1.13, .26, .24, -1]]) { const d = a - p0; h.piece(A([p0 + d * .06, .15, 1.15], [p0 + d * .46, .44, 1.285], [p0 + d * .84, .82, 1.310], [p0 + d * 1.0, lerp(.82, e, .60), 1.235], [a + k * .55, lerp(.82, e, .86), 1.165], [a + k, e, r + .02]), w, .068, { v0: v, v1: .32, sw: .26, m: .38, p: 1.55, rt: .40, fk: f ? [[f, .48, .86, .13, .5, 0]] : null }); }
+  for (const [a, k, e, r, w, v, f] of [[-1.09, -.19, 1.82, 1.13, .218, .16, 0], [-.77, -.27, 1.47, 1.12, .25, .24, 1], [-.28, -.46, 1.36, 1.11, .29, .18, 0], [.02, -.30, 1.26, 1.11, .24, .28, 0], [1.065, .21, 1.69, 1.12, .21, .16, 0], [.63, .27, 1.385, 1.13, .265, .24, -1]]) { const d = a - p0; h.piece(A([p0 + d * .06, .15, 1.15], [p0 + d * .46, .44, 1.285], [p0 + d * .84, .82, 1.310], [p0 + d * 1.0, lerp(.82, e, .60), 1.235], [a + k * .55, lerp(.82, e, .86), 1.165], [a + k, e, r + .02]), w, .068, { v0: v, v1: .32, sw: .26, m: .38, p: 1.55, rt: .40, fk: f ? [[f, .48, .86, .13, .5, 0]] : null }); }
   // An inner sweep from the part, covering the hard edge of the hairline.
   h.piece(A([.4,.28,1.17], [.25,.62,1.22], [.12,.86,1.19], [-.14,1.06,1.18], [-.55,1.24,1.12]),
     .25, .064, { v0: .14, v1: .24, sw: .14, m: .55, rt: .2 });
@@ -210,9 +215,9 @@ export function juniperHair(h) {
   }
   // Fine tapered pieces split away from the thicker swept fringe.
   for (const s of [-1,1]) {
-    h.piece(A([s*.82,.70,1.19], [s*1.08,1.07,1.33], [s*1.11,1.32,1.26],
-      [s*1.04,1.56,1.16], [s*1.12,1.76 + s*.06,1.12]),
-      .069, .035, { v0: .22, sw: .29, m: .25, p: 1.2, n: 8, s: 16 });
+    h.piece(A([s*.75,.70,1.19], [s*.935,1.07,1.245], [s*1.05,1.32,1.198],
+      [s*1.21,1.56,1.13], [s*1.24,1.76 + s*.06,1.09]),
+      .103, .036, { v0: .22, sw: .29, m: .25, p: 1.2, n: 8, s: 16 });
   }
   h.piece(A([.25,.55,1.19], [.12,.78,1.24], [-.01,1.03,1.25], [-.28,1.17,1.15], [-.37,1.26,1.09]),
     .094, .043, { v0: .21, sw: .16, n: 8, s: 16, m: .30, p: 1.45 });

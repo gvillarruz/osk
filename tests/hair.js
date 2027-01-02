@@ -51,3 +51,50 @@ export function testHair() {
     return { who, frames: 1, probes, minCrownMm: crown * radius * 1000 };
   });
 }
+
+// Exercise the assembled strands. The local floor must follow the set
+// when the actor sits well above sea level or the deck rolls beneath her.
+export function testTrails() {
+  const p = new Person('juniper'), [braid, left, right] = p.strands.map(q => q.S);
+  const inv = p.g.matrixWorld.clone(), here = V(), tip = V(), dt = 1 / 30;
+  p.root.position.set(4, 18, -3);
+  p.t = 2; p.ph = .24; p.sT = 99; p.blinkT = 99;
+  let frames = 0, gap = Infinity, low = Infinity, step = 0;
+  function play(pose, count, turn, wind) {
+    p.wv.set(wind, 0, .001);
+    for (let i = 0; i < count; i++) {
+      p.root.rotation.y += turn * dt;
+      p.root.rotation.z = pose === 'sit' ? .19 * Math.sin(i * .15) : 0;
+      p.update(dt, { pose, speed: 0, flat: true, yawRate: turn });
+      inv.copy(p.g.matrixWorld).invert();
+      for (const s of [braid, left, right]) {
+        for (let j = 1; j <= s.n; j++) {
+          const pt = s.P[j];
+          if (Math.abs(pt.distanceTo(s.P[j - 1]) - s.L * p.s) > 1e-5) throw Error('Stretched strand');
+          low = Math.min(low, here.copy(pt).applyMatrix4(inv).y);
+          if (turn && j >= 2 && s !== braid) for (let k = 2; k <= braid.n; k++) {
+            gap = Math.min(gap, pt.distanceTo(braid.P[k]) / p.s);
+          }
+        }
+      }
+      here.copy(braid.P[braid.n]).applyMatrix4(inv);
+      if (pose === 'lie' && i > 0) step = Math.max(step, here.distanceTo(tip));
+      tip.copy(here);
+      frames++;
+    }
+  }
+  play('idle', 21, 0, 5);
+  play('idle', 21, 0, -5);
+  if (braid.wd.x > -.85) throw Error('Wind stayed stuck after reversing');
+  play('idle', 45, 6, 0);
+  play('idle', 45, -6, 0);
+  play('sit', 44, 0, 0);
+  play('lie', 40, 0, 0);
+  for (const s of [left, right]) {
+    const width = here.set(1, 0, 0).applyQuaternion(s.bones.at(-1).quaternion);
+    if (Math.abs(width.y) > .05) throw Error('Scarf edge turned through the floor');
+  }
+  if (!(low > .025 && step < .23)) throw Error('Strands crossed the floor or snapped into place');
+  if (!(gap > .055)) throw Error('Scarf crossed the braid in a turn');
+  return { who: p.who, frames, clearance: gap, lowestLink: low, largestStep: step };
+}

@@ -1,6 +1,6 @@
 // The Long Field: where the story starts, last summer, and where it ends. Two sisters running down a hill for no reason at all.
 import * as THREE from 'three';
-import { hold, embrace } from './embrace.js';
+import { hold, embrace, cradle } from './embrace.js';
 import { U, toon, mesh, merge, place, box, ball, cyl, paint, tube, glowSprite } from './gfx.js';
 import { angDiff, V, clamp, lerp, damp, smooth, hyp, ease, rng, TAU, dampAng } from './util.js';
 import { heightAt } from './terrain.js';
@@ -106,13 +106,16 @@ async function swing(g, by, who, at, yaw) {
   const release = [embrace(A, a), embrace(B, b, 'cling')];
   const ra = A.p.root.rotation, rb = B.p.root.rotation, oa = ra.order, ob = rb.order;
   ra.order = rb.order = 'YXZ'; B.st.air = 1;
-  const catchHold = { L: [1.16, .302, .026, .17], R: [-1.03, .275, .037, .08], wrap: .24, rate: 10, up: -.56 };
+  const catchHold = { L: [1.16, .302, .026, .17], R: [-1.03, .275, .037, .08], wrap: .24, up: -.56 };
   hold(A.p, B.p, catchHold);
-  hold(B.p, A.p, { L: [1.05, .76, .01, -.1], R: [-.84, .79, .01, -.22], wrap: .24, rate: 10, up: .22 });
+  hold(B.p, A.p, { L: [1.05, .76, .01, -.1], R: [-.72, .79, .01, -.22], wrap: .24, up: .22 });
+  const pair = [A, B], catchArms = cradle(pair);
+  catchArms(0);
   A.p.setFace('laugh'); B.p.setFace('joy');
   let t = 0;
   const D = 2.6, F = V();
   const f = g.each(dt => {
+    if (t < .56) catchArms(clamp((t + dt) / .56));
     t = Math.min(D, t + dt);
     const z = smooth(0, .46, t), k = smooth(.26, .86, t) * smooth(D, D - .74, t);
     const y = yaw + TAU * 2 * smooth(.32, D, t), pitch = .46 * k;
@@ -127,7 +130,16 @@ async function swing(g, by, who, at, yaw) {
     B.pos.lerp(b0, 1 - z);
     // Leave room for her waist to rise through the catch, then draw her in.
     catchHold.clearance = .034 * smooth(.86, .52, t) + .015 * smooth(1.85, 2.1, t);
-    a.off = -.08 * (1 - k);
+    // Bend into the catch and lead Tansy's descent with a deeper dip.
+    // The leg solver keeps Juniper's feet planted as her hips drop.
+    a.off = -lerp(.09, .21, smooth(.85, 1.8, t)) * (1 - k) - .035 * smooth(1.74, 2.12, t);
+    // The actor pass aimed at the previous frame's roots. Once the
+    // catch closes, fit both palms to this frame's turn and height.
+    const grip = smooth(.36, .56, t);
+    if (grip) for (const { p } of pair) {
+      if (p.hands.L) p.aim('L', p.hands.L, grip);
+      if (p.hands.R) p.aim('R', p.hands.R, grip);
+    }
     b.lL = -.14 * k; b.lR = -.08 * k;
     b.kL = -k * (1.05 + .22 * Math.sin(6 * t)); b.kR = -k * (.64 - .14 * Math.sin(6 * t));
     b.tL = b.tR = -.44 * k;
@@ -136,6 +148,10 @@ async function swing(g, by, who, at, yaw) {
   await g.until(() => g.skipping || t >= D);
   g.off(f);
   release.forEach(done => done());
+  // Both takes cut straight to the sisters lying in the grass. Their
+  // hands must stop tracking the other actor before the new shot.
+  A.p.clearReach();
+  B.p.clearReach();
   ra.set(0, A.yaw, 0, oa); rb.set(0, B.yaw, 0, ob);
 }
 // On their backs in the flowers, heads together, looking up. c: where their heads meet, yaw: which way the first one's feet point

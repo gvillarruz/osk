@@ -31,7 +31,7 @@ export function leafGeo(cols = 4, rows = 7, wide = .5, droop = .22) { const p = 
 function earGeo() {
   const n = 20, rows = 13, p = [0, -.026, -.14], ix = [], colors = [];
   const root = col('#92683f'), honey = col('#ca8d56'), rim = col('#ffe0a2');
-  const inside = col('#c76552'), rose = col('#ffc399'), c = new THREE.Color();
+  const inside = col('#963d31'), rose = col('#ffac83'), c = new THREE.Color();
   root.toArray(colors, 0);
   for (let i = 0; i < rows; i++) {
     const t = i / rows, span = Math.sin(PI * (.14 + t * .86)) ** .65;
@@ -43,7 +43,7 @@ function earGeo() {
       p.push(width * x, arc + span * fold, .74 * t);
       c.copy(root).lerp(honey, .24 + .76 * t);
       c.lerp(rim, smooth(.76, 1, Math.abs(x)) * .73 + .15 * t);
-      const lining = smooth(.46, .92, y) * smooth(.03, .26, t) * smooth(.97, .75, t);
+      const lining = smooth(.36, .82, y) * smooth(.03, .26, t) * smooth(.97, .75, t);
       c.lerp(TMPC.copy(inside).lerp(rose, clamp(.82 * t + .13 * x * x)), lining);
       c.lerp(rim, .35 * ridge * Math.max(0, y));
       c.toArray(colors, p.length - 3);
@@ -60,6 +60,19 @@ function earGeo() {
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   g.setIndex(ix);
   g.computeVertexNormals();
+  // The rim and lining flex together. Leave the root fixed and roll
+  // just the soft outer half down, shading it with the bent normals.
+  const curl = new THREE.BufferGeometry().setIndex(g.index);
+  const pos = g.attributes.position.clone();
+  for (let i = 0; i < pos.count; i++) {
+    const k = Math.max(0, (pos.getZ(i) - .24) / .50) ** 2;
+    pos.setY(i, pos.getY(i) - .105 * k);
+    pos.setZ(i, pos.getZ(i) - .067 * k);
+  }
+  curl.setAttribute('position', pos);
+  curl.computeVertexNormals();
+  g.morphAttributes.position = [pos];
+  g.morphAttributes.normal = [curl.attributes.normal];
   return g;
 }
 // Leaf colours: spring green at the shoulders, emerald on the flanks, turning to autumn gold down the tail
@@ -105,6 +118,20 @@ const TICK = `float tick(vec2 p){ p.y+=.5*mod(floor(p.x),2.); vec2 i=floor(p),f=
 const FURF = 'float f1=vn(vec2(atan(vHP.x,vHP.y-1.7)*19.,vHP.z*7.)); float f2=vn(vHP.xy*21.+vHP.zz*vec2(9.,17.)); diffuseColor.rgb*=.88+.14*f1+.12*f2; { float tk=tick(vec2(atan(vHP.x,vHP.y-1.7)*7.,vHP.z*3.4))*step(.75,vHP.y)+tick(vec2(atan(vHP.x-sign(vHP.x)*.85,vHP.z-sign(vHP.z)*1.6)*3.4,-vHP.y*4.6))*step(vHP.y,.75); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.80,.62,.48),tk*.55); }';
 // The eye: amber iris, wide pupil, soft lids that can smile or droop
 export const eyeU = (la, lb, ia, ib) => ({ uLa: { value: col(la) }, uLb: { value: col(lb) }, uIa: { value: col(ia) }, uIb: { value: col(ib) } });
+// Flatten the lighting of the outer lid into the cheek. The globe still
+// rounds over at the limbus, without a second dark ring under the lash.
+function socketGeo() {
+  const geo = new THREE.SphereGeometry(1, 40, 30);
+  const normal = geo.attributes.normal, v = V();
+  for (let i = 0; i < normal.count; i++) {
+    v.fromBufferAttribute(normal, i);
+    const k = smooth(-.73, -.28, v.z);
+    v.set(v.x, v.y, v.z - k * .79).normalize();
+    normal.setXYZ(i, v.x, v.y, v.z);
+  }
+  return geo;
+}
+
 export const EYE = `varying vec3 vHP;
 uniform vec3 uLa,uLb,uIa,uIb;
 uniform vec4 uE,uG;
@@ -123,7 +150,7 @@ vec3 eyeCol(vec3 q){
   vec3 c=lid*(1.-.17*ln(abs(p.y-(up+.17)),.05,.075+aa)*op*a);
   if(ins>0.){
     // Only Osk has outward-tilted sockets. Re-centre his resting gaze.
-    vec2 g=p-uG.xy*vec2(.24,.18)+vec2(.23*uSide,.09)*uE.w;
+    vec2 g=p-uG.xy*vec2(.24,.18)+vec2(.23*uSide*uE.w,.09*min(1.,uE.w));
     float d=length(g/vec2(1.,1.06));
     float angle=atan(g.y,g.x);
     float fibre=sin(angle*23.+sin(angle*7.)*2.);
@@ -133,7 +160,14 @@ vec3 eyeCol(vec3 q){
     float caustic=ln(abs(d-.525),.028,.065+aa)*(1.-smoothstep(-.48,.08,g.y));
     ir+=vec3(.35,.24,.09)*caustic;
     ir=mix(ir,uIb*.31,smoothstep(.55,.66,d));
-    vec3 y=mix(vec3(.10,.045,.03),ir,ln(d,.68,aa));
+    vec3 outer=vec3(.10,.045,.03);
+    if(uE.w>0.){
+      // The crease is deepest at the top. A warm bounce from the
+      // muzzle softens the dark edge below the amber iris.
+      outer+=vec3(.20,.095,.055)*(1.-smoothstep(-.8,.4,p.y));
+      ir=mix(ir,outer,.54*smoothstep(.55,.69,d));
+    }
+    vec3 y=mix(outer,ir,ln(d,.68,aa));
     float pr=.37*uG.z;
     y=mix(y,vec3(.02,.01,.012),ln(d,pr,aa*1.5));
     y*=.45+.55*smoothstep(0.,.30,up-p.y);
@@ -362,7 +396,19 @@ export class Osk {
     J.head.add(this.nose);
     // Match the slope of the cheek so the inner corner of each eye stays
     // above the snout even when its lids meet in a downward sleeping arc.
-    this.eyes = [-1, 1].map(s => { const e = new THREE.Group(); e.position.set(s * .484, .188, -.712); e.rotation.set(.25, s * -.835, s * -.04, 'YXZ'); const q = mesh(new THREE.SphereGeometry(1, 40, 30), skinned({ key: 'oskeye', rim: .15, uniforms: { ...u, ...eyeU('#f5d6b0', '#fae8ca', '#ffce62', '#b56a22'), uSide: { value: s } }, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: EYE, frag: 'diffuseColor.rgb=eyeCol(vHP);', post: 'outgoingLight=mix(outgoingLight,diffuseColor.rgb*(uAmb*.5+uSunCol*.25+.22),.5);' })); q.scale.set(.262, .262, .215); e.add(q); J.head.add(e); return e; });
+    const socket = socketGeo();
+    this.eyes = [-1, 1].map(s => {
+      const e = new THREE.Group();
+      e.position.set(s * .484, .188, -.712);
+      e.rotation.set(.25, s * -.835, s * -.04, 'YXZ');
+      const q = mesh(socket, skinned({ key: 'oskeye', rim: .15, uniforms: { ...u, ...eyeU('#f5d6b0', '#fae8ca', '#ffce62', '#b56a22'), uSide: { value: s } }, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: EYE, frag: 'diffuseColor.rgb=eyeCol(vHP);', post: 'outgoingLight=mix(outgoingLight,diffuseColor.rgb*(uAmb*.5+uSunCol*.25+.22),.5);' }));
+      q.rotation.set(.15, -s * .117, 0, 'YXZ');
+      q.scale.set(.262, .262, .149);
+      q.position.z = .018;
+      e.add(q);
+      J.head.add(e);
+      return e;
+    });
     // Leaf brows: two leaves that rise, slant and worry
     this.brows = [-1, 1].map(s => {
       const b = new THREE.Group();
@@ -411,9 +457,9 @@ export class Osk {
     // Stagger the soft cheek fringe and blend the underside into the ruff.
     for (const s of [-1, 1]) {
       for (let i = 0; i < 4; i++) {
-        const phi = -.57 + i * .185;
+        const phi = -.57 + i * .185 + .018 * Math.sin(2 * i + s);
         const root = sculpt(s * Math.cos(phi) * .915, Math.sin(phi), -.31);
-        fl.push(tuft(root, V(s * .38, phi * .55, 1).normalize(), .34 - .028 * (i % 3), .064, V()));
+        fl.push(tuft(root, V(s * (.36 + .07 * Math.sin(i * 2)), phi * .60, 1).normalize(), .32 + .039 * Math.cos(i * 2.5 + .4 * s), .073 - .004 * i, V()));
       }
       fl.push(tuft(V(s * .325, -.542, -.45), V(s * .59, -.54, .83), .285, .066, V()));
     }
@@ -535,11 +581,12 @@ export class Osk {
   // pose. Positive yaw turns his -Z snout to -X, opposite iris texture X.
   animateFace(dt, look, e, stride, gait, flight) {
     const { t, u } = this;
-    let x = 0, y = 0;
+    let x = 0, y = 0, near = 0;
     if (look) {
       const v = this.J.head.worldToLocal(this.gazePoint.copy(look));
       const centre = this.eyes[0].position;
       const forward = Math.max(.28, centre.z - v.z);
+      near = 1 - smooth(1, 4, Math.hypot(v.x, v.y - centre.y, forward));
       x = Math.atan2(v.x, forward) * 1.5;
       y = Math.atan2(v.y - centre.y, hyp(v.x, forward)) * 1.55;
     }
@@ -568,36 +615,41 @@ export class Osk {
     // First Touch holds already smiling eyes closed. Let the curve of
     // the lashes relax gradually when the bell rings.
     this.lidRelax = damp(this.lidRelax || 0, shut, 10, dt);
-    u.uE.value.set(op, lerp(e[1], 0, this.lidRelax), e[2], 1);
-    u.uG.value.set(this.gx, this.gy, e[3], e[9]);
+    // A nearby hand draws the pupils slightly inward. Accommodation
+    // follows the glance so looking back up doesn't snap the irises.
+    const focus = this.focus = damp(this.focus || 0, near, 8, dt);
+    const breath = clamp(this.cur.br * 38, -1, 1);
+    u.uE.value.set(op, lerp(e[1], 0, this.lidRelax), e[2], 1 + focus * .36);
+    u.uG.value.set(this.gx, this.gy, e[3] * (1 - .055 * focus + .014 * breath), e[9]);
 
-    const aperture = smooth(0, 1, op), alert = smooth(.12, .8, op);
+    // A blink doesn't interrupt the turn of a listening ear.
+    const aperture = smooth(0, 1, op), alert = smooth(.12, .8, e[0]) * (1 - this.lidRelax);
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1, brow = this.brows[i], ear = this.ears[i];
       const attend = side * this.gx * alert;
       const globe = this.eyes[i].children[0];
       // As the lids close, flatten the bulge against the cheek, keeping
       // both ends of the lash just above the surface.
-      const close = 1 - aperture;
-      globe.rotation.set(.15 * close, -side * .117 * close, 0, 'YXZ');
-      globe.scale.z = lerp(.132, .207, aperture);
-      globe.position.z = .018 * close;
+      globe.scale.z = lerp(.132, .149, aperture);
       brow.position.y = .475 + (e[0] - .86) * .10 + e[1] * .03
         + .018 * attend - .018 * squeeze * e[0] + .01 * this.gy * alert;
       brow.rotation.z = side * (.1 - e[2] * .42);
 
       // A listening ear turns towards the glance. One soft flick, with a
       // longer release, replaces the hard on/off high frequency vibration.
-      const phase = (t * .17 + i * .48) % 1;
+      const phase = (t * (i ? .146 : .17) + i * .48) % 1;
       const flick = alert * (.16 * bell(phase, .31, .334, .341, .39)
         - .034 * bell(phase, .37, .399, .402, .45));
       const lift = .12 + e[7] * .62 - clamp(this.hp.y, -.1, .1) * 2.8
-        + .10 * attend + flick + .026 * Math.sin(t * 1.9 + i * 2)
+        + .10 * attend + flick + .028 * breath + .012 * Math.sin(t * 1.9 + i * 2)
         + Math.sin(stride * 2 - 1.1 + i * .5) * gait;
       const sweep = .55 + this.hp.z * 2.4 + flight - .13 * attend;
       ear.rotation.z = damp(ear.rotation.z, side * lift, 13, dt);
       ear.rotation.y = damp(ear.rotation.y, -side * sweep, 10, dt);
       ear.rotation.x = damp(ear.rotation.x, -.48 - .23 * e[7] + .12 * flight, 13, dt);
+      const tip = ear.children[0].morphTargetInfluences;
+      const lag = lift - side * ear.rotation.z;
+      tip[0] = damp(tip[0], clamp(.34 - .22 * e[7] + 1.8 * lag + .2 * flight), 10, dt);
     }
   }
 }

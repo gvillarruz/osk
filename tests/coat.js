@@ -58,6 +58,23 @@ export async function testCoat() {
     }
     await new Promise(resolve => setTimeout(resolve, 0));
   }
+  // Pivot in place across the angle wrap, reverse, stop, then cut.
+  // The free hem follows the pivot even when linear velocity is zero.
+  const state = p.limbs.net.motion;
+  for (const rate of [0, 4, -4, 0]) {
+    for (let i = 0; i < 24; i++) {
+      p.root.rotation.y = Math.atan2(Math.sin(p.root.rotation.y + rate / 30), Math.cos(p.root.rotation.y + rate / 30));
+      p.update(1 / 30, { pose: 'idle', speed: 0, yawRate: rate });
+      const depth = measure();
+      if (depth > peak) { peak = depth; worst = 'pivot frame ' + i; }
+      frames++;
+    }
+    if (rate ? state.twist * Math.sign(rate) < .10 : Math.abs(state.twist) > .002) throw Error('Coat failed to follow pivot');
+  }
+  p.root.rotation.y += Math.PI;
+  p.update(1 / 30, { pose: 'idle', speed: 0 });
+  if (state.twist !== 0) throw Error('Hard cut spun the hem');
+  frames++;
   if (peak > 2) throw Error(`Juniper ${worst}: leg through coat by ${peak.toFixed(2)} mm`);
   return { who: p.who, frames, maxDepthMm: peak };
 }

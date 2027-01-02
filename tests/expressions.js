@@ -76,11 +76,40 @@ export async function testExpressions() {
       check(p.u.uFx.value.y > .8, 'pupils did not converge');
       for (const sign of [1, -1]) {
         p.look.set(sign * 3, eye + sign * 2, -4);
-        for (let i = 0; i < .5 * fps; i++) tick();
+        for (let i = 0; i < .5 * fps; i++) {
+          const gaze = p.u.uGz.value, x = gaze.x, y = gaze.y;
+          tick();
+          check(Math.max(Math.abs(gaze.x - x), Math.abs(gaze.y - y)) <= 12 * dt + 1e-6, 'pupils snapped across the eye');
+        }
         const { x, y } = p.u.uGz.value;
         check(sign * x > .08 && sign * y > .08 && p.u.uFx.value.y < .01, 'lost distant gaze');
       }
       p.look = null;
+
+      // Don't lose a surprise to a coincident idle blink. A blink due
+      // shortly after a phrase break can land on the pause instead.
+      p.blinkT = .04;
+      p.setFace('wow');
+      const phrase = 'Stay right here with me, Juniper.';
+      const pause = phrase.indexOf(',') + 1;
+      let dipped = false, blinkAt = -1;
+      for (let i = 0; i < fps; i++) {
+        if (i === Math.floor(fps * .45)) p.blinkT = .78;
+        const shown = Math.min(phrase.length, Math.floor(i * 34 / fps));
+        p.speak(phrase, shown);
+        tick();
+        if (p.u.uFx.value.z < -.015) dipped = true;
+        if (p.u.uEy.value.x < .01 && blinkAt < 0) blinkAt = shown;
+        if (shown < pause) check(p.u.uEy.value.x > .7, 'blink interrupted a reaction');
+      }
+      check(dipped && p.u.uFx.value.z > -.01, 'pupils did not recover from surprise');
+      check(blinkAt >= pause && blinkAt <= pause + 5, 'late blink missed the comma');
+      p.talk = 0;
+      p.setFace('blink');
+      check(p.expr === 'wow', 'explicit blink erased the expression');
+      p.setFace('calm');
+      for (let i = 0; i < fps; i++) tick();
+      p.blinkT = 100;
       results.push({ who, fps, frames, jawTravelMm: ah.drop * p.o.HR * 1000 });
       await new Promise(resolve => setTimeout(resolve, 0));
     }

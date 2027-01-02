@@ -110,12 +110,21 @@ let nB = 0; export function bowl(g, a) { // It sits in her two hands: palms unde
     o.position.lerp(c(), 1 - Math.exp(-dt * (Q.set ? 30 : 14)));
   };
   const hold = (k, s) => {
-    const pad = V();
+    const pad = V(), normal = V(), fingers = V();
+    let turn = 0;
     const h = P.reach(k, () => {
       placeDish();
       const roll = smooth(.4, 1, Q.sip);
-      return o.localToWorld(pad.set(s * (kid ? .073 : .080), .065 - .027 * roll, kid ? .076 - .030 * roll : .068));
-    }, { rate: 8, up: -.9, n: () => w(V(s * .62, -.48, .65)), f: () => w(V(s * .8, .08, -.87)) });
+      // Follow the curve up to the near lip as the other hand lets go.
+      const b = Q.set;
+      if (b?.h !== k) return o.localToWorld(pad.set(s * (kid ? .073 : .080), .065 - .027 * roll, kid ? .076 - .030 * roll : .068));
+      turn = smooth(.06, .9, b.k);
+      const angle = lerp(kid ? .766 : .866, -.20, turn), r = lerp(.105, .115, turn);
+      const away = smooth(1, 1.38, b.t);
+      return o.localToWorld(pad.set(s * (r * Math.sin(angle) - .105 * away),
+        .065 + .014 * turn + .108 * away, r * Math.cos(angle)));
+    }, { rate: 8, up: -.9, n: () => w(normal.set(s * (.62 - .82 * turn), -.48 + .32 * turn, .65 + .33 * turn)),
+      f: () => w(fingers.set(s * (.8 + .2 * turn), .08, -.87 + 1.07 * turn)) });
     h.cloth = clearDish;
     P.hw[k] = 1;
   };
@@ -127,16 +136,35 @@ let nB = 0; export function bowl(g, a) { // It sits in her two hands: palms unde
     Q.t += dt; Q.lk = damp(Q.lk, Q.lap, 4, dt);
     if (!Q.set) return;
     const b = Q.set;
-    b.t = Math.min(1, b.t + dt / .75);
-    b.k = b.t * b.t * (3 - 2 * b.t);
+    b.t += dt;
+    b.k = smooth(.06, .9, b.t);
+    const lean = smooth(0, .78, b.t) * smooth(1.6, .98, b.t);
+    b.over.sz = (b.h === 'L' ? .5 : -.5) * lean;
+    b.over.sx = .09 + .13 * lean;
     if (b.t >= 1 && !b.done) {
-      b.done = 1; o.position.copy(b.p); g.off(f); g.audio.s('pat', { v: .3 }); P.letGo(b.h);
+      b.done = true;
+      o.position.copy(b.p);
+      if (!g.skipping) g.audio.s('pat', { v: .3 });
     }
+    // Keep the dish's cloth constraint on the bench until the cut. A zero
+    // weight frees the arm while the coat settles past the stationary rim.
+    b.grip.w = 1 - smooth(1.18, 1.58, b.t);
+    if (b.t >= 1.6) { a.st.over = b.prev; g.off(f); }
   });
   return { o, sip: () => { Q.t = 0; }, // up to her mouth and down again
     lap: k => { Q.lap = 1; P.letGo(k === 'L' ? 'R' : 'L'); }, // down on her knee, in one hand
-    set: (p, k) => { if (Q.set) return; P.letGo(k === 'L' ? 'R' : 'L'); Q.set = { p: p.clone(), h: k, t: 0, k: 0 }; }, // down beside her, and let go
-    off: () => { g.off(f); P.clearReach(); g.drop(o); } }; }
+    set: (p, k) => {
+      if (Q.set) return;
+      P.letGo(k === 'L' ? 'R' : 'L');
+      const grip = P.hands[k], prev = a.st.over;
+      grip.rate = 20;
+      a.st.over = { ...prev };
+      Q.set = { p: p.clone(), h: k, grip, t: 0, k: 0, over: a.st.over, prev };
+    },
+    off: () => {
+      if (Q.set && a.st.over === Q.set.over) a.st.over = Q.set.prev;
+      g.off(f); P.clearReach(); g.drop(o);
+    } }; }
 // The bowl and Juniper's sleeve are both full-weight hand targets.
 // Trace an arc between them, turning the palm down before it lands.
 export function reassureJuniper(gran, juni) {
