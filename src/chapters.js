@@ -1,3 +1,4 @@
+import { gatherHem } from './limbs.js';
 import { SCENT } from './flora.js';
 // The story: seven chapters, then free roam. The fourth is in aloft.js and the seventh in lost.js.
 import { Nose } from './nose.js';
@@ -178,26 +179,32 @@ function rootWall(g, x, z, yaw, w, h) {
 const tween = (g, d, fn) => { let t = 0; const f = g.each(dt => { t = Math.min(1, t + dt / d); fn(t); }); return g.wait(d).then(() => { g.off(f); fn(1); }); };
 // A briar thorn: a curved, hooked stalk with little prickles, a bare sharp hook for a tip (never a leaf: leaves are his), and a barb that is only seen once it's out
 const thornAt = (L, t) => V(.10 * L * t * t, t * L, .05 * L * Math.sin(t * 3)), thornGeo = L => {
-  const l = [tube([-.30, 0, .25, .5, .75, 1].map(t => t < 0 ? V(.01, t * L, 0) : thornAt(L, t)), .021 + L * .010, '#7a3a58', 22, 9, t => t < .25 ? .25 + t * 4.2 : 1.35 - t * .75)]; for (let i = 0; i < 13; i++) { const t = .10 + .82 * i / 12, a = i * 2.4, q = new THREE.ConeGeometry(.010 + L * .004, .055 + L * .05, 6); if (t > .42 && t < .80) continue; q.translate(0, .035 + L * .03, 0); q.rotateZ(-1.15); q.rotateY(a); const p = thornAt(L, t); l.push(place(paint(q, i % 2 ? '#d8708e' : '#b84c74'), p.x, p.y, p.z)); }
+  const l = [tube([-.30, 0, .25, .5, .75, 1].map(t => t < 0 ? V(.01, t * L, 0) : thornAt(L, t)), .021 + L * .010, '#7a3a58', 22, 9, t => t < .25 ? .25 + t * 4.2 : 1.35 - t * .75)]; for (let i = 0; i < 13; i++) { const t = .10 + .82 * i / 12, a = i * 2.4, q = new THREE.ConeGeometry(.010 + L * .004, .055 + L * .05, 6); if (t > .39 && t < .92) continue; q.translate(0, .035 + L * .03, 0); q.rotateZ(-1.15); q.rotateY(a); const p = thornAt(L, t); l.push(place(paint(q, i % 2 ? '#d8708e' : '#b84c74'), p.x, p.y, p.z)); }
   for (const s of [-1, 1]) { const q = new THREE.ConeGeometry(.016, .10, 6); q.rotateZ(s * 2.5); l.push(place(paint(q, '#4e2440'), s * .035, -.20 * L, 0)); } { const e = thornAt(L, .985), f = new THREE.ConeGeometry(.0165 + L * .004, .10 + L * .16, 9); f.translate(0, .05 + L * .08, 0); f.rotateZ(-.62); l.push(place(paint(f, '#7a3a58', (c, X, Y) => c.lerp(new THREE.Color('#ffd0dc'), clamp((Y - .02) / (.09 + L * .13)))), e.x, e.y, e.z)); } return mesh(merge(l), plainMat);
 };
 // Pulling one: she walks up, takes hold with both hands, leans back and tugs until it pops out in her hand. He winces, then lets go of a long breath
 async function pullThorn(g, s, i) {
-  const { pl, osk } = g, P = pl.p, D = V(0, 1, 0).transformDirection(s.m.matrixWorld), H = V(D.x, 0, D.z).normalize(), mid = s.m.localToWorld(thornAt(s.L, .62)), foot = i < 2 ? mid.clone().addScaledVector(H, .20) : mid.clone().addScaledVector(fwd(g.oskA.yaw), -.20); foot.y = g.phys.floor(foot.x, i < 2 ? pl.pos.y + .3 : s.m.localToWorld(V(0, .3, 0)).y, foot.z).y; const yw = yawTo(foot, mid), rt = V(Math.cos(yw), 0, -Math.sin(yw)), bk = fwd(yw).negate();
+  const { pl, osk } = g, P = pl.p, D = V(0, 1, 0).transformDirection(s.m.matrixWorld), H = V(D.x, 0, D.z).normalize(), mid = s.m.localToWorld(thornAt(s.L, i === 2 ? .5 : .62)), foot = i < 2 ? mid.clone().addScaledVector(H, i ? .2 : .30) : mid.clone().addScaledVector(fwd(g.oskA.yaw), -.265); foot.y = g.phys.floor(foot.x, i < 2 ? pl.pos.y + .3 : s.m.localToWorld(V(0, .3, 0)).y, foot.z).y; const yw = yawTo(foot, mid), rt = V(Math.cos(yw), 0, -Math.sin(yw)), bk = fwd(yw).negate();
   await g.scene_(async () => {
     pl.held = true; const a = pl.pos.clone(), y0 = pl.yaw, far = a.distanceTo(foot), A0 = [[2.1, .70, .50], [2.1, .30, .42], [2.0, -.25, .46]][i], A1 = [[1.62, .02, .24], [1.50, -.20, .18], [1.30, -.80, .16]][i], sideOf = q => Math.min(...[A0, A1].map(([r, b, y]) => { const c = mid.clone().addScaledVector(rt, q * r).addScaledVector(bk, b).add(V(0, y, 0)), v = c.clone().sub(mid), l = v.length(); return g.phys.ray(mid.clone().add(V(0, .15, 0)), v.divideScalar(l), l) + (c.y > heightAt(c.x, c.z) + .3 ? 0 : -9); })), q = sideOf(1) >= sideOf(-1) ? 1 : -1; const cam = (r, b, y) => mid.clone().addScaledVector(rt, q * r).addScaledVector(bk, b).add(V(0, y, 0));
     g.shot(cam(...A0), cam(0, .16, .04), cam(...A1), cam(0, .20, i ? .06 : 0), 3.4, ease.io, 46, 42); P.gaze = mid; pl.st = { speed: Math.min(2.2, far / .6) }; await tween(g, Math.min(1.2, .25 + far * .35), t => { pl.pos.lerpVectors(a, foot, ease.io(t)); pl.yaw = y0 + angDiff(y0, yw) * smooth(0, .7, t); }); pl.st = {}; pl.yaw = yw;
-    // Both hands close round the stalk
-    const grip = (t, k) => () => s.m.localToWorld(thornAt(s.L, t)).addScaledVector(rt, k * .020); P.reach('R', grip(.73, 1), { n: () => rt, rate: 8 }); await g.wait(.16); P.reach('L', grip(.52, -1), { n: () => rt.clone().negate(), rate: 8 }); pl.p.setFace('brave'); await g.wait(.5); g.audio.s('creak'); osk.mood = 'worry'; if (i === 0) await g.wait(.25);
-    P.play('tug', { pull: 0, brace: i === 1 }); const clip = P.clip; let out = 0; const set = v => { clip.pull = v; s.m.position.copy(s.p0).addScaledVector(s.d, out + v * .028 * s.L / .56); s.m.position.x += v > .5 ? Math.sin(g.t * 46) * .0035 : 0; };
-    for (const [v, d] of [[[.62, .62], [.95, .85]], [[1, .8]], [[.5, .7], [.8, .8], [1, 1.25]]][i]) { g.audio.s('creak', { f: 1 + v * .3 }); osk.play('flinch', { k: v * .28, d: .8 }); await tween(g, .26, t => set(v * ease.io(t))); await tween(g, d, () => set(v)); if (v < .9) { out += .035 * s.L; await tween(g, .24, t => set(v * (1 - ease.io(t)))); await g.wait(.12); } }
+    // The tail magnifies a tiny turn at the hips. While she has both
+    // hands on the thorn Osk braces it and flinches through the shoulders.
+    const grip = (t, k) => () => s.m.localToWorld(thornAt(s.L, t)).addScaledVector(rt, k * .020);
+    const pull = [.51, .60, .70][i];
+    const cloth = cape => gatherHem(cape, smooth(.25, .9, P.hw.R), .026, .032);
+    P.reach('R', grip([.89, .715, .525][i], 1), { n: rt, rate: 8, curl: .68, cloth });
+    await g.wait(.16);
+    P.reach('L', grip([.77, .59, .433][i], -1), { n: rt.clone().negate(), rate: 8, curl: .68 }); pl.p.setFace('brave'); await g.wait(.5); g.audio.s('creak'); osk.mood = 'worry'; if (i === 0) await g.wait(.25);
+    P.play('tug', { pull: 0, brace: i === 1 }); const clip = P.clip; let out = 0; const set = v => { clip.pull = v * pull; s.m.position.copy(s.p0).addScaledVector(s.d, out + v * .028 * s.L / .56); s.m.position.x += v > .5 ? Math.sin(g.t * 46) * .0035 : 0; };
+    for (const [v, d] of [[[.62, .62], [.95, .85]], [[1, .8]], [[.5, .7], [.8, .8], [1, 1.25]]][i]) { g.audio.s('creak', { f: 1 + v * .3 }); osk.play('flinch', { k: v * .28, d: .8, braced: i === 0 }); await tween(g, .26, t => set(v * ease.io(t))); await tween(g, d, () => set(v)); if (v < .9) { out += .035 * s.L; await tween(g, .24, t => set(v * (1 - ease.io(t)))); await g.wait(.12); } }
     // Pop
     const tip = s.m.localToWorld(V(0, 0, 0)); s.gl.removeFromParent(); P.J.handR.attach(s.m); P.letGo('L'); P.stop('tug'); g.audio.s('pop'); g.audio.s('collect', { n: (i + 1) * 2 }); g.fx.burst(tip, 26, [1.7, .8, 1.1], 3.4, .10); g.cam.shake = .12;
     // The first thorn comes out beside her face. A full wag swings the
     // tail through her landing spot, so let the relief show in his eyes.
     osk.mood = i === 0 ? 'happy' : null;
     osk.happy = i === 0 ? 0 : 1.3;
-    osk.play('flinch', { k: i === 0 ? .32 : 1 });
+    osk.play('flinch', { k: i === 0 ? .32 : 1, braced: i === 0 });
     pl.p.setFace(i === 1 ? 'brave' : 'wow');
     const fl = lotus(.12, ['#ffd0e4', '#d8c8ff', '#ffe6a8'][i], '#ffffff', .25); fl.position.copy(s.p0).addScaledVector(s.d, .10); fl.quaternion.setFromUnitVectors(V(0, 1, 0), s.d); osk.J[s.b].add(fl); g.scope.o.push(fl); fl.userData.open(.2); fl.scale.setScalar(.001); let ft = 0; g.each(dt => { if (ft < 1) { ft = Math.min(1, ft + dt / 1.6); fl.scale.setScalar(.12 * ease.out(ft) + .001); fl.userData.open(.2 + .8 * ft); } });
     const p1 = pl.pos.clone(), p2 = p1.clone().addScaledVector(bk, [.55, .30, .10][i]); { const h = p2.clone().add(V(0, i ? .84 : .62, 0)), at = (r, b, y) => h.clone().addScaledVector(rt, q * r).addScaledVector(bk, b).add(V(0, y, 0)); g.shot(at(1.75, -.10, .20), at(0, -.12, 0), at(1.45, -.22, .12), at(0, -.12, .02), 4.5, ease.out, 44, 40); } if (i < 2) p2.y = g.phys.floor(p2.x, p2.y + .4, p2.z).y; const show = P.reach('R', () => P.J.chest.localToWorld(V(.10, .17, -.17)), { n: () => rt.clone().multiplyScalar(-1).addScaledVector(bk, .4), rate: 7, up: -.8 }); void show;
@@ -292,7 +299,10 @@ async function guardian(g) {
     }, 'first-touch'); osk.mood = null; pl.pose = 'idle'; }
   // Trust: three burrs on tail, flank and crest
   osk.pose = 'low'; osk.lookAt = false; g.oskA.yaw = -2.3; await g.wait(.9); let n = 0;
-  const spots = [['t4', .15, .20, .56, 'his tail'], ['hip', .45, Math.PI + .30, .60, 'his side'], ['chest', .55, 1.42, .98, 'his back']].map(([b, z, a, L, n]) => { const [p, d] = osk.skin(b, z, a), m = thornGeo(L); m.position.copy(p); m.quaternion.setFromUnitVectors(V(0, 1, 0), d); m.rotateY(a > 2 ? 2 : .4); osk.J[b].add(m); const gl = glowSprite('#ff8ab0', 1.3, .5); gl.position.y = L * .8; m.add(gl); g.scope.o.push(m); return { m, n, b, d, L, gl, p0: p.clone(), done: false, w: () => m.localToWorld(V(0, L * .6, 0)) }; });
+  const spots = [['t4', .15, .20, .56, 'his tail'], ['hip', .45, Math.PI + .30, .60, 'his side'], ['chest', .55, 1.42, .98, 'his back']].map(([b, z, a, L, n]) => { const [p, d] = osk.skin(b, z, a), m = thornGeo(L); m.position.copy(p); m.quaternion.setFromUnitVectors(V(0, 1, 0), d); m.rotateY(a > 2 ? 2 : .4);
+    // The crest thorn curves away from her face above the grip.
+    if (b === 'chest') m.rotateX(-.24);
+    osk.J[b].add(m); const gl = glowSprite('#ff8ab0', 1.3, .5); gl.position.y = L * .8; m.add(gl); g.scope.o.push(m); return { m, n, b, d, L, gl, p0: p.clone(), done: false, w: () => m.localToWorld(V(0, L * .6, 0)) }; });
   g.goal('Pull out the three thorns', 'The biggest is up on his back. Walk up along his tail.', () => { const s = spots.find(q => !q.done); return s ? s.w() : null; }, 'He’s hurting, and he can’t reach them himself');
   spots.forEach((s, i) => { s.it = g.use(`Pull the thorn from ${s.n}`, s.w, async () => { s.done = true; s.it.off(); await pullThorn(g, s, i); n++; g.ui.sub(`${n} of 3`); }, i === 2 ? 1.7 : 2.5, { ry: i === 2 ? 1.3 : 2.4 }); });
   if (g.reviewSeeking) for (const spot of spots) {
@@ -397,7 +407,24 @@ async function rain(g) {
       { const vw = V(m.x - 3.4, 0, m.z - .9).sub(m).setY(0).normalize(), sd = V(-vw.z, 0, vw.x), at = (f, r, y) => m.clone().addScaledVector(vw, f).addScaledVector(sd, r).add(V(0, y, 0)), jy = Math.atan2(-vw.x + sd.x * .8, -vw.z + sd.z * .8), ty = Math.atan2(-vw.x - sd.x * .9, -vw.z - sd.z * .9); pl.pos.copy(at(.05, -.34, 0)); juni.pos.copy(at(0, .30, 0)); pl.pose = juni.pose = 'idle'; juni.yaw = juni.yawT = jy; juni.p.root.rotation.y = jy; pl.yaw = pl.yawT = ty; juni.p.reach('L', () => pl.p.palm('R'), { rate: 7 }); pl.p.reach('R', () => at(.05, -.02, .74), { rate: 7 }); pl.p.gaze = juni.p.J.head.getWorldPosition(V()); juni.p.gaze = pl.p.J.head.getWorldPosition(V()); juni.p.setFace('happy');
         g.audio.play('mop', 'E'); g.audio.level(1, 1.5); g.shot(at(2.7, .12, 1.12), at(0, .02, 1.02), at(2.3, .10, 1.12), at(0, .04, 1.04), 12, ease.io, 42, 38); await g.wait(1.6); await g.say('Juniper', 'I’d forgotten.', 'soft'); await g.say('Tansy', 'Forgotten what?', 'happy'); await g.wait(1.1); await g.say('Juniper', '…I’m going to remember this one, Tansy. For ever and ever.', 'tender'); await g.wait(.6); pl.p.letGo(); juni.p.letGo(); pl.p.gaze = juni.p.gaze = null; pl.pose = 'cheer'; pl.p.setFace('joy'); pl.yawT = Math.atan2(vw.x, vw.z); pl.pos.copy(at(-1.0, -.75, 0));
         // Tansy has already spun away to look at the flower. So only we see it: the smile stays up a breath too long, and then she looks at her own hands
-        juni.yaw = juni.yawT = Math.atan2(-vw.x, -vw.z); juni.p.root.rotation.y = juni.yaw; g.shot(at(1.55, .42, 1.22), at(0, .16, 1.12), at(1.35, .40, 1.2), at(0, .20, 1.10), 8, ease.io, 40, 36); juni.p.setFace('happy'); await g.wait(1.7); g.audio.play('mop', 'F'); juni.p.setFace('soft'); await g.wait(.9); juni.p.gaze = at(.42, .30, .62); juni.p.reach('R', () => at(.34, .22, .80), { rate: 3 }); juni.p.reach('L', () => at(.34, .40, .80), { rate: 3 }); await g.wait(.9); juni.p.setFace('low'); let gd = 1; const f = g.each(dt => { juni.p.glad = gd = damp(gd, .35, 1.2, dt); }); await g.wait(2.0); g.off(f); juni.p.glad = .35; juni.p.letGo(); juni.p.gaze = null; }
+        juni.yaw = juni.yawT = Math.atan2(-vw.x, -vw.z); juni.p.root.rotation.y = juni.yaw; g.shot(at(1.55, .42, 1.22), at(0, .16, 1.12), at(1.35, .40, 1.2), at(0, .20, 1.10), 8, ease.io, 40, 36); juni.p.setFace('happy'); await g.wait(1.7); g.audio.play('mop', 'F'); juni.p.setFace('soft'); await g.wait(.9);
+        // She turns each palm over to look at it. Work from her shoulders
+        // so the hands stay on their own sides as she catches her breath.
+        const palms = V(), raising = g.t;
+        for (const side of [-1, 1]) {
+          const k = side === 1 ? 'R' : 'L', out = V();
+          const forward = vw.clone().addScaledVector(sd, side * .32).normalize();
+          const normal = V(0, -1, 0).addScaledVector(sd, -side * .16).normalize();
+          juni.p.reach(k, () => {
+            const t = g.t - raising, turn = smooth(.1, .9, t);
+            juni.p.J['arm' + k].getWorldPosition(out).addScaledVector(vw, .265)
+              .addScaledVector(sd, side * (.03 + .028 * turn));
+            out.y += -.21 + turn * .075 + .012 * Math.sin(t * 2.3 + side * .68);
+            return out;
+          }, { rate: side > 0 ? 3.8 : 3, n: normal, f: forward, curl: .12 });
+        }
+        juni.p.gaze = () => juni.p.palm('R', palms).lerp(juni.p.palm('L'), .55);
+        await g.wait(.9); juni.p.setFace('low'); let gd = 1; const f = g.each(dt => { juni.p.glad = gd = damp(gd, .35, 1.2, dt); }); await g.wait(2.0); g.off(f); juni.p.glad = .35; juni.p.letGo(); juni.p.gaze = null; }
       g.cam.shot = null; }
     pl.held = false; pl.pose = 'idle'; juni.pose = 'idle'; juni.pos.set(11.9, .14, -142.6); juni.yaw = -2.2; pl.put(11.0, .2, -143.9, -2.2); osk.mood = 'glad'; g.audio.play('rain', 'C'); g.audio.level(1, 1); await g.shot(V(4, 7, -162), V(20, 4, -149), V(5, 8, -161), V(20, 4.4, -149), 1.4); await g.say('Tansy', 'It’s AWAKE! One more bounce, right in the middle, and up we ALL go!', 'joy'); }, 'rain-dance');
   g.goal('Bounce on the great lotus', g.pond.n ? g.pond.sum() : '', V(C.x, 5, C.z), 'Up above the clouds, all three of you'); g.wind.add([[11.2, .9, -143.4], [11.2, 5, -143.6], [13, 8.6, -145], [16.6, 9.2, -147.2], [19.4, 6.6, -148.8], [20, 4, -149]], { v: 9 }); await g.until(() => flung || (hyp(pl.pos.x - C.x, pl.pos.z - C.z) < 3.4 && pl.pos.y > 2 && pl.pos.y < 5));

@@ -158,6 +158,14 @@ export async function wetTuesday(g) {
     g.shot(F(-.46, .74, 1.60), F(-.10, .47, 0), F(-.34, .73, 1.54), F(-.06, .48, 0), 7, ease.io, 51, 48); await sink(g, pl, L, F(-.46, 0, .06), Math.PI, { hard: .45 }); P.setFace('calm'); await g.wait(1.0); S.s('breath', { v: .4 }); await g.wait(1.2);
   }, 'quilt');
   seated(); g.goal('', '', null, ''); await g.only('Shuffle closer', [F(-.30, .74, 1.58), F(-.05, .48, 0), F(-.24, .72, 1.52), F(-.04, .48, 0), 51, 12]);
+  // Direct review skips the wait on the quilt. Ease into both starting
+  // poses off camera, including the hands resting against the knees.
+  if (g.reviewTarget === 'stay') {
+    for (const a of [pl, juni]) {
+      a.p.root.rotation.y = a.yaw;
+      for (let i = 0; i < 12; ++i) a.p.update(.05, { pose: 'sit', held: true, ...a.st });
+    }
+  }
   await g.scene_(async () => {
     seated(); P.gaze = null; await scoot(g, pl, L, T0.clone().sub(pl.pos), 2); Q.gaze = th().add(V(-.1, -.12, .15)); await g.wait(.5); await curl(g, pl, L); P.gaze = out; P.setFace('calm'); await g.wait(.9); Q.gaze = out; Q.setFace('low');
     g.shot(F(-.35, .82, 1.54), F(0, .52, 0), F(-.25, .79, 1.44), F(0, .53, 0), 14, ease.io, 49, 46); await g.wait(3.2); await g.say('Juniper', 'You don’t have to stay.', 'low'); await g.wait(1.4); await g.say('Tansy', 'I know.', 'calm'); await g.wait(3.6);

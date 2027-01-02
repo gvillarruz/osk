@@ -176,7 +176,7 @@ export class Player extends Actor {
     ride.weight = weight;
     ride.L.update(seat.matrixWorld); ride.R.update(seat.matrixWorld);
     const fast = this.mode === 'fly' ? smooth(14, 28, this.fly.speed) : 0;
-    actor.p.update(dt, { pose: 'ride', speed: 0, fast, wind: 6, over: actor.st.over, ride });
+    actor.p.update(dt, { pose: 'ride', speed: 0, fast, wind: 6, over: actor.st.over, spread: actor.st.spread, bank: actor.st.bank, ride });
   }
   seat(dt, movePassenger) {
     const g = this.g, J = g.juni;

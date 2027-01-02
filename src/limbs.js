@@ -243,11 +243,41 @@ class Cape {
     // As the knees fold up, carry the hem with them for the first beat.
     // Let it return to its slower follow-through as she settles.
     const landing = L.P.pose === 'sit' ? 1 - smooth(.72, 1, L.P.settle) : 0;
-    const rate = L.P.pose === 'ride' ? 52 : 24 + landing * 60;
+    // Follow a rising knee promptly, also through crouches and the
+    // umbrella tumble. A falling knee leaves the fabric free to settle.
+    const lift = Math.max(L.P.cur.lL || 0, L.P.cur.lR || 0);
+    const rising = smooth(.24, 2.4, (lift - (this.lift ?? lift)) / Math.max(.001, dt));
+    this.lift = lift;
+    const carry = !this.open ? rising * (1 - L.stand) : 0;
+    const rate = L.P.pose === 'ride' ? 52 : 24 + Math.max(landing, carry) * 60;
     const f = this.first ? 1 : 1 - Math.exp(-dt * rate); let big = 0; for (let i = 0; i < N * 3; i++) { Of[i] += (P[i] - S[i] - Of[i]) * f; P[i] = S[i] + Of[i]; big = Math.max(big, Math.abs(Of[i])); }
     if (this.open) clearCoat(this);
     const cloth = L.P.hands?.L?.cloth || L.P.hands?.R?.cloth;
     if (cloth) cloth(this);
+    // A seated hem can settle *between* the two knees while going from
+    // one supported pose to the next. Leave a little ease in the cloth
+    // after blending. Only the fabric moves, never the skeleton.
+    if (!this.open && L.P.pose === 'sit' && L.stand < .9) {
+      const point = this.hemPoint ||= V(), normal = this.hemNormal ||= V();
+      for (let i = 3 * NA; i < N; i++) {
+        const j = i * 3;
+        point.fromArray(P, j);
+        if (point.y > L.legTop + .03) continue;
+        let moved = false;
+        for (const side of ['L', 'R']) for (let part = 0; part < 2; ++part) {
+          const lift = L.leg(point, side, part, normal) + .005;
+          if (lift <= 0) continue;
+          normal.transformDirectionKeep(L.M[(part ? 'shin' : 'leg') + side]);
+          normal.y = Math.max(normal.y, .46);
+          point.addScaledVector(normal.normalize(), lift);
+          moved = true;
+        }
+        if (moved) {
+          point.toArray(P, j);
+          for (let c = j; c < j + 3; c++) Of[c] = P[c] - S[c];
+        }
+      }
+    }
     this.first = false; if (big < 1e-5 && this.rest) return; this.rest = big < 1e-5; this.normals(P, O2); const h = THREE.DataUtils.toHalfFloat, a = this.tO.image.data, b = this.tN.image.data; for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { a[i * 4 + j] = h(Of[i * 3 + j]); b[i * 4 + j] = h(O2[i * 3 + j] - Nm[i * 3 + j]); } this.tO.needsUpdate = this.tN.needsUpdate = true; void moving;
   }
   // Cloth, hanging: held at the collar, pulled down by its own weight, as long and as wide as it was cut, and kept out of whoever is wearing it
@@ -285,9 +315,24 @@ class Cape {
         if (x.k > .01) for (const [a, b, rr, h0, h1] of [[x.E, x.W, this.rF, .3, .8], [x.W, x.K, this.rF, .8, 1]]) { const h = seg(p, a, b, c); if (lerp(h0, h1, h) < x.h - .02) continue; d.subVectors(p, c); const q = d.x * ox + d.z * oz, lat = Math.hypot(d.x - ox * q, d.z - oz * q, d.y); if (lat < rr && q > -rr && q < .10) { const inn = -Math.sqrt(Math.max(0, rr * rr - lat * lat)), upw = d.y > rr * .3 && q < rr * .6; if (upw) { const need = Math.sqrt(Math.max(0, rr * rr - q * q)); if (need > d.y) p.y += (need - d.y) * x.k; } else { p.x += ox * (inn - q) * x.k; p.z += oz * (inn - q) * x.k; } ch = true; } }
       }
       // Over her knees when they are drawn up, like a blanket
-      if (L.stand < .9 && i >= NA * 4) for (const k of ['L', 'R']) for (const j of [0, 1]) { const m = .012, q = L.leg(p, k, j, d) + m; if (q <= 0) continue; d.transformDirectionKeep(L.M[(j ? 'shin' : 'leg') + k]); let u = d.x * ox + d.z * oz; if (u < .5) { d.x += ox * (.5 - u); d.z += oz * (.5 - u); } if (d.y < .25) d.y = .25; d.normalize(); p.addScaledVector(d, q * 1.25 * (1 - L.stand)); ch = true; }
+      if (L.stand < .9 && i >= NA * 4) for (const k of ['L', 'R']) for (const j of [0, 1]) { const m = .017, q = L.leg(p, k, j, d) + m; if (q <= 0) continue; d.transformDirectionKeep(L.M[(j ? 'shin' : 'leg') + k]); let u = d.x * ox + d.z * oz; if (u < .5) { d.x += ox * (.5 - u); d.z += oz * (.5 - u); } if (d.y < .25) d.y = .25; d.normalize(); p.addScaledVector(d, q * 1.25 * (1 - L.stand)); ch = true; }
       // Never into the body
       if (ch) { const q = T4.copy(p).applyMatrix4(L.I.chest).add(L.bind.chest); if (q.y > L.y0 && q.y < L.y1) { const rr = Math.hypot(q.x, q.z), need = L.body.at((q.y - L.y0) / (L.y1 - L.y0), Math.atan2(q.x, -q.z)) + .012; if (rr < need && rr > 1e-4) { q.x *= need / rr; q.z *= need / rr; p.copy(q.sub(L.bind.chest).applyMatrix4(L.M.chest)); } } P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; }
     }
+  }
+}
+
+// Draw back the front hem to show the wrists during a two-hand reach.
+export function gatherHem({ P: cloth, S, Of, NA, N, L }, gather, left, right) {
+  if (!gather) return;
+  const l = L.M.handL.elements[14] + left, r = L.M.handR.elements[14] + right;
+  for (let j = 6 * NA; j < 3 * N; j += 3) {
+    const x = cloth[j], z = cloth[j + 2], depth = lerp(l, r, smooth(-.06, .072, x)) - z;
+    if (depth <= 0) continue;
+    const fold = depth * smooth(.29, .194, Math.abs(x)) * smooth(-.04, -.14, z) * gather;
+    cloth[j + 2] += fold;
+    cloth[j + 1] += fold * .20;
+    Of[j + 2] = cloth[j + 2] - S[j + 2];
+    Of[j + 1] = cloth[j + 1] - S[j + 1];
   }
 }
