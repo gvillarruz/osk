@@ -1,6 +1,6 @@
 // Drive the actual flight and swimming rigs without a renderer. A straight
 // stretch of sea isolates their relative motion from cuts and camera shake.
-import { Group, Matrix4, Texture } from 'three';
+import { Group, Matrix4, Raycaster, Texture } from 'three';
 import { Newt, DRAFT } from '../src/newt.js';
 import { Osk, OskBody } from '../src/osk.js';
 import { Ferry } from '../src/creatures.js';
@@ -11,6 +11,40 @@ import { morrowPass } from '../src/morrowPass.js';
 import { ferryClearance } from '../src/ferryContact.js';
 import { CollisionReport } from '../src/collisionReport.js';
 import { REVIEW_SCENES } from '../src/reviewCatalog.js';
+
+function checkSwim(ferry) {
+  const p = V(), ray = new Raycaster(), local = new Matrix4();
+  const speed = 6, dt = 1 / 30;
+  ferry.blT = 0;
+  let sealed = false;
+  for (let i = 0; i < 120; i++) {
+    ferry.update(dt, { speed });
+    if (ferry.uE.value.x === 0 && ferry.beamU.op.value === 0) sealed = true;
+    if (i < 60) continue;
+    for (const side of [-1, 1]) {
+      const hip = ferry.legs[side < 0 ? 2 : 3];
+      hip.updateMatrix();
+      local.copy(hip.matrix).invert();
+      // Sweep the three hind ribs past the upper leg, allowing for
+      // their thickness and the extra ripple applied in the shader.
+      for (let u = 4; u <= 6; u++) for (let j = 1; j <= 12; j++) {
+        ferry.fins.at(u, j / 12, side, p).applyMatrix4(local);
+        if (Math.hypot(p.x - side * .55, p.y - .10, p.z - .08) < .77)
+          throw Error('Folded fin inside rear leg');
+      }
+    }
+  }
+  if (!sealed) throw Error('Blink left a headlamp on');
+  // Cast through the undeformed midsection at each attachment point.
+  ferry.root.updateMatrixWorld(true);
+  for (const side of [-1, 1]) for (let u = 0; u <= 6; u++) {
+    const seam = ferry.root.localToWorld(ferry.fins.at(u, 0, side, p));
+    const inward = V(-side, 0, 0).transformDirection(ferry.root.matrixWorld);
+    ray.set(seam.addScaledVector(inward, -1), inward);
+    const hit = ray.intersectObject(ferry.body, false)[0];
+    if (!hit || hit.distance >= 1) throw Error('Fin seam detached from flank');
+  }
+}
 
 // Move the *test fixture* into a known overlap. The live monitor may log
 // the problem but must leave both poses and their passengers exactly alone.
@@ -105,6 +139,7 @@ function run(osk, ferry, fps, skip = false) {
       minAir = Math.min(minAir, air);
       if (!(air > .30)) fail('Nose gap closed');
       if (calls) {
+        if (air < .46 && ferry.uG.value.w < .8) fail('Morrow missed the greeting');
         airborne += dt;
         if (air < .46) held += dt;
         if (skip) break;
@@ -115,7 +150,7 @@ function run(osk, ferry, fps, skip = false) {
   if (!crossed || impacts || calls !== 1 || replies !== (skip ? 0 : 1) || !airborne) fail('Missing or repeated greeting');
   if (!skip && (held < .70 || held > .85 || g.slo != null || s.s < 300)) fail('Greeting timing');
   pass.finish();
-  if (g.slo != null || n.auto || pass.gaze()) fail('Stale choreography after exit');
+  if (g.slo != null || n.auto || pass.gaze() || n.st.greeting) fail('Stale choreography after exit');
   if (skip) checkReport(g);
   return { fps, skip, frames, minGap, minAir, held, peak };
 }
@@ -127,7 +162,9 @@ export function testFlyby() {
   tex.glow ??= new Texture();
   try {
     const osk = new Osk(), ferry = new Ferry();
-    return [...[20, 30, 60].map(fps => run(osk, ferry, fps)), run(osk, ferry, 20, true)];
+    const results = [...[20, 30, 60].map(fps => run(osk, ferry, fps)), run(osk, ferry, 20, true)];
+    checkSwim(ferry);
+    return results;
   } finally {
     tex.gMoss = gMoss;
     tex.glow = glow;

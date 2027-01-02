@@ -21,6 +21,7 @@ export function morrowPass(g, flight, axes, origin) {
     done = true;
     hello = undefined;
     g.slo = null;
+    n.st.greeting = 0;
     n.auto = null;
   }
 
@@ -62,6 +63,9 @@ export function morrowPass(g, flight, axes, origin) {
     let yaw = o.yaw - Math.atan((RIGHT - LEFT) * 6 * u * (1 - u) / SPAN);
     if (hello != null) {
       const t = hello += dt;
+      // Settle the pupils on Osk through the call without feeding the
+      // gaze back into the pose or the nose separation.
+      n.st.greeting = smooth(.27, 1.04, t) * (1 - smooth(RELEASE, 2.74, t));
       yaw += 1.69 * smooth(.04, 1.10, t) * (1 - smooth(2.15, 3.28, t));
       k.pt = lerp(.48, .02, smooth(.4, 1.22, t)) - .045 * bow(t) - .46 * smooth(2.22, 3.1, t);
       // Match the parabolic rise below. Gravity takes over after release.

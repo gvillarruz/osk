@@ -49,7 +49,7 @@ export function cloudGrid() {
 
 export class CloudSea {
   constructor(g, y0 = 104) {
-    this.g = g; this.y0 = y0; this.B = bake(g.gfx.r); const u = this.u = { ...U, tH: { value: this.B.tex }, y0: { value: y0 }, isle: { value: new THREE.Vector4(0, 0, 0, 0) }, drift: { value: new THREE.Vector2() }, bod: { value: Array.from({ length: BODIES }, () => new THREE.Vector4()) }, way: { value: Array.from({ length: BODIES }, () => new THREE.Vector4(0, 1, 0, 0)) }, cA: { value: new THREE.Color('#fff6ea') }, cB: { value: new THREE.Color('#f6c9cf') }, cC: { value: new THREE.Color('#a2b0ec') } };
+    this.g = g; this.y0 = y0; this.B = bake(g.gfx.r); const u = this.u = { ...U, tH: { value: this.B.tex }, y0: { value: y0 }, isle: { value: new THREE.Vector4(0, 0, 0, 0) }, drift: { value: new THREE.Vector2() }, bod: { value: Array.from({ length: BODIES }, () => new THREE.Vector4()) }, way: { value: Array.from({ length: BODIES }, () => new THREE.Vector4(0, 1, 0, 0)) }, cA: { value: new THREE.Color('#ffe8de') }, cB: { value: new THREE.Color('#edabcc') }, cC: { value: new THREE.Color('#6562bc') } };
     const G = cloudGrid();
     this.m = new THREE.Mesh(G, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide,
       vertexShader: GLSL + HEAD + `varying vec3 wp;
@@ -78,7 +78,13 @@ export class CloudSea {
         float lit=clamp(l*.80+.24,0.,1.)*mix(.30,1.,shd); float hollow=smoothstep(.05,.62,a.r*.72+b.r*.34-k0*.25);
         vec3 c=mix(cC,cB,smoothstep(.06,.30,lit+.08*hollow)); c=mix(c,mix(cB,cA,.70),smoothstep(.20,.42,lit)); c=mix(c,cA,smoothstep(.44,.80,lit)); c=mix(c,mix(cC,cB,.45),(1.-hollow)*.50); c=mix(c,cB,(1.-smoothstep(.30,.86,a.r*.80+b.r*.36))*.46);
         // Thin at the edges, so the sun comes through them
-        vec3 vd=normalize(wp-cameraPosition); float sd=max(dot(vd,L),0.),thin=pow(1.-abs(dot(vd,n)),3.); c+=uFogSun*(pow(sd,5.)*thin*.85+pow(sd,2.)*thin*.14); c+=cA*thin*.10;
+        vec3 vd=normalize(wp-cameraPosition); float sd=max(dot(vd,L),0.),thin=pow(1.-abs(dot(vd,n)),3.); c+=uFogSun*(pow(sd,5.)*thin*.42+pow(sd,2.)*thin*.10);
+        // The rays comb light into the hollows. Use the same troughs
+        // that displace the clouds, including the arcs in the wheel.
+        float trail=smoothstep(.03,.53,k0);
+        float foam=smoothstep(.015,.19,-k0);
+        c=mix(c,vec3(.068,.37,.59),trail*.70);
+        c+=vec3(.12,.60,.58)*trail*(.4+d.r)+vec3(.94,.56,.15)*foam*.60;
         c=mix(c,mix(uFogCol,uFogSun,pow(sd,4.)),smoothstep(260.,1050.,dist)*.86); gl_FragColor=vec4(safe3(c*(uSunCol*.24+.66)),1.); }` }));
     this.m.frustumCulled = false; this.m.renderOrder = -3; g.add(this.m); this.t = 0; this.puffs = new Puffs(g, this.u); this.on(false); this.upd = g.each(dt => this.update(dt));
   }

@@ -35,7 +35,22 @@ export class Wading {
     // Jumped in, or fell in
     if (d0 < .03 && vy < -2.2) { const k = clamp(-vy / 9, .3, 1); this.splash(pos.x, pos.z, top, k, f, 0, s * 1.15); g.fx.ring(V(pos.x, top, pos.z), 2.3 * s ** .6, 2.1); g.audio.s('splash', { v: lerp(.35, 1, k) * (me ? 1 : .5) }); q.st = 0; return; }
     const swim = D > .78 * (q.osk ? 2.2 : q.a.p.s || 1); if (sp > .35) {
-      q.calm = .9; q.st += l; const run = smooth(3.4, 6, sp), L = (q.osk ? 1.25 : lerp(.46, .95, run) * (.85 + .15 * s)); if (q.st > L) { q.st = 0; q.side = -q.side; const b = (q.osk ? .62 : .085 * s) * q.side, a = (q.osk ? .8 : .16) * (.6 + run), x = pos.x - f.z * b + f.x * a, z = pos.z + f.x * b + f.z * a, k = clamp(.10 + sp * .085 + run * .25, 0, 1) * (swim ? .6 : 1) * (1 - .35 * smooth(.35, .8, D) * (1 - big)); this.splash(x, z, top, k, f, sp, q.osk ? 2.3 : s); if (swim && !q.osk) g.audio.s('stroke', { v: me ? .5 : .25 }); else if (q.osk) g.audio.s('splash', { v: .22 }); }
+      q.calm = .9;
+      const run = smooth(3.4, 6, sp), walking = !q.osk && !swim;
+      const hit = walking && q.a.footTime === q.a.p.t && q.lastStep !== q.a.footTime;
+      q.st = walking ? 0 : q.st + l;
+      if (hit || q.st > (q.osk ? 1.25 : lerp(.46, .95, run) * (.85 + .15 * s))) {
+        q.st = 0;
+        if (hit) q.lastStep = q.a.footTime;
+        else q.side = -q.side;
+        const b = (q.osk ? .62 : .085 * s) * q.side, a = (q.osk ? .8 : .16) * (.6 + run);
+        const x = hit ? q.a.footprint.x : pos.x - f.z * b + f.x * a;
+        const z = hit ? q.a.footprint.z : pos.z + f.x * b + f.z * a;
+        const k = clamp(.10 + sp * .085 + run * .25, 0, 1) * (swim ? .6 : 1) * (1 - .35 * smooth(.35, .8, D) * (1 - big));
+        this.splash(x, z, top, k, f, sp, q.osk ? 2.3 : s);
+        if (swim && !q.osk) g.audio.s('stroke', { v: me ? .5 : .25 });
+        else if (q.osk) g.audio.s('splash', { v: .22 });
+      }
       // The wave in front, and the long one running off to each side
       q.bow -= dt * sp; if (q.bow < 0 && D > .07) { q.bow = .62 * s ** .5; g.fx.ring(V(pos.x - f.x * .1, top, pos.z - f.z * .1), lerp(.75, 1.5, smooth(1, 6, sp)) * s ** .7, 1.5); }
       if (D > .06) for (const e of [-1, 1]) if (R() < dt * (6 + sp * 9)) { const b = .10 * s * e * (.6 + R()), x = pos.x - f.z * b + f.x * .09 * s, z = pos.z + f.x * b + f.z * .09 * s; g.fx.add(V(x, top + .012, z), V(-f.z * e * (.5 + R() * .7) + f.x * sp * .45, .05 + R() * .5 * run, f.x * e * (.5 + R() * .7) + f.z * sp * .45), .4 + R() * .35, .014 + R() * .022, [1.0, 1.05, 1.1, .8], -.8, 2.6); } }

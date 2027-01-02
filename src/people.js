@@ -68,8 +68,9 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
   if(uFreck>.5){ vec2 g=vec2(ax,p.y+.27)*13.; vec2 id=floor(g),f=fract(g)-.5; float r=h21(id+3.); c=mix(c,vec3(.60,.25,.12),ln(length(f+vec2(h21(id)-.5,h21(id+7.)-.5)*.5),.13+.08*r,.08)*step(.40,r)*smoothstep(.17,.08,abs(p.y+.30))*smoothstep(.74,.50,ax)*smoothstep(.25,.44,ax)*.49); }
   // In a close profile the lens sees the eye from a much steeper angle
   // than the centre of the skull. Reveal the iris with the near cheek.
-  float rake=smoothstep(1.09,1.60,sv)*(1.-smoothstep(2.3,6.3,length(vCam)))*(1.-uOld);
-  ex0+=.089*rake;
+  float rake=smoothstep(1.09,1.60,sv)*(1.-smoothstep(2.3,6.3,length(vCam)));
+  // Gran's eyes stay within the wire frames until the lens turns edge-on.
+  ex0+=.089*rake+.106*uOld*smoothstep(1.04,1.65,sv);
   vec2 e=vec2((ax-ex0)/ew,p.y+.072)/uEs; aa=min(aa/uEs,.034);
   float op=s<0.?uEy.x:uEy.y, w=.170-.012*uOld;
   float t=clamp(e.x/w,-1.,1.),a=sqrt(max(0.,1.-t*t));
@@ -137,11 +138,12 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     float yaw=clamp(va,-1.62,1.62), side=sign(va);
     float turn=smoothstep(.40,1.54,abs(va));
     float openness=clamp(uMo.z,0.,1.), sm=uMo.x;
-    float mw=max(.026,uMo.y*mix(1.,.68,uMo.w));
+    float grin=clamp(sm,0.,1.);
+    float mw=max(.026,uMo.y*mix(1.,.68,uMo.w)*(1.-.065*uOld*grin));
     float proj=q.x*cos(yaw)+(q.z+.905)*sin(yaw)-side*turn*(.199+.012*uOld);
     float x=mix(p.x,proj,smoothstep(.32,.97,abs(va)));
-    float width=mw*mix(1.,.59-.17*openness+.17*uMo.w,turn);
-    float atEdge=smoothstep(.96,1.38,abs(va));
+    float width=mw*mix(1.,.66-.10*openness+.16*uMo.w,turn);
+    float atEdge=smoothstep(.88,1.33,abs(va));
     // The eye direction at the lips differs from that at the head pivot
     // in close-ups. Measure from the jaw along the local screen horizontal.
     vec2 horizontal=normalize(vec2(-vCam.z-.92,max(abs(vCam.x),.0001)));
@@ -149,35 +151,52 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     float inset=dot(vec2(q.x*side,q.z),horizontal)+jaw;
     // Keep the near corner on the cheek as the camera goes behind it.
     float shorten=1.-.45*smoothstep(.18,.53,-horizontal.x);
-    x=mix(x,side*(inset-(.035+.12*mw)*shorten),atEdge);
-    width=mix(width,(.045+.535*mw)*shorten,atEdge);
+    x=mix(x,side*(inset-(.023+.19*mw)*shorten),atEdge);
+    width=mix(width,(.028+.62*mw)*shorten,atEdge);
     float mt=x/width, cheek=mt*side;
     float arc=sqrt(max(0.,1.-mt*mt)), edge=1.-arc*arc;
-    float y=p.y+.542+.011*uOld-turn*(.025+.038*cheek*sm);
+    float y=p.y+.542+.011*uOld-turn*(.016+(.038*sm+.012*uMo.w)*cheek);
     float tremble=.006*uFx.w*step(sm,0.)*sin(x*48.+sin(uTime*7.)*2.2)*sin(uTime*11.);
-    float lip=sm*mix(.083,.041,openness)*edge*(1.-.48*turn)-sm*.026+tremble;
-    float tp=lip+uMo.z*mix(.027,.084,uMo.w)*arc;
-    float bt=lip-uMo.z*mix(.196,.120,uMo.w)*pow(arc,1.14-.24*turn)*(1.-.15*turn);
+    // Let the corners lift and the upper lip flatten into a broad smile.
+    // The softer lower curve keeps the jaw round as the mouth opens.
+    float lip=sm*mix(.074,.035,openness)*edge*(1.-.48*turn)-sm*.020+tremble;
+    lip+=grin*mt*(.004-.010*uFreck)*(1.-turn);
+    float tp=lip+uMo.z*mix(.036,.084,uMo.w)*arc;
+    float depth=mix(.181+grin*(.012*uFreck-.024*uOld),.120,uMo.w);
+    float bt=lip-uMo.z*depth*pow(arc,1.1-.22*grin-.10*turn)*(1.-.15*turn);
     float inkAA=clamp(fwidth(y)*.62,.003,.017);
     float fade=1.-smoothstep(.98,1.06+inkAA,abs(mt));
     float inside=smoothstep(-inkAA,inkAA,min(tp-y,y-bt))*fade*smoothstep(.01,.09,uMo.z);
     float v=clamp((tp-y)/max(tp-bt,.005),0.,1.);
     vec3 mouth=mix(vec3(.155,.020,.018),vec3(.47,.065,.048),v);
-    float tongue=length(vec2(mt*.82,(v-1.08)*1.65));
-    mouth=mix(mouth,vec3(.97,.305,.208),smoothstep(.81,.68,tongue)*smoothstep(.23,.76,uMo.z));
-    float teeth=tp-uMo.z*.043*(1.-.65*edge)*(1.-.25*turn);
-    mouth=mix(mouth,vec3(1.,.95,.80),smoothstep(-inkAA,inkAA,y-teeth)*(1.-uMo.w)*smoothstep(.28,.6,uMo.z)*smoothstep(.97,.78,abs(mt))*(1.-turn*smoothstep(.23,.82,cheek)));
+    float tongue=smoothstep(.56,.68,v-.22*edge)*smoothstep(.23,.76,uMo.z);
+    mouth=mix(mouth,mix(vec3(.73,.16,.125),vec3(1.,.33,.23),v),tongue);
+    float teeth=tp-uMo.z*(.048+.014*grin)*(1.-.56*edge)*(1.-.21*turn);
+    float ivory=smoothstep(-inkAA,inkAA,y-teeth)*(1.-uMo.w)*smoothstep(.25,.55,uMo.z);
+    mouth=mix(mouth,vec3(1.,.95,.80)*(1.-.22*edge),ivory*(1.-smoothstep(.78,.97,abs(mt)))*(1.-turn*smoothstep(.23,.82,cheek)));
     c=mix(c,mouth,inside);
     // Let the lower ink join the upper line continuously as the lips meet.
     float ed=min(abs(y-tp),abs(y-bt)*1.28);
-    c=mix(c,vec3(.21,.044,.028),ln(ed,.011*(1.-.32*edge),inkAA)*fade);
-    vec2 co=vec2(abs(mt)-.95,(y-lip)*5.5);
-    c=mix(c,vec3(.40,.095,.05),exp(-dot(co,co)*48.)*.58*smoothstep(-.08,.18,sm));
+    float stroke=ln(ed,.011*(1.-.32*edge),inkAA)*fade;
+    // At the corners the outline runs vertically. Measure the distance
+    // across the mouth there, so a laugh still has a single tapered line.
+    stroke=max(stroke,inside*smoothstep(.91-inkAA/width,1.,abs(mt))*.88);
+    c=mix(c,vec3(.21,.044,.028),stroke);
+    vec2 co=vec2(abs(mt)-.97,(y-lip)*7.);
+    c=mix(c,vec3(.40,.095,.05),exp(-dot(co,co)*40.)*.39*grin);
     vec2 lp=vec2(x,y-bt+.045);
-    c=mix(c,uSk*vec3(.92,.62,.56),exp(-dot(lp/vec2(.10,.022),lp/vec2(.10,.022)))*.42);
+    c=mix(c,uSk*vec3(.92,.62,.56),exp(-dot(lp/vec2(.10,.022),lp/vec2(.10,.022)))*.42*arc);
     c=mix(under,c,mix(smoothstep(.02,.18,gND),1.,atEdge)*(1.-smoothstep(.77,.91,ax-.3*atEdge))*(1.-smoothstep(1.65,1.91,abs(va))));
   }
-  if(uOld>.5){ vec3 wr=uSk*vec3(.76,.50,.42); for(int i=0;i<3;i++){ float fi=float(i); vec2 o=vec2(ax-.56,p.y+.055+fi*.042-.02); c=mix(c,wr,ln(abs(o.y-o.x*(.30-fi*.34)),.0055,aa*1.5)*smoothstep(0.,.02,o.x)*smoothstep(.15,.05,o.x)*.6); } vec2 o=vec2(ax-.225-(p.y+.42)*-.28,p.y+.44); c=mix(c,wr,ln(abs(o.x),.0065,aa*1.6)*smoothstep(.13,.06,abs(o.y))*.55); for(int i=0;i<2;i++){ float fi=float(i); c=mix(c,wr,ln(abs(p.y-.355-.075*fi-.02*cos(p.x*(5.+fi*2.)+fi)),.006,aa*1.5)*smoothstep(.40-.12*fi,.2,ax)*.6); } c=mix(c,wr,ln(abs(e.y+.215-e.x*.06+.02*(1.-t*t)),.006,aa*1.6)*step(abs(t),.96)*.42); }
+  if(uOld>.5){
+    vec3 wr=uSk*vec3(.76,.50,.42);
+    for(int i=0;i<3;i++){ float fi=float(i); vec2 o=vec2(ax-.56,p.y+.055+fi*.042-.02); c=mix(c,wr,ln(abs(o.y-o.x*(.30-fi*.34)),.0055,aa*1.5)*smoothstep(0.,.02,o.x)*smoothstep(.15,.05,o.x)*.6); }
+    // Keep the smile crease on the cheek as the lip shifts toward the profile.
+    vec2 o=vec2(ax-.241+(p.y+.42)*.30,p.y+.44);
+    c=mix(c,wr,ln(abs(o.x),.0065,aa*1.6)*(1.-smoothstep(.05,.125,abs(o.y)))*.52*(1.-smoothstep(.22,.86,abs(va))));
+    for(int i=0;i<2;i++){ float fi=float(i); c=mix(c,wr,ln(abs(p.y-.355-.075*fi-.02*cos(p.x*(5.+fi*2.)+fi)),.006,aa*1.5)*smoothstep(.40-.12*fi,.2,ax)*.6); }
+    c=mix(c,wr,ln(abs(e.y+.215-e.x*.06+.02*(1.-t*t)),.006,aa*1.6)*step(abs(t),.96)*.42);
+  }
   // a tear running down
   if(uFx.w>.75){ float ph=fract(uTime*.32+(s>0.?.0:.45)); float ty=-.24-ph*.60; vec2 o=vec2(ax-.44-.05*ph,p.y-ty); float dr=length(vec2(o.x,o.y>0.?o.y*.42:o.y)); float k=smoothstep(.034+aa,.034-aa,dr)*smoothstep(0.,.1,ph)*smoothstep(1.,.85,ph); c=mix(c,vec3(.86,.95,1.12),k*.75); c=mix(c,c*1.08+.03,ln(abs(ax-.44-.05*clamp((-.24-p.y)/.60,0.,1.)),.012,aa)*step(ty,p.y)*step(p.y,-.24)*.6); }
   return c; }`;
@@ -213,7 +232,21 @@ function headGeo(who) {
     const zc = (b - f) / 2, d = (b + f) / 2; for (let j = 0; j <= N; j++) {
       // finer spacing across the face
       const v = j / N * 2 - 1, th = (v * .62 + v * v * v * .38) * PI, sx = Math.sin(th), cz = -Math.cos(th), fr = cz < 0, e = fr ? .87 : 1; let x = Math.sign(sx) * Math.abs(sx) ** e * w, z = zc + Math.sign(cz) * Math.abs(cz) ** (fr ? .93 : 1) * d; const px = Math.atan2(x, -z) * .94, ax = Math.abs(px); let q = 0;
-      if (z < .1) { const nw = lerp(.040, kid ? .066 : .068, smooth(.035, -.225, y)), np = Math.pow(smooth(.095, -.235, y), 1.55) * smooth(-.420, -.225, y); q += G(px, nw * 1.12) * np * (kid ? .124 : old ? .163 : .142) + G(ax - .062, .035) * G(y + .280, .035) * .018; q -= .022 * G(ax - .38, .20) * G(y + .05, .15); q += .034 * G(ax - .54, .24) * G(y + (old ? .47 : .42), .17); { const m = G(px, .13); q += m * ((kid ? .010 : .013) * G(y + .50, .060) + (kid ? .009 : .011) * G(y + .645, .050)) + .017 * G(px, .30) * G(y + .56, .17) - .008 * G(px, .20) * G(y + .755, .060); q -= .010 * G(px, .05) * G(y + .40, .03); } q += .022 * G(ax - .36, .26) * G(y - .17, .10); q += (kid ? .029 : .035) * G(px, .15) * G(y + (kid ? .85 : .97), .080); q += .020 * G(px, .55) * G(y - .42, .20); q -= .016 * G(px, .10) * G(y - .03, .07); }
+      if (z < .1) {
+        const nw = lerp(.040, kid ? .066 : .068, smooth(.035, -.225, y)), np = Math.pow(smooth(.095, -.235, y), 1.55) * smooth(-.420, -.225, y);
+        q += G(px, nw * 1.12) * np * (kid ? .124 : old ? .163 : .142) + G(ax - .062, .035) * G(y + .280, .035) * .018;
+        q -= .022 * G(ax - .38, .20) * G(y + .05, .15);
+        q += .034 * G(ax - .54, .24) * G(y + (old ? .47 : .42), .17);
+        // A shallow trough separates the two lip ridges on the silhouette.
+        const m = G(px, .15), lip = y + (old ? .553 : .542);
+        q += m * ((kid ? .013 : .016) * G(lip - .039, .047) +
+          (kid ? .011 : .014) * G(lip + .057, .045) - .004 * G(lip, .032)) + .017 * G(px, .30) * G(y + .56, .17) - .008 * G(px, .20) * G(y + .755, .060);
+        q -= .010 * G(px, .05) * G(y + .40, .03);
+        q += .022 * G(ax - .36, .26) * G(y - .17, .10);
+        q += (kid ? .029 : .035) * G(px, .15) * G(y + (kid ? .85 : .97), .080);
+        q += .020 * G(px, .55) * G(y - .42, .20);
+        q -= .016 * G(px, .10) * G(y - .03, .07);
+      }
       const L = Math.hypot(x, z) || 1; const jw = smooth(-.30, -.98, y) * smooth(-.42, .30, z); P.push((x + x / L * q * .55) * (1 - .10 * jw), y + q * .055 * smooth(-.32, -.22, y) * smooth(.12, .05, ax) + jw * (kid ? .22 : old ? .20 : .26), z + z / L * q); nb.push(x / (w + .15) ** 2, (y + .02) * .9, z / (d + .1) ** 2); } }
   for (let i = 0; i < M; i++) for (let j = 0; j < N; j++) { const a = i * (N + 1) + j, b = a + N + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(ix); g.computeVertexNormals(); const n = g.attributes.normal, v = V(), o = V();
@@ -234,9 +267,12 @@ function expressiveHead(who) {
     jaw[i * 3 + 2] = -.051 * (y + .36) * lower;
     const cheek = smooth(-.20, -.30, y) * smooth(-.70, -.46, y) *
       smooth(.10, .51, Math.abs(x)) * smooth(-.12, -.64, z);
-    cheeks[i * 3] = x * .025 * cheek;
-    cheeks[i * 3 + 1] = .033 * cheek;
-    cheeks[i * 3 + 2] = -.022 * cheek;
+    // A smile pulls the mouth corners back and up against the lifted cheeks.
+    const corner = smooth(.09, .205, Math.abs(x)) * smooth(.38, .23, Math.abs(x)) *
+      smooth(.14, .018, Math.abs(y + .52)) * smooth(-.5, -.80, z);
+    cheeks[i * 3] = x * (.025 * cheek + .065 * corner);
+    cheeks[i * 3 + 1] = .033 * cheek + .013 * corner;
+    cheeks[i * 3 + 2] = -.022 * cheek + .013 * corner;
     // Rounded vowels and whistles gather the mouth corners and push the
     // lips forward a few millimetres, without moving the nose or chin.
     const round = smooth(.29, .035, Math.abs(x)) * smooth(.18, .03, Math.abs(y + .54)) * smooth(-.56, -.84, z);
@@ -467,19 +503,27 @@ const mv = (g, x, y, z, rx, ry, rz, sx, sy, sz) => place(g, x, y, z, rx, ry, rz,
 function hand(S, o, k, x) {
   const n = 'hand' + k, y = o.sho - o.ua - o.fa, q = o.HR / .13 * 1.04, inn = -Math.sign(x), c1 = col(o.skin).multiply(col('#f7cbbb'));
   const pt = (a, b, c) => V(x + inn * a * q, y + b * q, c * q), rosy = (g, y0, y1) => paint(g, o.skin, (c, X, Y) => c.lerp(c1, .75 * smooth(y0, y1, Y)));
-  // The flat of the hand widens above the knuckles and tapers into the
-  // wrist. Keep the lower arch shallow so all four roots blend into it.
-  const g = new THREE.SphereGeometry(1, 18, 14), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i);
-    const w = 1 - .27 * smooth(.14, 1, Y) + .12 * smooth(0, -.8, Y);
-    const h = Y > 0 ? .032 * Y : -.025 * (-Y) ** .68;
-    p.setXYZ(i, x + (X * .0117 * (1 - .15 * smooth(0, -1, Y)) + inn * .0012) * q,
-      y + (-.026 + h) * q, Z * .024 * q * w);
+  // A continuous wrist, heel and thumb pad. The thumb web used to be
+  // another sphere with a hard seam through the middle of the palm.
+  const first = S.p.length;
+  const profile = [
+    [.006, .012, .015], [-.006, .013, .0175], [-.015, .013, .0205],
+    [-.026, .012, .024], [-.037, .010, .0255], [-.043, .008, .0248],
+    [-.048, .0055, .0215], [-.050, .002, .014]
+  ];
+  S.loft(profile.map(([h, w, d]) => [y + h * q, w * q, d * q, x]), {
+    n: 22, sub: 18, cap1: true, b: () => [[BI[n], 1]],
+    col: (a, t, v, C) => C.set(o.skin).lerp(c1, .35 * smooth(.47, 1, t))
+  });
+  for (let i = first; i < S.p.length; i += 3) {
+    const h = (y - S.p[i + 1]) / q, z = S.p[i + 2] / q;
+    const inside = smooth(-.007, .009, (S.p[i] - x) * inn / q);
+    const heel = Math.exp(-(((h - .022) / .014) ** 2 + ((z + .011) / .011) ** 2));
+    const cup = .0026 * (z / .025) ** 2 * smooth(.008, .039, h);
+    const little = smooth(.004, .025, z);
+    S.p[i] += inn * q * (cup + .0048 * inside * heel);
+    S.p[i + 1] += q * .0045 * little * smooth(.022, .046, h);
   }
-  g.computeVertexNormals();
-  S.geo(rosy(g, y - .03 * q, y - .062 * q), n);
-  S.geo(rosy(place(new THREE.SphereGeometry(1, 12, 10), x + inn * .006 * q, y - .022 * q, -.012 * q, .5, 0, 0, .0095 * q, .0185 * q, .0115 * q), y, y - .06 * q), n);
   fingers(S, k, pt, q, rosy);
 }
 // A strand of points in the world that swings, trails and catches the wind; it drives a small chain of bones
@@ -631,7 +675,7 @@ export class Person {
     this.hair(who, o); this.strands = []; if (who === 'juniper') this.trail(o);
     this.digits = { geometry: mS.geometry, poses: S.fingers };
     this.limbs = new Limbs(this, BN, mS.geometry, mK.geometry, cape ? { ...K.cape, BN } : null); if (cape) { const c = this.limbs.net; u.uCgO.value = c.tO; u.uCgN.value = c.tN; u.uCgS.value.set(1 / c.NA, c.NT); }
-    this.hands = { L: null, R: null }; this.hw = { L: 0, R: 0 }; this.hl = { L: null, R: null }; this.clip = null; this.cur = {}; this.expr = 'calm'; this.ex = EX.calm.slice(); this.ph = Math.random(); this.t = Math.random() * 20; this.talk = 0; this.blinkT = 1 + Math.random() * 2; this.bl = 0; this.pose = 'idle'; this.ik = 1; this.lp = V(); this.vel = V(); this.acc = V(); this.sq = 0; this.sqV = 0; this.hp = V(); this.hv = V(); this.bp = V(); this.bv = V(); this.lean = 0; this.look = null; this.gy = 0; this.gp = 0; this.ey = 0; this.ep = 0; this.sT = 0; this.sx = 0; this.sy = 0; this.settle = 1; this.wv = V(); this.air = 0; this.gd = { L: 0, R: 0 };
+    this.hands = { L: null, R: null }; this.hw = { L: 0, R: 0 }; this.hl = { L: null, R: null }; this.clip = null; this.cur = {}; this.expr = 'calm'; this.ex = EX.calm.slice(); this.ph = Math.random(); this.t = Math.random() * 20; this.talk = 0; this.blinkT = 1 + Math.random() * 2; this.pose = 'idle'; this.ik = 1; this.lp = V(); this.vel = V(); this.acc = V(); this.sq = 0; this.sqV = 0; this.hp = V(); this.hv = V(); this.bp = V(); this.bv = V(); this.lean = 0; this.look = null; this.gy = 0; this.gp = 0; this.ey = 0; this.ep = 0; this.sT = 0; this.sx = 0; this.sy = 0; this.settle = 1; this.wv = V(); this.air = 0; this.gd = { L: 0, R: 0 };
   }
   // Sitting on a seat. A long skirt can't just follow the bones: the front of it lies along her thighs and drops from the knee, and she sits on the rest
   lapOf(q, S) {
@@ -670,7 +714,7 @@ export class Person {
   }
   setFace(e) {
     if (e === 'blink') {
-      if (!this.bl) this.blinkT = 0;
+      if (this.blinkT >= 0) this.blinkT = 0;
       return;
     }
     if (e !== this.expr && (e === 'wow' || e === 'hurt' || e === 'worry' || e === 'brave')) {
@@ -951,8 +995,20 @@ export class Person {
     { const x = R.position.x - this.lp.x, y = this.fY - this.lp.y, z = R.position.z - this.lp.z; if (Math.abs(x) + Math.abs(y) + Math.abs(z) > 2.5) { this.vel.set(0, 0, 0); this.acc.set(0, 0, 0); this.hp.set(0, 0, 0); this.bp.set(0, 0, 0); this.hv.set(0, 0, 0); this.bv.set(0, 0, 0); this.hairTurn.ready = false; for (const s of this.strands) s.S.on = false; } else { const nx = x / h, ny = y / h, nz = z / h, k = 1 - Math.exp(-18 * dt); const ax = (nx - this.vel.x) * k, ay = (ny - this.vel.y) * k, az = (nz - this.vel.z) * k; this.vel.x += ax; this.vel.y += ay; this.vel.z += az; this.acc.set(ax / h, ay / h, az / h).clampLength(0, 60); } this.lp.copy(R.position); this.lp.y = this.fY; }
     const yaw = R.rotation.y, cy = Math.cos(yaw), sy = Math.sin(yaw), fwd = v => -v.x * sy - v.z * cy, rgt = v => v.x * cy - v.z * sy; const yr = clamp(st.yawRate || 0, -6, 6);
     if (pose !== this.pose) { this.settle = 0; if (this.pose === 'lie' && this.cw <= 0) this.woke = 1.1; if (AIR.has(this.pose) && !AIR.has(pose) && this.air > .12) this.sqV -= clamp(2 + this.air * 5, 2, 7.5); if (pose === 'jump') this.sqV += 3.4; this.pose = pose; } this.air = AIR.has(pose) ? this.air + dt : 0; this.settle = Math.min(1, this.settle + dt * 3.6); this.sqV += (-this.sq * 210 - this.sqV * 17) * dt; this.sq = clamp(this.sq + this.sqV * dt, -.5, .4);
-    // Gait
-    const LW = (o.th + o.sh) * S, q0 = sp * .47 / LW, turn = calm && sp < .4 ? Math.min(1, Math.abs(yr) * .3) : 0, q = Math.max(q0, turn * .7), run = smooth(3.7, 5.6, q0), mv = clamp(q / 1.1), duty = .64 - .25 * smooth(.8, 3.6, q) - .13 * smooth(3.6, 6.4, q), Ew = LW * (.74 * smooth(0, 1.0, q) + .38 * smooth(1.0, 3.3, q) + .2 * smooth(3.3, 6.4, q)); if (q > .04) this.ph = (this.ph + Math.min(q0 > turn ? sp * duty / Math.max(Ew, .05) : 1.6, 2.75) * dt) % 1; const E = turn > q0 ? .04 : Ew / S, ph = this.ph, cs = Math.cos(ph * TAU), sn = Math.sin(ph * TAU), bob = Math.cos((ph - duty / 2) * TAU * 2);
+    // Derive the planted part of the stride from speed and cadence. A
+    // short walk used to take more steps per second than a brisk one.
+    const LW = (o.th + o.sh) * S, q0 = sp * .47 / LW;
+    const turn = calm && sp < .4 ? Math.min(1, Math.abs(yr) * .3) : 0;
+    const q = Math.max(q0, turn * .7), run = smooth(3.7, 5.6, q0), mv = clamp(q / 1.1);
+    const duty = .63 - .28 * smooth(.68, 3.1, q) - .15 * smooth(3.2, 6.2, q);
+    const rate = .82 + 1.34 * smooth(0, 1.4, q0) + .59 * smooth(1.4, 3.85, q0);
+    const last = this.ph;
+    if (q > .04) this.ph = (last + (turn > q0 ? 1.6 : rate) * dt) % 1;
+    const E = turn > q0 ? .04 : Math.min(sp * duty / (rate * S), (o.th + o.sh) * 1.1);
+    this.stance = duty;
+    const ph = this.ph, cs = Math.cos(ph * TAU), sn = Math.sin(ph * TAU), bob = Math.cos((ph - duty / 2) * TAU * 2);
+    this.strike = calm && sp >= .5 && !st.air && !this.cw
+      ? (ph < last ? 'L' : last < .5 && ph >= .5 ? 'R' : null) : null;
     this.lean = damp(this.lean, clamp(fwd(this.acc) * .016, -.2, .24), 9, dt); const side = clamp(yr * Math.min(sp, 6.5) * .017, -.24, .24);
     // lo: how much of the gladness has gone out of them. It drags at the feet, lets the arms hang and brings the head down
     const lo = this.lo = damp(this.lo || 0, clamp(1 - (this.glad ?? 1)), 1.6, dt); void lo;
@@ -961,19 +1017,20 @@ export class Person {
     const A = { off: 0, hy: 0, px: 0, hx: 0, hz: 0, ht: 0, sx: 0, sy: 0, sz: 0, nx: 0, ny: 0, nz: 0, lL: 0, lR: 0, kL: -.05, kR: -.05, tL: 0, tR: 0, lLz: 0, lRz: 0, aL: 0, aR: 0, aLz: -.13, aRz: .13, aLy: 0, aRy: 0, fL: .2, fR: .2, uL: 0, uR: 0, wL: 0, wR: 0, rollL: 0, rollR: 0, over: 0 };
     let ik = calm ? 1 : 0; const talk = this.talk > 0;
     if (calm) {
-      const amp = lerp(.52, 1.0, smooth(2.5, 5.6, q0)) * mv, jog = smooth(1.8, 3.4, q0);
+      const amp = lerp(.52, 1.06, smooth(1.7, 5.4, q0)) * mv, jog = smooth(1.8, 3.4, q0);
       // By sprint speed the knee is already forward in the last quarter
       // of the stride. Lead with the opposite shoulder, then elbow and wrist.
       const swing = ph + .065 + .13 * jog + .055 * run;
       const ca = Math.cos(swing * TAU), cf = Math.cos((swing - .050) * TAU), ch = Math.cos((swing - .110) * TAU);
-      const bk = lerp(0, lerp(.18, .36, run), jog) * mv; A.aL = -ca * amp + .05 - bk; A.aR = ca * amp + .05 - bk; const el = lerp(.20, lerp(.74, kid ? 1.38 : 1.55, run), jog) * mv + .2 * still, eo = lerp(.16, lerp(.32, .31, run), jog) * mv; A.fL = Math.max(.08, el - cf * eo); A.fR = Math.max(.08, el + cf * eo); A.aLz = -(.15 + .115 * mv + .07 * jog) - (kid ? .072 * jog : 0); A.aRz = -A.aLz;
+      const bk = lerp(0, lerp(.18, .36, run), jog) * mv; A.aL = -ca * amp + .05 - bk; A.aR = ca * amp + .05 - bk; const el = lerp(.20, lerp(1.06, kid ? 1.41 : 1.55, run), jog) * mv + .2 * still, eo = lerp(.16, lerp(.32, .31, run), jog) * mv; A.fL = Math.max(.08, el - cf * eo); A.fR = Math.max(.08, el + cf * eo); A.aLz = -(.15 + .115 * mv + .07 * jog) - (kid ? .072 * jog : 0); A.aRz = -A.aLz;
       // Let the sleeve clear the hip as each hand passes the shorts.
       if (kid) {
         A.aLz -= run * .23 * smooth(-.58, .28, ca);
         A.aRz += run * .23 * smooth(-.58, .28, -ca);
       }
       A.aLy = -.075 * jog - clamp(-ca) * .19 * jog; A.aRy = .075 * jog + clamp(ca) * .19 * jog; A.wL = .12 + ch * .30 * mv; A.wR = .12 - ch * .30 * mv;
-      A.hy = -bob * lerp(-.012, lerp(.024, .026, run), jog) * mv - .012 * mv - .032 * run; A.px = -sn * .014 * mv * (1 - run * .5); A.hz = -sn * lerp(.075, .06, run) * mv; A.ht = ca * lerp(.11, .20, run) * mv; A.sy = -ca * lerp(.21, .385, run) * mv; A.sz = sn * lerp(.075, .05, run) * mv; A.nz = -sn * (kid ? .055 : .025) * mv; const sh = lerp(.05, .13, jog) * mv; A.uL = -ca * sh; A.uR = ca * sh;
+      // Put the weight over the bent support leg before pushing off.
+      A.hy = -bob * lerp(-.010, .018, jog) * mv - .018 * mv - .028 * smooth(1.25, 3.7, q0); A.px = -sn * .014 * mv * (1 - run * .5); A.hz = -sn * lerp(.075, .06, run) * mv; A.ht = ca * lerp(.11, .20, run) * mv; A.sy = -ca * lerp(.21, .385, run) * mv; A.sz = sn * lerp(.075, .05, run) * mv; A.nz = -sn * (kid ? .055 : .025) * mv; const sh = lerp(.05, .13, jog) * mv; A.uL = -ca * sh; A.uR = ca * sh;
       if (lo > .02) { const k = 1 - .52 * lo; A.aL *= k; A.aR *= k; A.hy *= 1 - .45 * lo; A.sy *= k; A.ht *= k; A.uL -= .07 * lo; A.uR -= .07 * lo; }
       A.hx = (lerp(.03, .10, jog) + .13 * run) * mv; A.sx = (.05 + .16 * run) * mv + br - bob * .035 * jog * mv; A.nx = -(A.hx + A.sx) * .74 - br * .5 + Math.cos((ph - duty / 2 - .09) * TAU * 2) * lerp(.02, .05, jog) * mv; A.ny = 0; if (lo > .02) { const k = lo * (talk ? .45 : 1); A.sx += .10 * k; A.nx += .20 * k; A.off -= .010 * k; }
       // Skipping: a hop on every step, arms swinging wide and the head going from side to side
@@ -1149,7 +1206,13 @@ export class Person {
     this.grip = damp(this.grip || 0, prop?.userData.grip === 'umbrella' ? -.20 : 0, 9, dt);
     J.handL.rotation.set(C.wL, 0, C.rollL);
     J.handR.rotation.set(C.wR, 0, C.rollR + this.grip);
+    // Solve in the direction of travel while striding. Hip twist and
+    // lean still move the hip sockets, but shouldn't steer a planted boot.
+    const stride = calm && !st.air ? smooth(.10, .95, mv) * this.ik : 0;
+    const axis = IK[0].set(1, 0, 0).applyQuaternion(J.hips.quaternion);
+    const unturn = IQ[0].copy(J.hips.quaternion).invert();
     for (const [n, s, p0] of [['L', -1, ph], ['R', 1, (ph + .5) % 1]]) {
+      const L = J['leg' + n], K = J['shin' + n], F = J['foot' + n];
       let a = C['l' + n], b = C['k' + n], f = C['t' + n], z = C['l' + n + 'z'], r = 0;
       if (this.ik > .01) {
         const an = o.hip - o.th - o.sh, amp = clamp(q * 3);
@@ -1159,7 +1222,7 @@ export class Person {
           const u = p0 / duty;
           fz = E * (.44 - u);
           pt = heel * smooth(.20, 0, u) - toe * smooth(.48, 1, u);
-          fy = Math.sin(Math.abs(pt)) * (pt < 0 ? .084 : .035);
+          fy = 0;
         } else {
           const u = (p0 - duty) / (1 - duty);
           // Preserve the velocity of the planted foot at both ends of the
@@ -1168,14 +1231,55 @@ export class Person {
           const roll = u * (1 - u) * (1 - 2 * u) * Math.exp(-10 * u * (1 - u));
           fz = E * (lerp(-.56, .44, smooth(0, 1, u)) - travel * roll);
           const height = lerp(.15, .52, run) + Math.abs(this.fR || 0) * .22 * (1 - run * .7) + .15 * (this.kw || 0);
-          const arc = Math.sin(PI * (u + .1 * Math.sin(PI * u)));
+          const arc = Math.sin(PI * (u + .068 * Math.sin(PI * u)));
           fy = (o.th + o.sh) * height * arc * arc * amp * (1 - .5 * lo);
-          fy += lerp(Math.sin(toe) * .084, Math.sin(heel) * .035, smooth(0, .92, u));
           pt = lerp(-toe, heel, smooth(.22, .94, u)) - .24 * run * Math.sin(PI * smooth(0, .56, u));
         }
-        fz += C['q' + n]; fy += C['y' + n]; if (still > 0) { fz += (s * .010 + (s * n1 > 0 ? 0 : .022 * Math.abs(n1))) * still; } (this.footAt || (this.footAt = { L: 0, R: 0 }))[n] = fz; const g = n === 'L' ? gl : gr; const hy = J.hips.position.y + s * this.lx * Math.sin(hz), dx = s * (this.lx + .010 * still + .004) - (s * this.lx * Math.cos(hz) + C.px), dy = hy - (an + fy + g), D = Math.hypot(fz, dy, dx), d = clamp(D, .12, o.th + o.sh - .0015); const kn = PI - Math.acos(clamp((o.th * o.th + o.sh * o.sh - d * d) / (2 * o.th * o.sh), -1, 1)), th = Math.atan2(fz, dy) + Math.acos(clamp((o.th * o.th + d * d - o.sh * o.sh) / (2 * o.th * d), -1, 1)); let W = this.ik; if (calm && W < .999) { const u = o.th * Math.cos(a) + o.sh * Math.cos(a + b) - dy; W = Math.max(W, smooth(0, .05, u)); } const ia = th + hx, iz = Math.atan2(dx, dy) - hz, fp = pt - (th - kn); a = lerp(a + hx * (pose === 'cheer' ? 1 : 0), ia, W); b = lerp(b, -kn, W); f = lerp(f, fp, W); z = lerp(z, iz, W); r = s * -.14 * still * W - C.ht * W;
+        // Rock around the actual toe or heel. The sole of Tansy's
+        // shoe extends farther from the ankle than Juniper's boot does.
+        const redShoes = kid && !this.bf;
+        const edge = pt < 0 ? (redShoes ? .110 : old ? .090 : .096) : (redShoes ? .044 : .040);
+        fy += edge * Math.abs(Math.sin(pt)) - an * (1 - Math.cos(pt));
+        fz += C['q' + n]; fy += C['y' + n]; if (still > 0) { fz += (s * .010 + (s * n1 > 0 ? 0 : .022 * Math.abs(n1))) * still; } (this.footAt || (this.footAt = { L: 0, R: 0 }))[n] = fz;
+        const hip = s * this.lx, g = n === 'L' ? gl : gr;
+        const dx = hip + s * (.010 * still + .004) - (hip * lerp(Math.cos(hz), axis.x, stride) + C.px);
+        const dy = J.hips.position.y + hip * lerp(Math.sin(hz), axis.y, stride) - (an + fy + g);
+        fz += hip * axis.z * stride;
+        const length = Math.hypot(fz, dy, dx);
+        const reach = o.th + o.sh - .0015;
+        // Round off the last bit of extension so the knee never locks
+        // abruptly as it comes forward before the heel touches down.
+        const band = .018 * stride, room = reach - length;
+        const soften = band && Math.abs(room) < band ? (band - Math.abs(room)) ** 2 / (4 * band) : 0;
+        const d = clamp(length, .12, reach) - soften;
+        const kn = PI - Math.acos(clamp((o.th ** 2 + o.sh ** 2 - d * d) / (2 * o.th * o.sh), -1, 1));
+        const th = Math.atan2(fz, dy) + Math.acos(clamp((o.th ** 2 + d * d - o.sh ** 2) / (2 * o.th * d), -1, 1));
+        let W = this.ik;
+        if (calm && W < .999) {
+          const u = o.th * Math.cos(a) + o.sh * Math.cos(a + b) - dy;
+          W = Math.max(W, smooth(0, .05, u));
+        }
+        const tilt = Math.atan2(dx, dy);
+        a = lerp(a + hx * (pose === 'cheer' ? 1 : 0), th + hx, W);
+        b = lerp(b, -kn, W);
+        f = lerp(f, pt - (th - kn), W);
+        z = lerp(z, tilt - hz, W);
+        r = (s * -.14 * still - C.ht) * W;
+        if (stride) {
+          // HIP * LEG = roll toward the ankle, then bend in its plane.
+          // Undo that roll at the ankle to keep the sole level.
+          const target = IQ[1].setFromEuler(legEuler.set(th, 0, tilt, 'ZXY')).premultiply(unturn);
+          L.rotation.set(a, r, z);
+          L.quaternion.slerp(target, stride);
+          K.rotation.x = b;
+          F.rotation.set(f, 0, 0);
+          target.setFromEuler(legEuler.set(kn - th, 0, -tilt, 'XYZ'));
+          target.multiply(IQ[2].setFromAxisAngle(legX, pt));
+          F.quaternion.slerp(target, stride);
+          continue;
+        }
       }
-      const L = J['leg' + n], K = J['shin' + n], F = J['foot' + n]; L.rotation.set(a, r, z); K.rotation.x = b; F.rotation.x = f;
+      L.rotation.set(a, r, z); K.rotation.x = b; F.rotation.set(f, 0, 0);
     }
     // Aim the palms after posing both legs. On a cut to a seated pose,
     // last frame's standing shins can be half a metre below the new knees.
@@ -1195,11 +1299,18 @@ export class Person {
       if (this.hw[k] > .004 && this.hl[k]) this.aim(k, this.hl[k], Math.min(1, this.hw[k] * 1.015)); }
     if (C.hug > .02) for (const k of ['L', 'R']) if (!(this.hw[k] > .3)) this.aim(k, this.own(k), Math.min(1, C.hug * 1.04));
     if (R.visible) {
-      const curl = pose === 'idle' && !this.clip ? .62 * run * (1 - Math.max(this.pw || 0, this.bw || 0, this.kw || 0)) : 0;
-      curlHand(this, 'L', this.hands.L?.curl ?? curl * (1 - clamp(this.hw.L)), dt);
+      // A walking hand closes a little behind the wrist on the forward
+      // swing and relaxes as it drops. Leave placed hands to their grips.
+      const stride = pose === 'idle' && !this.clip && !st.ride
+        ? mv * (1 - Math.max(this.pw || 0, this.bw || 0, this.kw || 0)) : 0;
+      const curl = stride * (.074 + .12 * smooth(.9, 3.9, q0) + .40 * run);
+      const follow = stride * (.042 + .05 * run) * Math.cos(TAU * (ph + .17 * run - .08));
+      curlHand(this, 'L', this.hands.L?.curl ?? (curl - follow) * (1 - clamp(this.hw.L)), dt);
       const freeR = !prop && !this.hands.R && !st.ride;
-      const wave = freeR && pose === 'wave' ? .075 + .06 * Math.sin(t * 8.5 - 1.2) : 0;
-      curlHand(this, 'R', prop ? 1 : this.hands.R?.curl ?? (curl + wave) * (1 - clamp(this.hw.R)), dt, freeR && pose === 'point');
+      const waving = freeR && (pose === 'wave' || this.clip?.n === 'wave');
+      const fan = waving ? .76 + .16 * Math.sin(t * 8.5 - 1.2) : 0;
+      curlHand(this, 'R', prop ? 1 : this.hands.R?.curl ?? (curl + follow) * (1 - clamp(this.hw.R)),
+        dt, freeR && pose === 'point', fan);
       this.limbs.update(dt);
       if (prop) carry(this, prop, dt);
       else this.lampYaw = null;
@@ -1211,15 +1322,12 @@ export class Person {
     this.eyeHold = Math.max(0, (this.eyeHold || 0) - dt);
     this.reaction = damp(this.reaction || 0, 0, 4.5, dt);
     this.blinkT -= dt;
-    if (this.blinkT < 0) {
-      // Carry the fractional first frame through the blink.
-      this.bl = -this.blinkT;
-      if (this.bl > .23) {
-        this.bl = 0;
-        this.blinkT = !this.eyeHold && !talk && !this.listening && Math.random() < .09 ? .16 : 1.9 + Math.random() * 3.4;
-      }
+    if (this.blinkT < -.23) {
+      this.blinkT = !this.eyeHold && !talk && !this.listening && Math.random() < .09 ? .16 : 1.9 + Math.random() * 3.4;
     }
-    const blink = blinkOpen(this.bl);
+    // Negative time is elapsed blink time, including the fractional first
+    // frame. A newly scheduled blink must not retain a previous lid pose.
+    const blinkAge = Math.max(0, -this.blinkT), blink = blinkOpen(blinkAge);
     // The neck turns from the body centre. Aim the eyes from the moving
     // face instead, so a bow, a tilt or a close prop doesn't break focus.
     let eh = (gy - this.gy) * 1.6, ev = (gp - this.gp) * 1.8, near = 0;
@@ -1266,7 +1374,9 @@ export class Person {
     this.mo = damp(this.mo ?? e[6], mo, 10 + 17 * voice, dt);
     this.mw = damp(this.mw ?? e[5], mw, 16 + 6 * voice, dt);
     this.ro = damp(this.ro ?? e[7], ro, 16 + 8 * voice, dt);
-    u.uMo.value.set(e[4], this.mw, this.mo, this.ro);
+    // A rounded vowel releases the smile before the next syllable.
+    const smile = e[4] * (1 - .79 * this.ro);
+    u.uMo.value.set(smile, this.mw, this.mo, this.ro);
     this.accent = damp(this.accent || 0, voice * (mo - .21), 8, dt);
     // Lower the upper lid on a close or downward look. Let the brows dip
     // with the blink and the pupils recover just after a startle.
@@ -1276,12 +1386,12 @@ export class Person {
     this.browDip = damp(this.browDip || 0, 1 - blink, 17, dt);
     const brow = e[2] + .35 * this.accent + .13 * this.ep - .19 * this.browDip;
     u.uBr.value.set(brow, e[3], .22 * this.accent, -.16 * this.ey);
-    u.uEy.value.set(open * blink, open * blinkOpen(this.bl - .004), e[1], Math.max(0, e[0] - 1) * 3);
+    u.uEy.value.set(open * blink, open * blinkOpen(blinkAge - .004), e[1], Math.max(0, e[0] - 1) * 3);
     const pupil = -.042 * convergence - .088 * this.reaction + .021 * e[8];
     u.uFx.value.set(e[8], convergence, damp(u.uFx.value.z, pupil, 11, dt), e[9]);
     const shape = this.headM.morphTargetInfluences;
     shape[0] = damp(shape[0], clamp(this.mo) * (1 - .35 * this.ro), 28, dt);
-    shape[1] = clamp(e[4]) * clamp(e[8]) * (1 - .7 * this.ro);
+    shape[1] = clamp(smile) * clamp(e[8]);
     shape[2] = clamp(this.ro);
     this.talk = Math.max(0, this.talk - dt);
     // Hair and cloth lag behind the body, then swing past it
@@ -1386,6 +1496,7 @@ function projectTangent(v, normal) {
   }
   v.normalize();
 }
+const legEuler = new THREE.Euler(), legX = V(1, 0, 0);
 const IK = Array.from({ length: 15 }, () => V()), IQ = Array.from({ length: 3 }, () => new THREE.Quaternion()), IM = new THREE.Matrix4(), UP = V(0, 1, 0);
 // A leg put where it should be: hip joint `up` above the ground, ankle `f` in front of it and `an` high, knee up. Gives the angles of thigh and knee
 const legTo = (o, up, f, an, hx = 0) => { const d = up - an, D = Math.min(Math.hypot(f, d), (o.th + o.sh) * .995), a = clamp((o.th * o.th + D * D - o.sh * o.sh) / (2 * o.th * D), -1, 1), b = clamp((o.th * o.th + o.sh * o.sh - D * D) / (2 * o.th * o.sh), -1, 1); return [Math.atan2(f, d) + Math.acos(a) + hx, Math.acos(b) - PI]; };
