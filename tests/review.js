@@ -213,7 +213,7 @@ export async function testReview({ full = false } = {}) {
           if (g.cam.shot?.segment === 6) {
             const drift = g.scene.getObjectByName('lotus-drift');
             if (!drift?.visible) throw Error('Missing lotus bed');
-            const petals = drift.children[1], sweep = petals.material.uniforms.uSweep.value;
+            const petals = drift.children[1], sweep = petals.material.userData.def.uniforms.uSweep.value;
             if (!(petals.count >= 90 && Number.isFinite(sweep))) throw Error('Incomplete lotus wave');
             // Check the camera during the flyover, excluding the subtitle area.
             const camera = g.gfx.cam;
