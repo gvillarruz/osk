@@ -4,6 +4,28 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V, TAU, clamp, lerp, col, smooth, rng } from './util.js';
 const PI = Math.PI;
+// The angular displacement of the free ends follows the actual head bone.
+// Integrating a constant angular speed over dt keeps the same delay at low fps.
+export class HairTurn {
+  previous = new THREE.Quaternion();
+  delta = new THREE.Quaternion();
+  ready = false;
+  step(out, head, dt) {
+    const d = this.delta.copy(head).invert().multiply(this.previous);
+    this.previous.copy(head);
+    // Do not turn a cut, camera reset or newly visible actor into an impulse.
+    if (!this.ready || dt <= 0 || Math.abs(d.w) < .925) {
+      this.ready = true;
+      return out.set(0, 0, 0);
+    }
+    const k = -Math.expm1(-11 * dt);
+    const scale = (d.w < 0 ? -1 : 1) * .98 * k / (11 * dt);
+    return out.multiplyScalar(1 - k)
+      .set(out.x + d.x * scale, out.y + d.y * scale, out.z + d.z * scale)
+      .clampLength(0, .18);
+  }
+}
+
 // lk: which piece, how freely it swings, across it, along it
 // Locks share the motion of the head at their roots. Bend into the
 // slipstream over their length, with a little more delay at the tips.
@@ -22,6 +44,10 @@ export const HV = `{
   float sweep=smoothstep(.01,.10,drift.z)*tail;
   drift.y+=.028*sweep*along;
   drift.z+=.035*sweep*(1.-along*.3);
+  // Rotate around the crown. Locks on opposite sides of the part trail in
+  // opposite directions. Keep bangs close to the brow and all roots fixed.
+  vec3 offset=position-vec3(0.,uHr.x,0.);
+  drift+=cross(uTurn,offset)*mix(.35,1.,tail);
   transformed+=drift*swing;
   transformed+=vec3(.013*gust,.009*flutter,.009*gust+.005*flutter)*swing*uFl;
   transformed.y-=wet*(.016+.010*fract(lk.x*7.3));

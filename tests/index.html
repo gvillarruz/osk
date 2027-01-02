@@ -16,6 +16,12 @@
 <script type="module">
   const status = document.getElementById('status');
   const suites = [
+    ['Standing after the twirl', './twirl.js', 'testTwirl'],
+    ['The secret and rain dance', './contacts.js', 'testContacts'],
+    ['Hair response to head turns', './turns.js', 'testTurns'],
+    ['Fingertips and palm poses', './fingers.js', 'testFingers'],
+    ['Garment and button anchors', './outfits.js', 'testOutfits'],
+    ['Osk’s muzzle, jaw and breathing', './oskMuzzle.js', 'testOskMuzzle'],
     ['Braced tail and rider arm arcs', './riders.js', 'testRiders'],
     ['Barren Valley and daybreak hand contact', './valley.js', 'testValley'],
     ['Osk’s gaze, blinks and ears', './oskFace.js', 'testOskFace'],
@@ -39,6 +45,7 @@
     try {
       const result = await (await import(path))[fn]();
       const count = [result].flat().reduce((total, item) => total + item.frames, 0);
+      if (!Number.isInteger(count) || count < 0) throw Error('Missing frame count in ' + name);
       frames += count;
       label.textContent = name + ' passed' + (count ? ' · ' + count + ' frames' : '');
       report.textContent = JSON.stringify(result, null, 2);

@@ -93,6 +93,27 @@ export function catchSunlight(g, P, D, R) {
   return () => { release = g.t; };
 }
 
+// A seated gasp. Keep both knee contacts live through the torso animation
+// so the elbows never switch back to the standing gesture on the last beat.
+export function lookAtSunrise(g, P) {
+  const start = g.t, yaw = P.root.rotation.y;
+  const out = V(Math.cos(yaw), 0, -Math.sin(yaw)), front = V(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const left = P.kneeH('L'), right = P.kneeH('R');
+  let gather = 0;
+  P.reach('L', left.p, left);
+  P.reach('R', () => {
+    const time = g.t - start;
+    const k = smooth(.04, .66, time) * (1 - smooth(.89, 1.88, time));
+    gather = smooth(0, .33, k);
+    const palm = right.p().addScaledVector(out, .051 * k).addScaledVector(front, .023 * k);
+    palm.y += .14 * k;
+    right.f().y += .62 * k;
+    return palm;
+  }, { ...right, cloth: cloth => gatherHem(cloth, gather, .029, .052) });
+  P.play('gasp', { any: true });
+  return () => P.letGo();
+}
+
 export async function daybreak(g) {
   const { pl, juni, gran, osk, b } = g, P = pl.p, Q = juni.p, B = g.blight, S = g.audio, tall = () => g.gfx.cam.aspect < .8, gate = s => g.wait(s), spot = g.at(...SPOT), reach = r => 2.2 * Math.log(1 + Math.max(0, r) / 1.2);
   // They look out over the slope, to where the sun is going to be
@@ -158,7 +179,8 @@ export async function daybreak(g) {
     S.s('seed'); gleamT = .8; S.s('unfold', { v: .8 }); { const q = flower(); for (let i = 0; i < 22; i++) { const a = i / 22 * TAU; g.fx.add(q, V(Math.cos(a) * .32, .12 + Math.random() * .25, Math.sin(a) * .32), 1.2, .016, [2.1, 1.6, .7, .9], .1, 1.2); } }
     let up = 0; const wake = g.each(dt => { up += dt; one.sad = damp(one.sad, 0, 2.0, dt); one.nod = damp(one.nod, -.22, 1.6, dt); one.open = clamp(.55 + ease.io(clamp(up / 1.7)) * .60 - .10 * smooth(1.7, 2.5, up), .5, 1.2); }); g.spark.to(1, 9); await gate(1.3); gleamT = .25; S.level(1.0, 1.0); S.play('daybreak', 'B'); await gate(1.1);
     // And then it goes outwards
-    life(t => lerp(2.1, 5.6, smooth(0, 1, t / 5.4) * .6 + clamp(t / 5.4) * .4)); S.s('regrow', { v: .8 }); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 6)); p.copy(at(lerp(2.5, 4.8, e), lerp(.34, 1.1, e), lerp(.50, 1.05, e))); l.copy(at(0, 0, lerp(.60, .62, e))); }, 60, tall() ? 58 : 48, tall() ? 62 : 52); g.cam.shot.low = 1; P.setFace('wow'); Q.setFace('wow'); await gate(1.2); P.gaze = at(1.5, -3, 0); Q.gaze = at(1.5, 3, 0); await gate(.5); g.say('Tansy', 'Juni. Juni, LOOK!', 'wow'); P.play('gasp', { any: true }); await gate(2.5); osk.wake = 1; osk.mood = 'happy'; osk.lookAt = true; g.oskV('ask', { v: .9 }); await gate(1.1); g.hush();
+    life(t => lerp(2.1, 5.6, smooth(0, 1, t / 5.4) * .6 + clamp(t / 5.4) * .4)); S.s('regrow', { v: .8 }); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 6)); p.copy(at(lerp(2.5, 4.8, e), lerp(.34, 1.1, e), lerp(.50, 1.05, e))); l.copy(at(0, 0, lerp(.60, .62, e))); }, 60, tall() ? 58 : 48, tall() ? 62 : 52); g.cam.shot.low = 1; P.setFace('wow'); Q.setFace('wow'); await gate(1.2); P.gaze = at(1.5, -3, 0); Q.gaze = at(1.5, 3, 0); await gate(.5); g.say('Tansy', 'Juni. Juni, LOOK!', 'wow'); const settle = lookAtSunrise(g, P);
+    await gate(2.5); settle(); osk.wake = 1; osk.mood = 'happy'; osk.lookAt = true; g.oskV('ask', { v: .9 }); await gate(1.1); g.hush();
     // Up the old tree, out along every branch of it
     const T = V(TREE[0], heightAt(...TREE), TREE[1]); life(t => lerp(4.7, 9.6, clamp(t / 6.2))); S.s('leafout'); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 6.4)), a = lerp(-.62, -.22, e); p.set(T.x + Math.sin(a) * lerp(5.6, 9.5, e), 0, T.z + Math.cos(a) * lerp(5.6, 9.5, e)); p.y = heightAt(p.x, p.z) + lerp(.8, 1.6, e); l.set(T.x, T.y + lerp(3.2, 8.2, e), T.z); }, 60, tall() ? 72 : 64, tall() ? 76 : 70); g.cam.shot.low = 1; await gate(2.2); for (let i = 0; i < 5; i++) g.later(i * .5, () => flut.burst(V(T.x + (Math.random() - .5) * 8, T.y + 9 + Math.random() * 3, T.z + 3 + Math.random() * 5), 14, ['#ffd1e2', '#fff3d2', '#bfe07a', '#ffe08a'], { r: 3, up: 1, out: 2, s: .16, l: 7 })); await gate(3.6);
     // Down the hill after it, faster and faster, and out over the lake
