@@ -617,11 +617,15 @@ class Strand {
     // On a rolling boat its world Y intercept can be far from the seat.
     const m = inv.elements, up = (this.up ||= V()).set(m[1], m[5], m[9]);
     const recline = smooth(.86, 1.46, Math.abs(o.hips.rotation.x)) * smooth(.38, .15, o.hips.position.y);
-    const scale = 1 / up.length(), floor = ((o.tail ? .052 : .065) - .020 * recline - m[13]) * scale;
+    // The plait is thickest at the nape. A flat constraint on the
+    // centreline leaves its roots inside the ground and the tip hovering.
+    const scale = 1 / up.length();
+    const base = ((o.tail ? .052 - .020 * recline : .065 - .003 * recline) - m[13]) * scale;
+    const taper = o.tail ? 0 : .028 * recline * scale;
     up.multiplyScalar(scale);
     // On her back, the hidden tie sinks just below the resting height of
     // the braid. Seat it on the same local plane as the first free link.
-    P[0].addScaledVector(up, Math.max(0, floor - P[0].dot(up)));
+    P[0].addScaledVector(up, Math.max(0, base - P[0].dot(up)));
     for (let i = 1; i <= n; i++) {
       const u = i / n, d = D[i], w = W[i], gu = .66 + .24 * Math.sin(t * 1.7 - u * 1.6 + ph) + .10 * Math.sin(t * 4.3 - u * 3 + ph), rp = Math.sin(t * 6.4 - i * .95 + ph * 2) * o.fl * (.10 + .26 * wm) * u; const F = SF.set((sx + bx * bp) * gu * o.wind - wd.y * rp, clamp(wind.y, -3, 5) * o.wind * .5 - Gv, (sz + bz * bp) * gu * o.wind + wd.x * rp).multiplyScalar(.35 + .65 * u).addScaledVector(this.aa, .55); F.y += (o.rip || 0) * Math.sin(t * 5.2 - i * 1.05 + ph) * (.6 + 1.5 * wm) * u; F.y -= Gv * .65 * (1 - u); F.divideScalar(9); F.addScaledVector(dir, (o.hold || 1.5) * Math.pow(1 - u, 1.6)).normalize();
       const om = lerp(13, o.slow || 6.2, u), z2 = (1.6 + .32 * wet) * om, mx = lerp(o.cone[0], o.cone[1], u) + .30 * go * (o.run ? 1 : 0), cm = Math.cos(mx); for (let k = 0; k < N; k++) { w.addScaledVector(SE.copy(F).sub(d), om * om * h).multiplyScalar(1 / (1 + z2 * h)).clampLength(0, 5); d.addScaledVector(w, h).normalize(); w.addScaledVector(d, -w.dot(d)); }
@@ -678,6 +682,7 @@ class Strand {
           p.copy(P[i - 1]).addScaledVector(d, L);
         }
       }
+      const floor = base - taper * u;
       if (p.dot(up) < floor) {
         const dy = clamp((floor - P[i - 1].dot(up)) / L, -1, 0);
         // The two sisters lie head-to-head in the field. Fan the fabric
@@ -997,15 +1002,6 @@ export class Person {
     L.push(cap);
     if (who === 'tansy') {
       tansyHair(this.hs = new Hair(HR, HY, c1, c2, { seed: 4021 }));
-      // The band runs from ear to ear over the crown, with the bow above her right ear
-      { const at = (az, el, r) => this.hs.at(az, el, r), pts = [];
-        for (let i = -18; i <= 18; i++) {
-          const e = Math.abs(i) * .070, az = 1.24 + .20 * smooth(.86, 1.32, e);
-          const r = 1.241 + .19 * smooth(.135, .495, e) + .14 * smooth(.47, .95, e) - .34 * smooth(1.09, 1.26, e);
-          pts.push(at(Math.sign(i) * az, e, r));
-        }
-        const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, .0056, 8); L.push(this.deco(g, '#b8322a'));
-        const c = at(1.31, 1.09, 1.607), ax = V(-.05, .30, .95).normalize(), out = V(.97, .16, -.16).normalize(); for (const q of [-1, 1]) { const g = new THREE.SphereGeometry(1, 16, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .34 + .66 * smooth(-1, .30, z); p.setXYZ(i, x * .0105 * k, y * .0175 * k, z * .0165); } g.computeVertexNormals(); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), ax.clone().multiplyScalar(q))); g.translate(c.x + ax.x * q * .0185 + out.x * .004, c.y + ax.y * q * .0185, c.z + ax.z * q * .0185); L.push(this.deco(g, '#dd3a30')); } L.push(this.deco(new THREE.SphereGeometry(.0088, 12, 10).translate(c.x + .006, c.y, c.z), '#c22c26')); }
     }
     if (who === 'juniper') {
       juniperHair(this.hs = new Hair(HR, HY, c1, c2, { seed: 977 }));
@@ -1037,10 +1033,65 @@ export class Person {
   trail(o) {
     const h1 = col(o.h1), h2 = col(o.h2), rope = (S, build, a, dir, io) => { for (const b of S.bones) this.g.add(b); this.root.updateMatrixWorld(true); const K = new Skin(this.fab); build(K, v => S.w(v)); const g = K.build(); g.setAttribute('cg', new THREE.Float32BufferAttribute(K.cg, 2)); const q = new THREE.SkinnedMesh(g, this.mCloth), sk = new THREE.Skeleton(S.bones); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; this.g.add(q); q.updateMatrixWorld(true); q.bind(sk, q.matrixWorld); ink(q, .0064, { cel: 1, key: 'sw', vhead: 'attribute float sway;uniform vec3 uSwB;uniform float uFl,uRn;', vert: SWAY, uniforms: this.u }); this.strands.push({ S, q, a, dir, ...io }); };
     const NB = 10, LB = .049, T = NB * LB; rope(new Strand(NB, LB, { soak: this.u.uSoak, hips: this.J.hips, wind: 1.5, run: 1.7, side: .30, fl: .6, hold: 1.7, slow: 6.8, cone: [.34, .98] }), (K, b) => {
-      const len = T * .86; for (let k = 0; k < 3; k++) { const keys = [], M = 60; for (let i = 0; i <= M; i++) { const u = i / M, r = lerp(.030, .015, u) * smooth(-.12, .06, u), th = u * 4.85 * TAU / 2 + k * TAU / 3; keys.push([-u * len, .0265 * lerp(1, .56, u), .0235 * lerp(1, .56, u), Math.sin(th) * r, Math.sin(th * 2) * r * .55]); } K.loft(keys, { n: 13, sub: M, dir: -1, lin: 1, b, mod: a => 1 + .05 * Math.sin(a * 6), col: (a, t, v, C) => C.copy(h1).lerp(h2, clamp(.50 + .16 * Math.sin(a * 2 + k) + .14 * Math.sin(t * 4.85 * TAU + k * 2) + .05 * Math.sin(a * 6 + 1.4) + t * .1)) }); }
-      K.loft([[-len + .012, .008, .008], [-len + .006, .021, .021], [-len - .01, .0215, .0215], [-len - .016, .009, .009]], { n: 14, sub: 9, dir: -1, b, col: '#c8452c' }); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; K.loft([[-len - .008, .006, .006, Math.cos(a) * .004, Math.sin(a) * .004], [-len - .032, .0110, .0110, Math.cos(a) * .018, Math.sin(a) * .018], [-T - .004, .0015, .0015, Math.cos(a) * .008, Math.sin(a) * .008]], { n: 6, sub: 6, dir: -1, b, col: (q, t, v, C) => C.copy(h1).lerp(h2, .3 + t * .5) }); }
+      // Gather all three plaits into the same ribbon before the free
+      // hairs fan out. This keeps their ends inside the tie in a turn.
+      const len = T * .86;
+      for (let k = 0; k < 3; k++) {
+        const keys = [], M = 60;
+        for (let i = 0; i <= M; i++) {
+          const u = i / M, gather = smooth(.909, 1, u);
+          const r = lerp(.030, .015, u) * smooth(-.12, .06, u) * (1 - .72 * gather);
+          const th = u * 4.85 * PI + k * TAU / 3;
+          const size = lerp(1, .56, u) * (1 - .23 * gather);
+          keys.push([-u * len, .0265 * size, .0235 * size, Math.sin(th) * r, Math.sin(th * 2) * r * .55]);
+        }
+        K.loft(keys, { n: 13, sub: M, dir: -1, lin: 1, b, mod: a => 1 + .05 * Math.sin(a * 6),
+          col: (a, t, v, C) => {
+            const edge = Math.sin(a * 2 + k);
+            const sheen = Math.max(0, Math.sin(4.85 * TAU * t + 2 * k + .38 * Math.cos(a))) ** 6;
+            return C.copy(h1).lerp(h2, clamp(.46 + .21 * edge + .22 * sheen + .1 * t))
+              .multiplyScalar(.93 + .21 * sheen + .08 * Math.sin(6 * a + 1.4));
+          } });
+      }
+      K.loft([[-len + .011, .009, .009], [-len + .007, .022, .022], [-len, .023, .023],
+        [-len - .002, .020, .020], [-len - .007, .022, .022], [-len - .014, .009, .009]], {
+        n: 14, sub: 12, dir: -1, b, dy: (a, t) => .003 * Math.cos(a + t),
+        col: (a, t, v, C) => C.set('#d34431').multiplyScalar(.99 + .24 * Math.sin(10 * t - 1)) });
+      for (let i = 0; i < 9; i++) {
+        const a = i * TAU / 9, x = Math.cos(a), z = Math.sin(a);
+        const end = T - .009 * (1 + Math.sin(a * 3 + .55));
+        K.loft([[-len - .006, .006, .006, x * .004, z * .004],
+          [-len - .027, .010, .009, x * .015, z * .014],
+          [-end + .014, .007, .006, x * .017 + .004, z * .016],
+          [-end, .0005, .0005, x * .022 + .011, z * .015]], {
+          n: 6, sub: 7, dir: -1, b, col: (q, t, v, C) => C.copy(h1).lerp(h2, .30 + .40 * t + .13 * x) });
+      }
     }, V(0, this.HY - o.HR * .74, o.HR * 1.0), V(0, -.75, .66), { bone: 'head', caps: 1 });
-    for (const s of [-1, 1]) { const n = 10, l = s < 0 ? .054 : .044; rope(new Strand(n, l, { soak: this.u.uSoak, hips: this.J.hips, braid: this.strands[0].S, tail: s, wind: 2.3, run: .8, fl: 1.45, rip: .68, g: 10.5, hold: 1.45, slow: 6, ph: s * .85, cone: [.75, 1.55] }), (K, b) => { const L = n * l * .985; K.loft([[.004, .018, .011], [-L * .12, .030, .010], [-L * .4, .044, .0066], [-L * .7, .053, .005], [-L * .97, .058, .004], [-L, .058, .003]], { n: 14, sub: 34, dir: -1, cap1: 1, b, mod: (a, t) => 1 + .3 * Math.sin(t * 9 + a * 2) * (Math.abs(Math.sin(a)) > .6 ? 1 : 0), tx: { n: 'tail', d: 1200, f: JUNIPER.tail }, col: (a, t, v, C) => C.set(WH).multiplyScalar(.90 + .10 * Math.sin(v.x * 190 + t * 4)) }); }, V(s * .058, o.neck - o.chest - .008, .082), V(s * .30, -.35, .90), { bone: 'chest', caps: 1, scarf: 1 }); }
+    for (const s of [-1, 1]) {
+      const n = 10, l = s < 0 ? .054 : .044;
+      const tail = new Strand(n, l, { soak: this.u.uSoak, hips: this.J.hips, braid: this.strands[0].S,
+        tail: s, wind: 2.3, run: .8, fl: 1.45, rip: .68, g: 10.5, hold: 1.45, slow: 6, ph: s * .85, cone: [.75, 1.55] });
+      rope(tail, (K, b) => {
+        const L = n * l * .985;
+        // Bias-cut ends, with a lengthwise fold easing out below the
+        // knot. Shape the cloth before weighting it to the trailing bones.
+        const start = K.p.length;
+        K.loft([[.004, .018, .011], [-L * .12, .030, .010], [-L * .4, .044, .0066],
+          [-L * .7, .053, .005], [-L * .92, .056, .004], [-L * .986, .055, .003], [-L, .055, 0]], {
+          n: 16, sub: 36, dir: -1, b, lin: 1,
+          dy: (a, t) => {
+            const x = s * Math.cos(a);
+            return smooth(.38, 1, t) * (.009 + .014 * x + .007 * x * x + .005 * Math.sin(x * 4.4));
+          },
+          tx: { n: 'tail', d: 1200, f: JUNIPER.tail },
+          col: (a, t, v, C) => C.set(WH).multiplyScalar(.91 + .09 * Math.sin(v.x * 158 + t * 4)) });
+        for (let i = start; i < K.p.length; i += 3) {
+          const t = -K.p[i + 1] / L, x = K.p[i] / .056;
+          K.p[i + 2] += (.007 * Math.sin(x * 4.4 + 3 * t + s)
+            + .008 * x * x * s) * smooth(0, .23, t);
+        }
+      }, V(s * .058, o.neck - o.chest - .008, .082), V(s * .30, -.35, .90), { bone: 'chest', caps: 1, scarf: 1 });
+    }
   }
   attachScarf() { return this; }
   updScarf(dt, wind) { this.wv.copy(wind); }

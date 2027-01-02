@@ -27,10 +27,36 @@ export class Thicket {
 Object.assign(Thicket.prototype, { M: new THREE.Matrix4(), Q: new THREE.Quaternion(), S: V(), E: new THREE.Euler() });
 // One wing, held out over somebody. No rain falls in the place underneath it; it breaks on the leaves instead, and runs off the ends in strings of drops
 export function wingRoof(g, who) {
-  const k = g.osk, sh = g.sky.rainU.shed.value; let dr = 0, pt = 0, au = .3; const u = g.each(dt => {
-    const o = k.roof || 0, c = k.J.body.localToWorld(V(-2.55, .15, -.75)); sh.set(c.x, c.y + .1, c.z, 1.95 * smooth(.25, .95, o)); g.soak.cover(who, o > .7 ? .4 : 1); if (o < .5) return; const L = k.sails.filter(q => q[1] < 0), at = (z, x = 0) => { const [w, , i] = L[R() * L.length | 0], d = z / 3.4; return w.localToWorld(V(x, k.bend[i].value.x * d * d * 1.5 + .02, z)); };
-    const cam = g.gfx.cam.position; dr += dt * 46 * o; while (dr > 1) { dr--; const p = at(3.25 + R() * .25, (R() - .5) * .12); if (hyp(p.x - cam.x, p.z - cam.z) > 1.7) g.soak.dp.add(p, V(0, -.15, 0), .009 + R() * .011, g.phys.height(p.x, p.z) + .02, 1.3); }
-    pt += dt * 34 * o; while (pt > 1) { pt--; const p = at(.7 + R() * 2.6, (R() - .5) * .9); for (let i = 0; i < 2; i++) { const b = R() * TAU; g.soak.dp.add(p, V(Math.cos(b) * .6, .7 + R() * .5, Math.sin(b) * .6), .004 + R() * .003, -99, .24); } }
+  const k = g.osk, sh = g.sky.rainU.shed.value;
+  const cover = k.sails.filter(leaf => leaf.side < 0), centre = V();
+  const at = (t, u) => k.sailPoint(cover[R() * cover.length | 0], u, t, V());
+  let dr = 0, pt = 0, au = .3;
+  const u = g.each(dt => {
+    const o = k.roof || 0, c = k.J.body.localToWorld(centre.set(-2.55, .15, -.75));
+    sh.set(c.x, c.y + .1, c.z, 1.95 * smooth(.25, .95, o));
+    g.soak.cover(who, o > .7 ? .4 : 1);
+    if (o < .5) return;
+    // Before rendering, refresh just the shelter ribs and skin transform.
+    // Each drop now starts on the actual leaf, including the short outer tips.
+    for (const leaf of cover) leaf.rib.updateMatrixWorld(true);
+    k.sailSkin.updateMatrixWorld(true);
+    const cam = g.gfx.cam.position;
+    dr += dt * 46 * o;
+    while (dr >= 1) {
+      dr--;
+      const p = at(1, (R() - .5) * .7);
+      if (hyp(p.x - cam.x, p.z - cam.z) > 1.7)
+        g.soak.dp.add(p, V(0, -.15, 0), .009 + R() * .011, g.phys.height(p.x, p.z) + .02, 1.3);
+    }
+    pt += dt * 34 * o;
+    while (pt >= 1) {
+      pt--;
+      const p = at(.22 + R() * .74, R() * 1.8 - .9);
+      for (let i = 0; i < 2; i++) {
+        const b = R() * TAU;
+        g.soak.dp.add(p, V(Math.cos(b) * .6, .7 + R() * .5, Math.sin(b) * .6), .004 + R() * .003, -99, .24);
+      }
+    }
     if ((au -= dt) < 0) { au = .16 + R() * .22; g.audio.s('patter', { v: .55 + R() * .45, pan: (R() - .5) * .7 }); }
   }); return () => { g.off(u); sh.w = 0; g.soak.cover(who, null); };
 }

@@ -95,6 +95,48 @@ export async function finale(g, FM = g.theMoth()) {
   U.uClear.value = 1; g.hush(); g.quiet = false; pl.p.gaze = juni.p.gaze = null; pl.p.letGo(); g.off(fly); g.off(talk); g.off(hold); nw.off(); g.ferry.root.visible = false; for (const s of [...glow, riv.m, court.m, rise, far, last]) s.visible = false; b.noBeam = false; g.nearSea(); M.visible = false; U.uLamp.value.set(0, -999, 0, 0); U.uGlow.value.w = 0; g.flock && (g.flock.off = true); g.audio.ambient('fly', 0); g.audio.level(1); g.jRide = false; g.oskScript = false;
 }
 
+// Gran lifts the hands into her own. Both actors follow the same contact
+// plane, with the fingers pointing past one another rather than end to end.
+export function holdHands(pl, gran, forward) {
+  const right = V(forward.z, 0, -forward.x), pair = [];
+  for (const sign of [-1, 1]) {
+    const centre = V(), normal = V(), fingers = V();
+    const back = V(), along = V(), top = V(), base = V();
+    pair.push({ centre, normal, fingers, back, along, top, base, sign });
+    pl.p.reach(sign > 0 ? 'R' : 'L', () => top, {
+      n: normal, f: fingers, curl: .02, rate: 7, back: 11, pc: .031, up: -.92
+    });
+    gran.p.reach(sign > 0 ? 'L' : 'R', () => base, {
+      n: back, f: along, curl: .03, rate: 7, back: 11, pc: .032, up: -.96
+    });
+  }
+  // Delay one wrist very slightly. The second lift belongs to "it counts"
+  // and starts on the line, even when the player has paused to read.
+  const pose = (time, accent, release = 0) => {
+    for (const { centre, normal, fingers, back, along, top, base, sign } of pair) {
+      const t = time - .054 * sign;
+      const lift = smooth(.12, .92, t), settle = smooth(.85, 1.62, t);
+      const squeeze = smooth(0, .53, accent) * smooth(1.72, .53, accent);
+      // Gran is still coming down to her knees at the start. Let
+      // each wrist travel on its own side until hers are below Tansy's.
+      const approach = smooth(.56, .19, time) + smooth(.09, .33, release);
+      const open = smooth(.78, .37, time) + smooth(0, .19, release);
+      const roll = .11 * lift + .08 * squeeze;
+      centre.copy(pl.pos).addScaledVector(forward, -.268 + .012 * lift - .014 * squeeze)
+        .addScaledVector(right, sign * (.113 - .016 * lift - .008 * squeeze));
+      centre.y += .64 + .047 * lift - .026 * settle + .030 * squeeze + .004 * Math.sin(1.6 * t);
+      normal.copy(right).multiplyScalar(sign * roll).setY(1).normalize();
+      back.copy(normal).negate();
+      along.copy(forward);
+      fingers.copy(forward).negate();
+      top.copy(centre).addScaledVector(forward, .009 + .078 * approach).addScaledVector(normal, .008 + .046 * open);
+      base.copy(centre).addScaledVector(forward, -.009 - .084 * approach).addScaledVector(normal, -.008 - .014 * open);
+    }
+  };
+  pose(0, 0);
+  return pose;
+}
+
 // Morning ----------------------------------------------------------------------------------------------------------------------------------------------
 export async function homeAgain(g) {
   const { pl, juni, gran, osk, b } = g, [x, z, y] = PLACES.head, at = (dx, dz) => g.at(x + dx, z + dz), gr = at(-4, 13), op = at(7, 13); g.stg.apply(g.stg.constructor.full); g.sky.set('sunrise'); b.setBeacon(1); g.audio.play('lull'); g.jRide = false; pl.setMode('foot'); g.killY = -20; g.putOsk(op.x, op.y, op.z, .6, 'rest'); osk.wake = 1; osk.mood = 'happy'; osk.happy = 3; void y;
@@ -110,16 +152,35 @@ export async function homeAgain(g) {
     juni.to(path.shift(), 1.64);
     pl.p.gaze = () => juni.p.J.head.getWorldPosition(V()); pl.p.setFace('worry'); await g.wait(1.5); pl.p.gaze = null; await g.say('Tansy', 'Is Juni better now?', 'worry'); await g.wait(.5);
     // Down to where she is
-    { gran.yaw = gran.yawT = yawTo(gran.pos, pl.pos); const n = fwd(gran.yaw); pl.held = gran.held = true; gran.pos.set(pl.pos.x - n.x * .60, pl.pos.y, pl.pos.z - n.z * .60); pl.yaw = gran.yaw + Math.PI; gran.pose = 'kneel'; const s = V(-n.z, 0, n.x), sg = s.z > 0 ? 1 : -1, t0 = V(pl.pos.x, pl.pos.y + .8, pl.pos.z); { const r = V(Math.cos(pl.yaw), 0, -Math.sin(pl.yaw)), hd = k => () => V(pl.pos.x - n.x * .27 + r.x * k, pl.pos.y + .66 + Math.sin(g.t * 1.4) * .006, pl.pos.z - n.z * .27 + r.z * k), q = { rate: 4 }; pl.p.reach('R', hd(.085), q); pl.p.reach('L', hd(-.085), q); gran.p.reach('L', hd(.10), q); gran.p.reach('R', hd(-.10), q); }
+    {
+      gran.yaw = gran.yawT = yawTo(gran.pos, pl.pos);
+      const n = fwd(gran.yaw), s = V(-n.z, 0, n.x), sg = s.z > 0 ? 1 : -1;
+      pl.held = gran.held = true;
+      gran.pos.copy(pl.pos).addScaledVector(n, -.60);
+      pl.yaw = pl.yawT = gran.yaw + Math.PI;
+      gran.pose = 'kneel';
+      const t0 = pl.pos.clone().add(V(0, .8, 0)), move = holdHands(pl, gran, n);
+      let t = 0, squeezeAt = Infinity, releaseAt = Infinity;
+      const hands = g.each(dt => { t += dt; move(t, t - squeezeAt, t - releaseAt); });
+      const young = V(), old = V();
+      gran.p.gaze = () => pl.p.J.head.getWorldPosition(young);
+      pl.p.gaze = () => gran.p.J.head.getWorldPosition(old);
       g.shot(t0.clone().addScaledVector(s, 2.05 * sg).addScaledVector(n, -1.15).add(V(0, .34, 0)), t0.clone().addScaledVector(n, -.24), t0.clone().addScaledVector(s, 1.65 * sg).addScaledVector(n, -1.0).add(V(0, .24, 0)), t0.clone().addScaledVector(n, -.22), 15, ease.io, 42, 37); await g.wait(1.0); await g.say('Gran', 'She’s had a good night, my love.', 'tender');
       path.length = 0;
       path.push(at(-2.36, 11.76), at(-5.25, 11.76), at(-5.5, 13.3));
       const back = juni.to(path.shift(), 1.6);
-      await g.wait(.8); await g.say('Gran', 'It isn’t the same thing.', 'soft'); await g.wait(1.6); g.shot(t0.clone().addScaledVector(s, 1.75 * sg).addScaledVector(n, .42).add(V(0, .24, 0)), t0.clone().addScaledVector(n, -.40), t0.clone().addScaledVector(s, 1.5 * sg).addScaledVector(n, .36).add(V(0, .2, 0)), t0.clone().addScaledVector(n, -.40), 9, ease.io, 38, 34); await g.say('Gran', 'But it COUNTS.', 'happy'); pl.p.setFace('tender'); g.audio.s('big'); await g.wait(2.6);
+      await g.wait(.8); await g.say('Gran', 'It isn’t the same thing.', 'soft'); await g.wait(1.6); g.shot(t0.clone().addScaledVector(s, 1.75 * sg).addScaledVector(n, .42).add(V(0, .24, 0)), t0.clone().addScaledVector(n, -.40), t0.clone().addScaledVector(s, 1.5 * sg).addScaledVector(n, .36).add(V(0, .2, 0)), t0.clone().addScaledVector(n, -.40), 9, ease.io, 38, 34); squeezeAt = t; await g.say('Gran', 'But it COUNTS.', 'happy'); pl.p.setFace('tender'); g.audio.s('big'); await g.wait(2.6);
       // She comes to a stop beside them before the close-up.
       await back;
       g.off(guide);
-      juni.yawT = Math.PI + .2; const j0 = juni.pos.clone().add(V(0, 1.14, 0)); g.shot(j0.clone().add(V(.5, .10, 1.9)), j0, j0.clone().add(V(.36, .06, 1.5)), j0, 7, ease.io, 38, 34); juni.p.setFace('calm'); await g.wait(1.4); juni.p.setFace('wow'); await g.wait(.9); await g.say('Juniper', 'I’m hungry.', 'wow'); await g.wait(.9); pl.p.letGo(); gran.p.letGo(); gran.pose = pl.pose = 'idle'; pl.held = gran.held = false; gran.put(gr.x, null, gr.z - .35, Math.PI); pl.put(gr.x + 1.0, null, gr.z, Math.PI - .3); gran.yawT = Math.PI; pl.yawT = Math.PI - .3; gran.p.gaze = juni.p.J.head.getWorldPosition(V());
+      juni.yawT = Math.PI + .2; const j0 = juni.pos.clone().add(V(0, 1.14, 0)); g.shot(j0.clone().add(V(.5, .10, 1.9)), j0, j0.clone().add(V(.36, .06, 1.5)), j0, 7, ease.io, 38, 34); juni.p.setFace('calm'); await g.wait(1.4); juni.p.setFace('wow'); await g.wait(.9); await g.say('Juniper', 'I’m hungry.', 'wow');
+      // Unlace their fingers during Juniper's close-up. Finish lowering
+      // both arms before the wide cut changes their world positions.
+      releaseAt = t;
+      await g.wait(.34);
+      g.off(hands); pl.p.gaze = null; pl.p.letGo(); gran.p.letGo();
+      await g.wait(.56);
+      gran.pose = pl.pose = 'idle'; pl.held = gran.held = false; gran.put(gr.x, null, gr.z - .35, Math.PI); pl.put(gr.x + 1.0, null, gr.z, Math.PI - .3); gran.yawT = Math.PI; pl.yawT = Math.PI - .3; gran.p.gaze = juni.p.J.head.getWorldPosition(V());
       g.shot(V(gr.x - .6, gr.y + 1.7, gr.z + 4.4), V(gr.x - .2, gr.y + 1.05, gr.z), V(gr.x - .4, gr.y + 1.5, gr.z + 3.7), V(gr.x - .2, gr.y + 1.05, gr.z), 12, ease.io, 44, 40); g.audio.play('dawn'); gran.p.setFace('wow'); await g.wait(.8); await g.say('Gran', 'Well, now.', 'tender'); await g.wait(.5); await g.say('Gran', 'Isn’t that a lovely thing to HEAR.', 'joy'); juni.p.setFace('happy'); pl.p.setFace('joy'); pl.p.play('hop', { any: true }); await g.say('Tansy', 'TWO breakfasts!', 'joy'); osk.mood = 'happy'; osk.happy = 3; await g.wait(.6); await g.say('Osk', 'HRRRRM!'); await g.wait(1.6); gran.p.gaze = null; }
     await g.fade(1, 1.1); }, 'home-again');
 }

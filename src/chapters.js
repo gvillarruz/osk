@@ -1034,7 +1034,8 @@ async function rescue(g) {
   await g.scene_(async () => {
     const lc = (x, y, z) => root.localToWorld(V(x, y, z)); sail = true; g.hl.visible = true; nw.mount(true); nw.auto = { at: () => V(nw.x - Math.sin(nw.yaw) * 9, 0, nw.z - Math.cos(nw.yaw) * 9), stop: 40 }; pl.p.setFace('brave');
     g.shot(lc(-6.4, 7.6, -11.5), lc(0, 3.6, -2.0), lc(-5.6, 6.8, -10.2), lc(0, 3.7, -2.0), 6, ease.io, 46, 40); await g.wait(1.5); pl.p.setFace('happy'); await g.say('Tansy', 'Oh! It’s just my size in here.', 'happy');
-    pl.p.gaze = lc(0, 3.4, 1.2); g.shot(lc(-4.6, 6.4, -5.6), lc(0, 3.4, -.6), lc(-4.2, 6.0, -5.0), lc(0, 3.4, -.3), 4.5, ease.io, 42, 38); await g.wait(.5); pl.p.setFace('tender'); await g.say('Tansy', 'And there’s one behind. That one’s Juniper’s.', 'tender'); pl.p.gaze = null; await tooBig(g, lc);
+    nw.lookBack = 1;
+    pl.p.gaze = lc(0, 3.4, 1.2); g.shot(lc(-4.6, 6.4, -5.6), lc(0, 3.4, -.6), lc(-4.2, 6.0, -5.0), lc(0, 3.4, -.3), 4.5, ease.io, 42, 38); await g.wait(.5); pl.p.setFace('tender'); await g.say('Tansy', 'And there’s one behind. That one’s Juniper’s.', 'tender'); pl.p.gaze = null; nw.lookBack = 0; await tooBig(g, lc);
     // The lantern goes on its horn. Up it swings, and the light runs down into her and comes on in her eyes
     g.shot(lc(6.8, 6.6, -8.4), lc(.7, 4.2, -2.2), lc(6.0, 6.2, -7.8), lc(.7, 4.2, -2.4), 3, ease.io, 42, 38);
     await hangLantern(g, lan);
@@ -1120,11 +1121,17 @@ async function crossing(g, ride) {
     // then stays abreast of the seats, so the nearest lamp clears her chin.
     cam([-1.86, 2.58, 2.7], [0, .98, .14], [-1.63, 2.4, 2.4], [0, 1, .14], 60, 39, 35);
     await g.wait(1.2); juni.p.setFace('calm');
+    nw.lookBack = 1;
     await g.lines([['Juniper', 'Morrow. Like tomorrow.', 'soft'], ['Tansy', 'You said we’d race tomorrow.', 'tender']]);
+    nw.lookBack = 0;
     await g.wait(1.2);
     await g.lines([['Juniper', 'When I fell, something caught me. Did you see?', 'calm'], ['Tansy', 'The big dark thing.', 'worry'], ['Juniper', 'It was cold as a cellar. But it put me down on the bank as if I was made of glass.', 'tender']]);
     cam([2.06, 1.67, .22], [0, 1, .22], [1.88, 1.52, .18], [0, 1, .22], 60, 38, 35);
-    juni.p.setFace('sad'); await g.lines([['Juniper', 'And it was shaking, Tansy. All over. I think it was crying.', 'sad']]); pl.p.setFace('worry'); await g.wait(.8); await g.lines([['Tansy', '…What have monsters got to cry about?', 'worry'], ['Juniper', 'I don’t know. I kept wanting to ask.', 'tender']]); await g.wait(.6);
+    juni.p.setFace('sad'); await g.lines([['Juniper', 'And it was shaking, Tansy. All over. I think it was crying.', 'sad']]); pl.p.setFace('worry');
+    nw.lookBack = -1;
+    await g.wait(.8); await g.lines([['Tansy', '…What have monsters got to cry about?', 'worry'], ['Juniper', 'I don’t know. I kept wanting to ask.', 'tender']]);
+    nw.lookBack = 0;
+    await g.wait(.6);
     g.audio.s('bell', { pan: .2, v: .25 }); cam([1.2, 1.9, -4.8], [0, 4.2, 30], [.8, 2.0, -5.8], [0, 5.0, 30], 60, 52, 50); pl.p.gaze = juni.p.gaze = bp; await g.wait(1.6); await g.say('Juniper', 'Listen. Is that… a bell?', 'wow'); const gone = flyover(g, g.ferry.root.position, bp, L); g.audio.s('bell', { v: .5 }); pl.p.gaze = juni.p.gaze = osk.J.head.getWorldPosition(V()); const up = g.each(() => osk.J.head.getWorldPosition(pl.p.gaze)); cam([1.5, 1.0, 3.3], [.1, 1.9, -3], [1.2, .9, 3.0], [.1, 2.7, -2], 60, 58, 62); g.cam.shot.low = 1; pl.p.setFace('wow'); juni.p.setFace('wow'); await g.wait(1.5); g.oskV('joy', { v: 1 }); pl.p.setFace('joy'); juni.p.setFace('joy'); await g.wait(1.5); g.off(up); cam([.6, 1.7, -5.4], [0, 6.5, 30], [.5, 2.0, -5.8], [0, 5.4, 30], 60, 56, 50); pl.p.gaze = juni.p.gaze = bp; await g.say('Tansy', 'OSK! He’s dry! He’s been minding the lamp all night!', 'joy'); await g.wait(1.6); g.later(6, gone); await g.say('Juniper', 'He’s going to Gran’s. Her light’s still out. And all the little moths are still out there.', 'brave'); await g.say('Tansy', 'Then we’d better go and turn it on.', 'brave'); await g.wait(1.2); await g.fade(1, 1.2);
   }, 'crossing'); pl.p.gaze = juni.p.gaze = null; nw.two = null; for (const a of [pl, juni]) { a.p.letGo(); a.held = false; a.pose = 'idle'; a.p.root.rotation.set(0, 0, 0); }
 }

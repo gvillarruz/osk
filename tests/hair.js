@@ -70,7 +70,7 @@ export function testTrails() {
   const inv = p.g.matrixWorld.clone(), here = V(), tip = V(), dt = 1 / 30;
   p.root.position.set(4, 18, -3);
   p.t = 2; p.ph = .24; p.sT = 99; p.blinkT = 99;
-  let frames = 0, gap = Infinity, low = Infinity, step = 0;
+  let frames = 0, gap = Infinity, low = Infinity, step = 0, meshFloor = Infinity;
   function play(pose, count, turn, wind) {
     p.wv.set(wind, 0, .001);
     for (let i = 0; i < count; i++) {
@@ -85,6 +85,18 @@ export function testTrails() {
           low = Math.min(low, here.copy(pt).applyMatrix4(inv).y);
           if (turn && j >= 2 && s !== braid) for (let k = 2; k <= braid.n; k++) {
             gap = Math.min(gap, pt.distanceTo(braid.P[k]) / p.s);
+          }
+        }
+      }
+      // A centreline clear of the floor can still bury the wide braid
+      // at the nape. Test the deformed surface in the seat's local frame.
+      if (pose === 'lie') {
+        p.root.updateMatrixWorld(true);
+        for (const { q } of p.strands) {
+          const count = q.geometry.attributes.position.count;
+          for (let j = 0; j < count; j++) {
+            q.getVertexPosition(j, here);
+            meshFloor = Math.min(meshFloor, here.y);
           }
         }
       }
@@ -107,5 +119,6 @@ export function testTrails() {
   }
   if (!(low > .025 && step < .23)) throw Error('Strands crossed the floor or snapped into place');
   if (!(gap > .055)) throw Error('Scarf crossed the braid in a turn');
-  return { who: p.who, frames, clearance: gap, lowestLink: low, largestStep: step };
+  if (!(meshFloor > .001 && meshFloor < .018)) throw Error('Hair or scarf did not rest on the grass: ' + meshFloor);
+  return { who: p.who, frames, clearance: gap, lowestLink: low, lowestVertex: meshFloor, largestStep: step };
 }

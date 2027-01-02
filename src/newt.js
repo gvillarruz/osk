@@ -10,7 +10,7 @@ import { SH, SEATS, shW, shLip, screen, passengerGrip } from './cabin.js';
 import { RIPPLE } from './ripple.js';
 // The driver's seat, in Morrow's own space
 export const PERCH = SEATS[0];
-const T1 = V(), T2 = V(), S1 = V(), QI = new THREE.Quaternion(), DR = 1.35, BEND = 6, TAIL = 12;
+const T1 = V(), T2 = V(), QI = new THREE.Quaternion(), DR = 1.35, BEND = 6, TAIL = 12;
 // How deep she sits in the water
 export const DRAFT = DR * NK;
 // How far back along her the tail starts to bend, and by how much: the same curve the skin shader uses
@@ -61,10 +61,10 @@ class Crowns {
 }
 // Leather reins from her hands, through the rings on the two horns in front of her and out under the windscreen, to the ring behind each gill
 class Reins {
-  constructor(ferry) { this.f = ferry; const N = this.N = 25, M = this.M = 6; this.s = [-1, 1].map(() => { const g = new THREE.BufferGeometry(), P = new Float32Array((N + 1) * M * 3), n = new Float32Array((N + 1) * M * 3), c = new Float32Array((N + 1) * M * 3), ix = []; for (let i = 0; i <= N; i++) for (let j = 0; j < M; j++) { const o = (i * M + j) * 3, d = i % 5 === 0 ? 1.4 : 1; c[o] = .42 * d; c[o + 1] = .16 * d; c[o + 2] = .08 * d; if (i < N) { const a = i * M + j, b = i * M + (j + 1) % M; ix.push(a, a + M, b, b, a + M, b + M); } } g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setIndex(ix); const m = new THREE.Mesh(g, toon({ key: 'rein', vc: true, rim: .6 })); m.frustumCulled = false; m.castShadow = false; ferry.root.add(m); m.visible = false; return m; }); }
+  constructor(ferry) { this.f = ferry; this.point = V(); const N = this.N = 25, M = this.M = 6; this.s = [-1, 1].map(() => { const g = new THREE.BufferGeometry(), P = new Float32Array((N + 1) * M * 3), n = new Float32Array((N + 1) * M * 3), c = new Float32Array((N + 1) * M * 3), ix = []; for (let i = 0; i <= N; i++) for (let j = 0; j < M; j++) { const o = (i * M + j) * 3, d = i % 5 === 0 ? 1.4 : 1; c[o] = .42 * d; c[o + 1] = .16 * d; c[o + 2] = .08 * d; if (i < N) { const a = i * M + j, b = i * M + (j + 1) % M; ix.push(a, a + M, b, b, a + M, b + M); } } g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setIndex(ix); const m = new THREE.Mesh(g, toon({ key: 'rein', vc: true, rim: .6 })); m.frustumCulled = false; m.castShadow = false; ferry.root.add(m); m.visible = false; return m; }); }
   show(v) { for (const m of this.s) m.visible = v; }
   // hands: where each hand is in Morrow's own space
-  set(hands, slack) { const f = this.f, N = this.N, M = this.M; this.s.forEach((m, k) => { const s = k ? 1 : -1, a = hands[k], e = T2.set(s * 1.55, .95, .55).applyMatrix4(f.head.matrix), b = f.horn[k], y = screen(s * .25, .10, f.back, V()), P = m.geometry.attributes.position.array, Nn = m.geometry.attributes.normal.array; for (let i = 0; i <= N; i++) { const u = i / N, p = u < .28 ? a.clone().lerp(b, u / .28) : u < .52 ? b.clone().lerp(y, (u - .28) / .24) : y.clone().lerp(e, (u - .52) / .48); if (u < .28) p.y -= Math.sin(u / .28 * Math.PI) * (.06 + slack[k] * .16); else if (u > .52) p.y -= Math.sin((u - .52) / .48 * Math.PI) * (.06 + slack[k] * .22); for (let j = 0; j < M; j++) { const q = j / M * TAU, x = Math.cos(q), y_ = Math.sin(q), o = (i * M + j) * 3; P[o] = p.x + x * .034; P[o + 1] = p.y + y_ * .034; P[o + 2] = p.z; Nn[o] = x; Nn[o + 1] = y_; Nn[o + 2] = 0; } } m.geometry.attributes.position.needsUpdate = m.geometry.attributes.normal.needsUpdate = true; }); }
+  set(hands, slack) { const f = this.f, N = this.N, M = this.M; this.s.forEach((m, k) => { const s = k ? 1 : -1, a = hands[k], e = T2.set(s * 1.55, .95, .55).applyMatrix4(f.head.matrix), b = f.horn[k], y = screen(s * .25, .10, f.back, V()), P = m.geometry.attributes.position.array, Nn = m.geometry.attributes.normal.array; for (let i = 0; i <= N; i++) { const u = i / N, p = u < .28 ? this.point.lerpVectors(a, b, u / .28) : u < .52 ? this.point.lerpVectors(b, y, (u - .28) / .24) : this.point.lerpVectors(y, e, (u - .52) / .48); if (u < .28) p.y -= Math.sin(u / .28 * Math.PI) * (.06 + slack[k] * .16); else if (u > .52) p.y -= Math.sin((u - .52) / .48 * Math.PI) * (.06 + slack[k] * .22); for (let j = 0; j < M; j++) { const q = j / M * TAU, x = Math.cos(q), y_ = Math.sin(q), o = (i * M + j) * 3; P[o] = p.x + x * .034; P[o + 1] = p.y + y_ * .034; P[o + 2] = p.z; Nn[o] = x; Nn[o + 1] = y_; Nn[o + 2] = 0; } } m.geometry.attributes.position.needsUpdate = m.geometry.attributes.normal.needsUpdate = true; }); }
 }
 // ---- Swimming ------------------------------------------------------------------------------------------
 export class Newt {
@@ -73,6 +73,9 @@ export class Newt {
   off() { this.mode = 'off'; this.sp = this.yr = this.y = this.vy = this.pitch = this.roll = this.coil = this.skim = this.chain = this.wet = 0; this.air = false; this.bx = this.by = this.bvx = this.bvy = this.slip = this.roll2 = 0; this.h = []; this.auto = null; this.run = null; this.L = this.pL = null; this.va = 0; this.wing = 1; this.gl = 0; this.open = false; this.f.uBe.value.set(0, 0, 0); this.wake.clear(); this.reins.show(false); this.r.rotation.x = 0; this.best = 0; this.sx = 0; this.ext = 0; this.two = null;
     // A review jump can interrupt the lantern exchange halfway through.
     this.free = false;
+    this.rb = null;
+    this.tn = this.crouch = this.jl = this.reach = this.landT = 0;
+    this.lookBack = this.glance = this.shoulders = 0;
     this.f.hookStem.scale.y = 1;
     this.f.hookStem.quaternion.identity();
   }
@@ -149,16 +152,58 @@ export class Newt {
   seat(dt) {
     const g = this.g, pl = g.pl, P = pl.p, r = this.r, tn = this.tn = damp(this.tn || 0, clamp(-this.yr * 1.1, -1, 1), 9, dt), dn = this.skim > 0 || this.f.squash > .3 ? .7 : 0; this.crouch = damp(this.crouch || 0, this.air ? (this.vy > 0 ? .1 : .3) : dn ? 1 : this.coil > 0 ? .8 : 0, 10, dt); r.updateMatrixWorld(true); const at = V(0, PERCH.y, PERCH.z + .16).applyMatrix4(r.matrixWorld);
     this.second(dt); const q = pl.hopOn; if (q) { q.t = Math.min(1, q.t + dt / q.d); const u = q.t, e = u * u * (3 - 2 * u); pl.pos.lerpVectors(q.a, at, e); pl.pos.y += Math.sin(u * Math.PI) * q.h; pl.yaw = q.yaw + angDiff(q.yaw, this.yaw) * smooth(.4, .9, u); P.root.rotation.set(0, pl.yaw, 0); P.update(dt, { pose: u < .76 ? 'jump' : 'sit', speed: 0, wind: 2, held: true }); if (u >= 1) { pl.hopOn = null; g.audio.s('land', { v: .4 }); this.f.squash = .5; } this.reins.show(false); return; }
-    pl.pos.copy(at); pl.yaw = this.yaw; P.root.rotation.order = 'YXZ'; P.root.quaternion.copy(r.quaternion); P.root.position.copy(at); P.root.updateMatrixWorld(true); const pull = [clamp(-tn), clamp(tn)], wv = this.wv = damp(this.wv || 0, this.air && this.y > 2.4 && !this.free ? 1 : 0, 7, dt), H = (s_, i) => () => { const v = V(s_ * .10 + tn * .02, .31 + pull[i] * .035 - this.crouch * .03, -.265 + pull[i] * .085); if (s_ < 0 && wv > .01) v.lerp(S1.set(-.33 + Math.sin(g.t * 13) * .07, .84, -.04), wv); return v.applyMatrix4(P.root.matrixWorld); };
+    pl.pos.copy(at); pl.yaw = this.yaw;
+    P.root.rotation.order = 'YXZ';
+    P.root.quaternion.copy(r.quaternion);
+    P.root.position.copy(at);
+    P.root.updateMatrixWorld(true);
+    // A look back leads with the head. The shoulders follow part way,
+    // keeping the far elbow bent as she looks over the nearer shoulder.
+    this.glance = damp(this.glance, this.lookBack, 4.8, dt);
+    this.shoulders = damp(this.shoulders, this.glance, 6, dt);
+    // Feed the reins forward as Morrow rises, gather them before splashdown.
+    // Both hands stay on the leather, even above the crest of a big wave.
     const handsFree = this.free || g.hl.visible;
-    if (handsFree) { for (const k of ['L', 'R']) if (P.hands[k]?.rein) P.letGo(k); } else { if (!P.hands.L || !P.hands.R || !P.hands.L.rein) for (const [k, s_, i] of [['L', -1, 0], ['R', 1, 1]]) P.reach(k, H(s_, i), { rate: 9, f: () => fwd(this.yaw) }).rein = true; if (P.hands.L?.rein) P.hands.L.p = H(-1, 0); if (P.hands.R?.rein) P.hands.R.p = H(1, 1); }
+    const reach = this.reach = damp(this.reach, this.air ? clamp(this.vy * .15, -1, 1) : 0, 6, dt);
+    for (const [k, sign] of [['L', -1], ['R', 1]]) {
+      let hand = P.hands[k];
+      if (handsFree) {
+        if (hand?.rein) P.letGo(k);
+        continue;
+      }
+      if (!hand?.rein) {
+        const normal = V(), fingers = V();
+        hand = P.reach(k, V(), {
+          rate: 9, curl: .78,
+          n: () => normal.set(sign, .42, 0).transformDirection(r.matrixWorld),
+          f: () => fingers.set(0, -.08, -1).transformDirection(r.matrixWorld)
+        });
+        hand.rein = true;
+      }
+      const pull = clamp(sign * tn);
+      const draw = this.shoulders * sign;
+      hand.p.set(sign * (.10 + reach * .012) + tn * .02,
+        .31 + pull * .035 - this.crouch * .03 - draw * .026 + reach * .021,
+        -.265 + pull * .085 - draw * .041 - reach * .036).applyMatrix4(P.root.matrixWorld);
+    }
     // Her weight lags behind every move Morrow makes and swings back past the middle: she sinks into the cushion, and leans one way with her shoulders and the other with her head
     { const B = this.rb ||= { x: 0, vx: 0, y: 0, vy: 0, z: 0, vz: 0, oy: 0, os: 0, lk: 0, ft: 0 }, h = Math.max(dt, .004), vy = clamp((this.y - (B.py ?? this.y)) / h, -12, 12), ay = clamp((vy - B.oy) / h, -60, 60), as = clamp((this.sp - B.os) / h, -30, 30); B.py = this.y; B.oy = vy; B.os = this.sp;
       B.vx += ((clamp(this.yr * .62, -1, 1) - B.x) * 46 - B.vx * 6.2) * h; B.x += B.vx * h; B.vy += (-B.y * 90 - B.vy * 9 - ay * 1.15) * h; B.y = clamp(B.y + B.vy * h, -1, .7); B.vz += ((clamp(as * .06, -1, 1) + (this.air ? clamp(vy * .07, -.5, .5) : 0) - B.z) * 40 - B.vz * 7) * h; B.z += B.vz * h; B.lk = damp(B.lk, clamp(this.yr * .5 + tn * .12, -.75, .75), 5, dt);
       // What she feels shows on her face: wonder at the top of a leap, then a laugh; teeth set against the big waves
       if (!P.talk && !g.cut) { const F = this.air && this.y > 1.6 ? 'wow' : this.joyT > 0 || this.landT > 0 ? 'joy' : g.sky.name === 'storm' ? 'brave' : this.sp > 10 ? 'happy' : 'calm'; this.landT = this.air ? 1.5 : Math.max(0, (this.landT || 0) - dt); if (F !== B.f && (B.ft -= dt) <= 0) { B.f = F; B.ft = .45; P.setFace(F); } } else B.f = null; }
     const B = this.rb, sw = clamp(B.x, -1.2, 1.2);
-    P.update(dt, { pose: 'sit', speed: 0, wind: 2 + this.sp * .3, over: pl.st.over, add: { sz: sw * .20, nz: -sw * .24, sy: B.lk * .20, ny: B.lk * .45, uL: clamp(-sw) * .08, uR: clamp(sw) * .08, off: Math.min(0, B.y) * .035, hx: .02 - this.crouch * .10, sx: .06 + this.crouch * .16 + smooth(9, 20, this.sp) * .12 + B.z * .14 - B.y * .06, nx: -.06 - this.crouch * .10 - B.z * .16 + B.y * .08 } }); const inv = T2, L = P.palm('L'), R = P.palm('R'); this.reins.show(!handsFree); if (L && R && !handsFree) this.reins.set([r.worldToLocal(L.clone()), r.worldToLocal(R.clone())], [1 - pull[0], 1 - pull[1]]);
+    P.update(dt, { pose: 'sit', speed: 0, wind: 2 + this.sp * .3, over: pl.st.over, add: {
+      sz: sw * .20 + this.shoulders * .068, nz: -sw * .24 - this.glance * .072,
+      sy: B.lk * .20 + this.shoulders * .34, ny: B.lk * .45 + this.glance * 1.37,
+      uL: clamp(-sw) * .08, uR: clamp(sw) * .08, off: Math.min(0, B.y) * .035,
+      hx: .02 - this.crouch * .10,
+      sx: .06 + this.crouch * .16 + smooth(9, 20, this.sp) * .12 + B.z * .14 - B.y * .06,
+      // Look down at the empty cushion, up at Juniper when she is aboard.
+      nx: -.06 - this.crouch * .10 - B.z * .16 + B.y * .08 + (this.two ? -.13 : .29) * Math.abs(this.glance)
+    } });
+    this.reins.show(!handsFree);
+    if (!handsFree) this.reins.set([r.worldToLocal(P.palm('L')), r.worldToLocal(P.palm('R'))],
+      [1 - clamp(-tn), 1 - clamp(tn)]);
   }
   // Whoever has squeezed into the seat behind holds on to Tansy's, and leans a beat later than she does
   second(dt) {
@@ -176,6 +221,7 @@ export class Newt {
         }).seat = true;
       }
     }
-    P.update(dt, { pose: q ? 'jump' : 'sit', speed: 0, wind: 2 + this.sp * .3, add: { sz: l * .18, nz: -l * .22, sx: .05 + smooth(9, 20, this.sp) * .10, nx: -.04, off: Math.min(0, b?.y || 0) * .035 } });
+    P.update(dt, { pose: q ? 'jump' : 'sit', speed: 0, wind: 2 + this.sp * .3, add: { sz: l * .18 + this.shoulders * .075, nz: -l * .22 - this.shoulders * .10,
+      sx: .05 + smooth(9, 20, this.sp) * .10 + .042 * Math.abs(this.shoulders), nx: -.04, off: Math.min(0, b?.y || 0) * .035 } });
   }
 }

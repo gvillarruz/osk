@@ -1,16 +1,14 @@
 // One wet Tuesday. It is one of the other ones. There is no music, and nothing to be done about it. Somebody has opened the big door and put the old quilt down
 // in front of it, and is sitting there watching it rain. Their shoes are outside on the step, because that is where shoes go
 import * as THREE from 'three';
-import { U, mesh, merge, place, paint, outline, toon, glowSprite, tex } from './gfx.js';
+import { U, mesh, outline, glowSprite, tex } from './gfx.js';
 import { V, lerp, ease, TAU, clamp, damp, smooth } from './util.js';
 import { DoorstepFrog } from './pond.js';
 import { flower } from './home.js';
 import { emptyShoes, handLantern } from './people.js';
 import { limber, shuffle, sink, scoot, curl } from './settle.js';
-const R = Math.random, puff = (w, h, d, c) => { const g = new THREE.SphereGeometry(1, 16, 10), p = g.attributes.position, s = (x, e) => Math.sign(x) * Math.abs(x) ** e; for (let i = 0; i < p.count; i++) p.setXYZ(i, s(p.getX(i), .34) * w / 2, s(p.getY(i), .7) * h / 2, s(p.getZ(i), .34) * d / 2); g.computeVertexNormals(); return paint(g, c); };
-const PATCH = ['#6f8fa8', '#e9d9b8', '#c0685a', '#8fa27c', '#d9a860', '#56708f', '#e6c3b4', '#7b8f86'];
-// The quilt: a great many small soft squares
-const quilt = (nx, nz, s) => { const l = []; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) l.push(place(puff(s * 1.06, .05, s * 1.06, PATCH[(i * 3 + j * 5 + (i * j) % 3) % 8]), (i - (nx - 1) / 2) * s, 0, (j - (nz - 1) / 2) * s)); return merge(l); };
+import { doorstepQuilt } from './quilt.js';
+const R = Math.random;
 // A toe-sized frog. Keep its gaze, throat pulses, foot contacts and the
 // little give of the red shoe on one clock, including during frame stepping.
 function visitor(g, floor, shoe) {
@@ -225,7 +223,7 @@ export async function wetTuesday(g) {
   const { pl, juni, gran } = g, P = pl.p, Q = juni.p, S = g.audio; g.cut = true; g.ui.hud(false); g.ui.goal(); g.stg.set(2); g.sky.set('rain'); g.b.grey(true); S.level(0, .5); S.full(1); g.spark.set(.56); Q.glad = .25; g.jRide = false; g.oskScript = false; pl.setMode('foot'); pl.brolly = false; g.putOsk(9, 12, 22, 0, 'sleep'); gran.p.root.visible = false;
   for (const a of [pl, juni]) { a.p.root.visible = true; a.held = true; a.goal = null; a.auto = null; a.p.letGo(); a.p.stop(); a.p.gaze = null; a.st = {}; a.p.barefoot(true); g.soak.force(a.p, 0); } g.soak.snap = 3;
   const fy = g.phys.floor(1.2, 13.4, 3.4).y, top = fy + .045, dy = g.phys.floor(1.2, 13.4, 5.2).y, cx = 1.18, cz = 3.38, F = (x, y, z) => V(cx + x, top + y, cz + z), J0 = F(.24, 0, .02), T0 = F(-.22, 0, .06), out = F(.1, .34, 9), jh = () => Q.J.head.getWorldPosition(V()), th = () => P.J.head.getWorldPosition(V()), sit = (a, p) => { a.held = true; a.pos.copy(p); a.yaw = a.yawT = Math.PI; a.p.root.rotation.y = Math.PI; a.pose = 'sit'; a.st = { flat: true }; };
-  const cloth = toon({ key: 'plainq', vc: true, rim: .3 }), q = mesh(quilt(7, 3, .215), cloth); q.position.set(cx - .06, fy + .030, cz + .02); q.rotation.y = .03; g.add(q);
+  const q = doorstepQuilt(); q.position.set(cx - .06, fy, cz + .02); q.rotation.y = .03; g.add(q);
   // A jam jar with a daisy in it, by the doorpost
   const jar = new THREE.Mesh(new THREE.CylinderGeometry(.045, .042, .11, 18, 1, true), new THREE.MeshBasicMaterial({ color: '#cfe6ee', transparent: true, opacity: .34, side: THREE.DoubleSide, depthWrite: false })); jar.position.set(2.26, fy + .055, 4.05); g.add(jar); const fl = flower(); fl.position.set(2.27, fy + .03, 4.05); fl.rotation.set(-.16, .4, .12); g.add(fl);
   // Two pairs on the step: big brown boots, one of them fallen over, and a small red pair put down very close beside them, very straight
@@ -314,7 +312,28 @@ export async function wetTuesday(g) {
     g.shot(F(-.30, .76, 1.36), F(0, .55, 0), F(-.22, .74, 1.26), F(0, .55, 0), 20, ease.io, 47, 42); Q.setFace('soft'); await g.wait(2.4); fr.croak(.95); await g.wait(.8); const eye = V(); P.gaze = Q.gaze = () => eye.set(fr.pos.x, fr.pos.y + .056, fr.pos.z); P.setFace('wow'); await g.wait(.5); Q.setFace('wow'); await g.wait(1.0);
     await frogVisit(g, dy, red[0], fr);
     // It is only a breath. But it is a laugh
-    g.shot(F(-.12, .72, 1.20), F(.06, .58, 0), F(-.08, .70, 1.10), F(.06, .58, 0), 12, ease.io, 43, 39); await g.wait(.5); Q.setFace('soft'); S.s('breath', { v: .7 }); await g.wait(.35); Q.setFace('happy'); await g.wait(1.0); P.gaze = jh(); P.setFace('tender'); await g.wait(1.4); P.gaze = out; Q.gaze = out; await g.wait(3.4); await g.fade(1, 2.4);
+    g.shot(F(-.12, .72, 1.20), F(.06, .58, 0), F(-.08, .70, 1.10), F(.06, .58, 0), 12, ease.io, 43, 39);
+    const release = juni.st.add = {}, answer = pl.st.add = {};
+    let t = 0;
+    const pulse = (a, b, c) => smooth(a, b, t) * smooth(c, b, t);
+    const laugh = g.each(dt => {
+      t += dt;
+      // The breath catches twice. Her chin follows the shoulders, and
+      // Tansy responds a beat later, once she's seen Juniper's smile.
+      release.sx = -.046 * pulse(.06, .48, .77) + .081 * pulse(.5, .75, 1.06) + .047 * pulse(.92, 1.12, 1.76);
+      release.nx = .041 * pulse(.68, .89, 1.24) - .054 * pulse(1.32, 2.23, 3.61);
+      answer.sx = -.052 * pulse(1.62, 2.22, 3.42);
+      // Tansy is curled over her knees. Lift her chin to meet the
+      // higher eye line before the little nod, then unwind a little.
+      answer.nx = -.29 * pulse(1.65, 2.27, 3.92) + .057 * pulse(2.4, 2.67, 3.13);
+      pl.st.curl = 1 - .37 * smooth(1.92, 4.76, t);
+    });
+    await g.wait(.5); Q.setFace('soft'); Q.setFace('blink'); S.s('breath', { v: .7 });
+    await g.wait(.35); Q.setFace('happy'); await g.wait(1);
+    P.gaze = jh(); P.setFace('tender'); await g.wait(.45); Q.gaze = th();
+    await g.wait(.95); Q.gaze = out; await g.wait(.42); P.gaze = out;
+    await g.wait(2.98); g.off(laugh); delete juni.st.add; delete pl.st.add;
+    await g.fade(1, 2.4);
   }, 'stay');
   g.off(shine); g.drop(pool); g.drop(lamp); U.uLamp.value.set(0, -999, 0, 0);
   for (const a of [pl, juni]) { a.held = false; a.pose = 'idle'; a.st = {}; a.p.gaze = null; a.p.barefoot(false); g.soak.w.find(q => q.p === a.p).to = null; } g.b.grey(false); g.cut = true; g.ui.hud(false);

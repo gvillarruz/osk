@@ -31,6 +31,7 @@ async function run(ferry, p, rider, fps, skip = false) {
   const scale = hl.getWorldScale(V()).y;
   const last = root.worldToLocal(p.palm('R'));
   let frames = 0, peak = 0, reach = 0, passenger = 0;
+  let sweep = 0, grip = 0, clip = 0, look = 0;
   function frame() {
     frames++;
     g.t += dt;
@@ -62,6 +63,33 @@ async function run(ferry, p, rider, fps, skip = false) {
       }
     }
     if (passenger > .005 || reach > .008 || peak * fps > 1.6) throw Error(JSON.stringify({ fps, passenger, reach, peak }));
+    // Look over both shoulders, then rise over a wave and bank into the landing.
+    // Measure hand velocity in the boat's frame, independent of its own flight.
+    const prior = { L: root.worldToLocal(p.palm('L')), R: root.worldToLocal(p.palm('R')) };
+    for (let i = 0; i < fps * 4; i++) {
+      const t = i * dt, phase = (t - 2) * Math.PI / 1.5;
+      g.t += dt;
+      nw.lookBack = t < .8 ? 1 : t < 1 ? 0 : t < 1.9 ? -1 : 0;
+      nw.air = t > 2 && t < 3.5;
+      nw.y = nw.air ? 3.6 * Math.sin(phase) : 0;
+      nw.vy = nw.air ? 7.54 * Math.cos(phase) : 0;
+      nw.yr = nw.air ? .45 * Math.sin(phase * 2) : 0;
+      root.rotation.z = .1 * Math.sin(t * 3);
+      root.position.y = 1 + nw.y;
+      nw.seat(dt);
+      for (const k of ['L', 'R']) {
+        const at = root.worldToLocal(p.palm(k));
+        sweep = Math.max(sweep, at.distanceTo(prior[k]) * root.scale.y * fps);
+        prior[k].copy(at);
+        grip = Math.max(grip, p.hands[k].gap || 0);
+      }
+      clip = Math.max(clip, ...Object.values(p.limbs.clipDepth()), ...Object.values(rider.limbs.clipDepth()));
+      look = Math.max(look, Math.abs(p.cur.ny));
+      frames++;
+    }
+    if (!(sweep < .65 && grip < .008 && clip < .003 && look > .85)) {
+      throw Error(JSON.stringify({ fps, sweep, grip, clip, look }));
+    }
   }
   lamp.removeFromParent();
   hl.removeFromParent();
@@ -82,7 +110,7 @@ async function run(ferry, p, rider, fps, skip = false) {
     await leap;
     if (impact > .06 || actor.pos.distanceTo(land) > 1e-5) throw Error('Abrupt ferry dismount');
   }
-  return { fps, skip, frames, peak, reach, passenger, impact };
+  return { fps, skip, frames, peak, reach, passenger, impact, sweep, grip, clip, look };
 }
 
 export async function testBoarding() {
