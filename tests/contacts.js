@@ -4,7 +4,7 @@ import { Osk } from '../src/osk.js';
 import { Person } from '../src/people.js';
 import { V } from '../src/util.js';
 import { confide } from '../src/secret.js';
-import { joinHands } from '../src/rainHands.js';
+import { danceMarks, joinHands } from '../src/rainHands.js';
 
 function actor(who) {
   const p = new Person(who);
@@ -49,8 +49,7 @@ function hollow(dt, yaw, osk) {
 function dance(dt, after) {
   const pl = actor('tansy'), juni = actor('juniper'), g = { pl, juni, t: 0 };
   const at = (f, r, h) => V(r, h, -f);
-  pl.pos.copy(at(.05, after ? -.34 : -.334, 0));
-  juni.pos.copy(at(after ? 0 : -.022, after ? .30 : .313, 0));
+  danceMarks(g, at, after);
   pl.p.root.rotation.y = -Math.atan(.9);
   juni.p.root.rotation.y = Math.atan(after ? .8 : .7);
   joinHands(g, at, V(0, 0, -1), V(1, 0, 0));
@@ -71,6 +70,27 @@ function dance(dt, after) {
   return result;
 }
 
+function shiver() {
+  const p = actor('juniper').p;
+  p.inScene = true;
+  let frames = 0, peak = 0;
+  // The shoulder roll can meet the cuff at just one phase of the shiver.
+  for (const fps of [20, 60]) for (const start of [0, .46, 1.15, 2.07]) {
+    p.t = start;
+    p.play('drench', { any: true });
+    for (let i = -Math.round(1.5 * fps); i < 4 * fps; i++) {
+      if (i === 0) p.play('shiver', { any: true, d: 7 });
+      if (i === 3.4 * fps) p.play('hearty', { any: true });
+      p.talk = i >= 1.45 * fps && i < 2.4 * fps ? 1 : 0;
+      p.update(1 / fps, { pose: 'idle', held: true });
+      peak = Math.max(peak, p.limbs.clipDepth()['arm in body'] * p.s);
+      frames++;
+    }
+  }
+  if (!(peak < .002)) throw Error('Sleeve entered coat by ' + peak);
+  return { scene: 30, frames, peak };
+}
+
 export function testContacts() {
   const { gMoss, glow } = tex;
   tex.gMoss ??= { mean: V(.2, .2, .2) };
@@ -79,7 +99,7 @@ export function testContacts() {
     const osk = new Osk();
     return [20, 30, 60].flatMap(fps => [
       hollow(1 / fps, fps * .08, osk), dance(1 / fps, false), dance(1 / fps, true)
-    ]);
+    ]).concat(shiver());
   } finally {
     tex.gMoss = gMoss;
     tex.glow = glow;

@@ -113,12 +113,20 @@ export class Limbs {
   // around the ribs before solving contact so they cannot swap over.
   cross(A, side, w) {
     const high = side < 0, M = this.M.chest;
-    const elbow = T4.set(side * .115, high ? -.536 : -.844, high ? -.837 : -.526)
+    // Juniper's upper sleeve has to sweep past the coat placket before
+    // folding inwards. Leave room for the cuff through the shiver.
+    const coat = high && this.P.who === 'juniper';
+    const elbow = (coat ? T4.set(-.19, -.475, -.92)
+      : T4.set(side * .115, high ? -.536 : -.844, high ? -.837 : -.526))
       .transformDirection(M).multiplyScalar(this.L1).add(A.a);
     const level = high ? .055 : -.385;
-    const wrist = T3.set(-side * .85, level - side * this.P.cur.rub * .14, high ? -.423 : -.56)
+    const wrist = T3.set(-side * .85, level - side * this.P.cur.rub * .14, coat ? -.51 : high ? -.423 : -.56)
       .transformDirection(M).multiplyScalar(this.L2).add(elbow);
     A.W.lerp(wrist, w);
+    // Arc out around the coat on the way in and back out again.
+    if (this.P.who === 'juniper' && w < 1) {
+      A.W.addScaledVector(T3.set(0, 0, -1).transformDirection(M), .043 * 4 * w * (1 - w));
+    }
     A.pole.copy(A.E).lerp(elbow, w).sub(T5.addVectors(A.a, A.W).multiplyScalar(.5)).normalize();
     this.set(A);
     A.E0.copy(A.E);
