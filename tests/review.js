@@ -141,6 +141,7 @@ export async function testReview({ full = false } = {}) {
     // Interrupt a jump before the next paint. Only the most recent choice
     // should set up its chapter, with no unfinished pose from the prior one.
     const first = viewer.select(scenes.length - 1);
+    for (const a of [g.pl, g.juni]) a.p.barefoot(true);
     g.juni.p.root.rotation.set(.4, 0, .3, 'YXZ');
     g.pl.yawT = -2.75;
     g.rumble = 1;
@@ -151,6 +152,7 @@ export async function testReview({ full = false } = {}) {
     if (g.sky.bolt.visible || U.uFlash.value || g.sky.seaOp || U.uSR.value.x) {
       throw Error('Previous weather or reflection leaked into the next chapter.');
     }
+    if (g.pl.p.bf || g.juni.p.bf) throw Error('Doorstep costume carried over on a jump.');
     const rotation = g.juni.p.root.rotation;
     if (viewer.index !== 0 || rotation.x || rotation.z || g.rumble || g.pl.yawT === -2.75) {
       throw Error('Jump left stale character or scene state.');

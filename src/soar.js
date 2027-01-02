@@ -21,7 +21,6 @@ const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z)), rnd = (a, b) => 
 // islands, off the edge of the last of them, out over the sea, round the lamp, and home the long way
 export const ROUND = [[-37, null, -88], [-29, null, -76], [-20, null, -62], [-10, 1.2, -48], [2, 27, -26], [22, 29, -6], [22, 31, 18], [-4, 32, 28], [-32, 31, 12], [-58, 31, -20], [-92, 36, -58], [-128, 44, -100], [-150, 48, -140], [-138, 42, -178], [-98, 40, -206], [-58, 31, -200], [-6.4, 5.6, -163.4], [13, 5.0, -150.5], [32, 10.5, -145.5], [50, 14, -140], [88, 26, -128], [124, 52, -148], [130, 82, -212], [92, 104, -270], [47, 113, -298], [21, 114, -340], [36, 120, -394], [60, 128, -446], [95, 130, -460], [134, 125, -460], [168, 121, -426], [204, 100, -404], [222, 62, -410], [214, 24, -440], [172, 8.6, -486], [106, 7.6, -512], [24, 7.8, -514], [-42, 10, -464], [14, 22, -404], [132, 34, -388], [178, 44, -392], [218, 52, -360], [212, 62, -304], [172, 78, -246], [140.4, 88, -193]];
 const ORB = { x: 20, z: -170, r: 122, y: 92 };
-const WIDE = { aL: .10, aR: .10, aLz: -1.50, aRz: 1.50, aLy: 0, aRy: 0, fL: .14, fR: .14, uL: .14, uR: .14, sx: -.06, nx: -.24 };
 export async function soar(g) {
   const { pl, juni, gran, osk, b } = g, P = pl.p, Q = juni.p, o = g.oskA, wl = g.water.level, lift = [];
   const pts = ROUND.map(([x, y, z], i) => { const gy = Math.max(heightAt(x, z), wl); return V(x, y == null ? gy : i === 3 ? gy + y : y, z); }); for (let k = 0; k < 4; k++) { const a = -.02 + k * .17; pts.push(V(ORB.x + Math.cos(a) * ORB.r, ORB.y, ORB.z + Math.sin(a) * ORB.r)); }
@@ -56,8 +55,11 @@ export async function soar(g) {
     if (S.go && (I.h?.jump || I.h?.click || I.h?.tap) && !ground && !S.pilot) whee(I.x < -.2 ? -1 : I.x > .2 ? 1 : undefined);
     const ny = Math.atan2(-A.q.x, -A.q.z), u2 = Math.min(1, S.u + .012), q2 = S.orb ? tw.set(-Math.sin(S.th + .14), 0, Math.cos(S.th + .14)) : c.getTangentAt(u2, tw); o.yaw = dampAng(o.yaw, ny, S.pilot ? 9 : ground ? 6 : 3, dt); osk.root.rotation.y = o.yaw; pl.fly.bank = damp(pl.fly.bank || 0, ground ? 0 : S.pilot ? S.pb : clamp(angDiff(ny, Math.atan2(-q2.x, -q2.z)) * 1.8 - I.x * steer * .28, -.75, .75), 2.4, dt);
     osk.update(dt, ground ? { pose: 'stand', speed: S.v } : { pose: 'fly', pitch: Math.asin(clamp(A.q.y, -1, 1)) * .85, bank: pl.fly.bank, flap: S.pilot ? S.pf : A.q.y > .12 || S.u < at[4] ? .75 : S.orb ? .22 : 0, look: S.pilot && S.pl ? S.pl : pass.gaze() }); if (osk.beat > .12) g.audio.s('flap', { v: .32 }); g.audio.ambient('fly', ground ? 0 : clamp((S.v - 10) / 60, .04, .34)); pl.spin(dt);
-    // Arms out. You have to
-    S.arms = damp(S.arms, S.armsT, 2.2, dt); { const k = S.arms, w = q => { const e = {}; if (k > .02) for (const n in WIDE) e[n] = WIDE[n]; q.st = k > .5 ? { over: { ...e, aLz: e.aLz + Math.sin(S.t * 2.1 + (q === pl ? 1 : 0)) * .10 + pl.fly.bank * .35, aRz: e.aRz + Math.sin(S.t * 2.1 + (q === pl ? 1.6 : .4)) * .10 + pl.fly.bank * .35 } } : {}; }; w(pl); w(juni); }
+    // Both girls balance against the turn. Juniper follows a little later.
+    S.arms = damp(S.arms, S.armsT, 2.7, dt);
+    S.rearArms = damp(S.rearArms || 0, S.arms, 7, dt);
+    pl.st = { spread: S.arms, bank: pl.fly.bank };
+    juni.st = { spread: S.rearArms, bank: pl.fly.bank };
     U.uClear.value = damp(U.uClear.value, S.go ? lerp(.95, .72, smooth(12, 80, o.pos.y - h0)) : 1, .8, dt);
     // The First Moth, in the daylight, going the same way for a while
     if (S.moth) { S.mk = damp(S.mk || 0, 1, .45, dt); const e = 1 - S.mk, a = .55; fp.copy(A.p).addScaledVector(A.F, 30 * a + 12 - e * 90).addScaledVector(A.R, 27 + e * 46).add(V(0, 7 + Math.sin(S.t * .5) * 2 + e * 26, 0)); const yo = M.rotation.y; if (!M.visible) { M.visible = true; M.position.copy(fp); M.rotation.y = ny; FM.v?.set(0, 0, 0); } else { M.position.lerp(fp, 1 - Math.exp(-dt * 2.2)); M.rotation.y = dampAng(yo, ny, 2, dt); } FM.update(dt, { pose: Math.sin(S.t * .7) > .2 ? 'glide' : 'fly', flap: .35, rate: .85, eyes: 1, bank: pl.fly.bank * .6 }); if (FM.beat) g.audio.s('beat', { v: .12 }); court.u.c.value.copy(M.position); court.u.amt.value = S.mk * .9; court.u.tail.value.copy(A.F).multiplyScalar(-14); }

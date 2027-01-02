@@ -6,11 +6,15 @@ const N = 17;
 let GEO = null, MAT = null;
 // A petal lies along +z from its hinge: two shallow grooves, a notched tip, and a blush at the end
 function petal() {
-  const P = [], C = [], I = [], a = col('#fffaf0'), b = col('#f0a9bf'), d = col('#dfe3c0'), q = new THREE.Color(), nu = 9, nv = 6;
+  const P = [], C = [], I = [], a = col('#fffaf0'), b = col('#f0a9bf'), d = col('#dfe3c0'), vein = col('#d69283'), q = new THREE.Color(), nu = 11, nv = 10;
   for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
     const u = i / nu, v = j / nv * 2 - 1, w = .0118 * Math.pow(Math.sin(Math.PI * Math.min(.94, .10 + u * .80)), .62), notch = .0035 * smooth(.9, 1, u) * Math.cos(v * 4.4);
-    P.push(v * w, .0038 * Math.cos(v * 2.6 * Math.PI * .5) * .45 + .010 * u * (1 - u) - .0052 * v * v, u * .060 - notch);
-    q.copy(d).lerp(a, smooth(0, .22, u)).lerp(b, smooth(.62, 1, u) * .62 + .10 * (1 - Math.abs(v)) * u); C.push(q.r, q.g, q.b);
+    const ripple = Math.cos(v * Math.PI * 4) * Math.sin(u * Math.PI);
+    const fold = .0015 * Math.cos(v * Math.PI * 1.3) + .00055 * ripple;
+    P.push(v * w, fold + .010 * u * (1 - u) - .0040 * v * v, u * .060 - notch - .003 * v * v * u);
+    q.copy(d).lerp(a, smooth(0, .22, u)).lerp(b, smooth(.62, 1, u) * .62 + .10 * (1 - Math.abs(v)) * u);
+    q.lerp(vein, (.075 + (j === nv / 2 ? .11 : 0)) * smooth(.94, .12, u) * (1 - ripple * .64));
+    C.push(q.r, q.g, q.b);
   }
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const o = i * (nv + 1) + j; I.push(o, o + nv + 1, o + 1, o + 1, o + nv + 1, o + nv + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
@@ -21,7 +25,7 @@ function parts() {
   const cup = new THREE.ConeGeometry(.0135, .018, 11, 1, true); cup.rotateX(Math.PI); cup.translate(0, -.008, 0); eye.push(paint(cup, '#5f8f38'));
   const leaf = (L, w) => { const p = [], c = [], ix = [], n = 7, m = 4, a = col('#6fae45'), b = col('#3f7d34'), q = new THREE.Color(); for (let i = 0; i <= n; i++) for (let j = -m; j <= m; j++) { const u = i / n, v = j / m, W = w * Math.sin(Math.PI * Math.pow(u * .96 + .02, 1.25)) * (1 + .16 * Math.sin(u * 26) * Math.abs(v)); p.push(v * W, Math.abs(v) * W * .35 + Math.sin(u * 2.4) * L * .24, u * L); q.copy(b).lerp(a, Math.abs(v) * .8).lerp(col('#a8d070'), j === 0 ? .6 : 0); c.push(q.r, q.g, q.b); } const k = 2 * m + 1; for (let i = 0; i < n; i++) for (let j = 0; j < 2 * m; j++) { const o = i * k + j; ix.push(o, o + k, o + 1, o + 1, o + k, o + k + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; };
   GEO = { petal: petal(), eye: merge(eye), seg: tube([V(0, 0, 0), V(.002, .5, 0), V(0, 1, 0)], .0044, '#6d9f43', 6, 7), leaf: leaf(.095, .021) };
-  { const P = GEO.seg.attributes.position; void P; } MAT = () => toon({ key: 'daisy', vc: true, side: THREE.DoubleSide, back: .92, rim: .55 }); return GEO;
+  MAT = () => toon({ key: 'daisy', vc: true, side: THREE.DoubleSide, back: .92, rim: .55 }); return GEO;
 }
 export class Daisy {
   constructor(g, p, { h = .30, s = 1, seed = 1, lean = 0, lit = 1 } = {}) {
@@ -38,14 +42,50 @@ export class Daisy {
   pose() {
     const t = this.g.t + this.ph, k = clamp(this.open, 0, 1.25), s = this.sad, gr = Math.max(.001, this.grow), wv = (Math.sin(t * 1.7) * .035 + Math.sin(t * 2.9 + 1) * .014) * (1 - s * .6), bow = this.lean + s * 1.9 + this.nod + lerp(.16, 0, k);
     this.j.forEach((q, i) => { q.rotation.x = wv + bow * [.06, .14, .30, .50][i] * (i ? 1 : .6); q.rotation.z = Math.sin(t * 1.3 + 2) * .02; q.position.y = i ? this.h / 4 * gr : 0; q.children[0].scale.y = this.h / 4 * 1.04 * gr; }); this.head.position.y = this.h / 4 * gr; this.head.scale.setScalar(smooth(.1, .8, gr) * lerp(1, .86, s)); this.head.rotation.x = .34 * (1 - s) + s * .5;
-    for (const p of this.pet) { const u = clamp(k * 1.35 - p.e * .35, 0, 1.2), up = lerp(1.42, .10 + p.r * .13, u) - s * lerp(1.0, 1.55, p.e); p.q.rotation.x = -up; p.q.rotation.z = p.tw * (u + s * 2); if (!p.fell) p.m.scale.x = lerp(.55, 1, clamp(u)) * lerp(1, .62, s); }
+    // Each petal opens at a slightly different time. Their tips lag the stem in the wind.
+    for (const p of this.pet) {
+      if (p.fell) continue;
+      const u = clamp(k * 1.35 - p.e * .35, 0, 1.2);
+      const up = lerp(1.42, .10 + p.r * .13, u) - s * lerp(1.0, 1.55, p.e);
+      const breeze = Math.sin(t * 2.9 + p.q.rotation.y - p.e * .4) * u * (1 - s);
+      p.q.rotation.x = -up + breeze * .045;
+      p.q.rotation.z = p.tw * (u + s * 2) + breeze * .023;
+      p.m.scale.x = lerp(.55, 1, clamp(u)) * lerp(1, .62, s);
+    }
     for (const l of this.lv) { l.m.rotation.x = -lerp(.55, -.12, s) * 1 + .05 * Math.sin(t * 1.4 + l.k * 9); l.m.scale.setScalar(l.k * smooth(0, .7, gr) * lerp(1, .8, s)); }
     const brown = [[.50, .44, .40], [.46, .40, .36], [.42, .36, .34]]; this.mats.forEach((m, i) => { const b = this.base[i]; m.color.setRGB(lerp(b.r, b.r * brown[i][0], s), lerp(b.g, b.g * brown[i][1], s), lerp(b.b, b.b * brown[i][2], s)); });
   }
   // Where its face is
   face(out = V()) { return this.head.getWorldPosition(out); }
   // A petal comes away
-  shed(i) { const p = this.pet[i % N]; if (p.fell) return; p.fell = 1; const m = p.m, g = this.g, v = V((Math.random() - .5) * .2, 0, (Math.random() - .5) * .2); g.scene.attach(m); g.scope.o.push(m); let t = 0; const f = g.each(dt => { t += dt; const y0 = this.o.position.y + .012; if (m.position.y > y0) { m.position.x += (v.x + Math.sin(t * 4) * .12) * dt; m.position.z += (v.z + Math.cos(t * 3.4) * .10) * dt; m.position.y = Math.max(y0, m.position.y - dt * .17); m.rotation.x += dt * 1.6; m.rotation.z += dt * .9; } else if (t > 5) g.off(f); }); }
+  shed(i) {
+    const petal = this.pet[i % N];
+    if (petal.fell) return;
+    petal.fell = 1;
+    const m = petal.m, g = this.g, phase = this.Q() * TAU;
+    g.scene.attach(m); g.scope.o.push(m);
+    const start = m.position.clone(), spin = m.quaternion.clone(), axis = V(.7, .2, .45).normalize();
+    const up = V(0, 1, 0), bend = new THREE.Quaternion(), x = start.x + .12 * Math.cos(phase), z = start.z + .10 * Math.sin(phase);
+    // Rest along the actual slope beneath the landing point. A flat constant
+    // height here left the uphill tips buried and the downhill ones in the air.
+    const end = g.at(x, z), reach = .05;
+    const normal = V(end.y - g.at(x + reach, z).y, reach, end.y - g.at(x, z + reach).y).normalize();
+    const rest = new THREE.Quaternion().setFromUnitVectors(up, normal).multiply(bend.setFromAxisAngle(up, phase));
+    end.addScaledVector(normal, .005 * m.scale.y);
+    const duration = clamp((start.y - end.y) / .17, .55, 1.8);
+    let elapsed = 0;
+    const drift = g.each(dt => {
+      elapsed += dt;
+      const u = clamp(elapsed / duration), arc = Math.sin(u * Math.PI);
+      m.position.lerpVectors(start, end, u);
+      m.position.x += Math.sin(phase + u * 6) * arc * .044;
+      m.position.z += Math.cos(phase + u * 6) * arc * .038;
+      m.position.y += arc * .018;
+      const settle = smooth(.30, .97, u);
+      m.quaternion.copy(spin).slerp(rest, settle).multiply(bend.setFromAxisAngle(axis, arc * 1.25 * (1 - settle)));
+      if (u === 1) g.off(drift);
+    });
+  }
   update() { if (this.o.visible) this.pose(); }
 }
 // A whole hillside of them. Much simpler flowers, each coming up out of the ground when the life gets to where it stands: list is [x, y, z, height, yaw, tint]

@@ -59,13 +59,25 @@ the game can differ from a live playthrough.
 
 With the game server running, open http://localhost:8000/tests/ in a browser.
 The page runs the character rigs independently of story progress. Expand each
-result for the frame count and contact measurements. Test distances are in
-millimetres. The checks compare animated vertices with the rigs' collision
-surfaces, so also watch the silhouettes, hair and fabric in the game.
+result for the frame count and contact measurements. The new rig tests use
+metres for world distances unless a field ends in `Mm` (millimetres).
+The collision report in the player always uses millimetres. The checks compare
+animated vertices with the rigs' collision surfaces, so also watch the
+silhouettes, hair and fabric in the game.
 The tests cover the hairline, arm motion, a deliberately obstructed reach,
 embraces, bowls, rainwater and props. The lighthouse checks also compare
 the shared edges and grain on each landing, inspect the glow texture and
 render the new effects in an offline stereo mix.
+
+For a quick visual check, pause on a dialogue line and watch the mouth
+settle when the text finishes. The timing follows the text reveal. Then try
+[the first thorn](http://localhost:8000/?scene=thorn-tail),
+[the daisy](http://localhost:8000/?scene=last-daisy),
+[the sunrise](http://localhost:8000/?scene=daybreak),
+[the quilt shuffle](http://localhost:8000/?scene=stay) and
+[the wingtip visit](http://localhost:8000/?scene=rays).
+The tests exercise the braced tail, wrist clearance, the rising knees,
+both riders’ releases and the wingtip during a bank.
 
 To check every scene entry, open a fresh [scene list](http://localhost:8000/?scene=all)
 and run the following in the browser console. It checks the opening of each

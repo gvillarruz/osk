@@ -2,6 +2,7 @@
 // comes down out of the sky like snow; the sun gets up; and the life goes out from that one flower over the hill, the great tree, the lake, the mill,
 // and every tree and field there is, until the whole valley is brighter than it ever was. Nobody did it. It was only waiting.
 import * as THREE from 'three';
+import { gatherHem } from './limbs.js';
 import { V, TAU, clamp, damp, lerp, smooth, hyp, ease, rng } from './util.js';
 import { U, mesh, toon, paint } from './gfx.js';
 import { heightAt, PLACES } from './terrain.js';
@@ -15,13 +16,81 @@ const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
 // A flight of white birds: wings that really beat, each in its own time
 export class Skein {
   constructor(g, n = 34, seed = 5) {
-    const Q = rng(seed), P = [], F = [], I = [], C = [], wing = s => { const o = P.length / 3, pts = [[.03, 0, -.10], [.03, 0, .12], [.34, .02, -.11], [.34, .02, .07], [.74, .0, .02], [.80, .0, .07]]; for (const [x, y, z] of pts) { P.push(s * x, y, z); F.push(x); const c = x > .6 ? [.50, .50, .58] : [1, .98, .94]; C.push(...c); } for (const t of [[0, 1, 2], [2, 1, 3], [2, 3, 4], [4, 3, 5]]) I.push(...(s > 0 ? t : [t[0], t[2], t[1]]).map(i => i + o)); }; wing(1); wing(-1);
-    { const o = P.length / 3, b = new THREE.SphereGeometry(1, 8, 6); b.scale(.055, .05, .24); const q = b.attributes.position; for (let i = 0; i < q.count; i++) { P.push(q.getX(i), q.getY(i), q.getZ(i)); F.push(0); C.push(1, .98, .95); } for (const i of b.index.array) I.push(i + o); const t = P.length / 3; P.push(-.06, 0, .36, .06, 0, .36, 0, .01, .16); F.push(0, 0, 0); C.push(1, 1, 1, 1, 1, 1, 1, 1, 1); I.push(t, t + 1, t + 2); }
+    const Q = rng(seed), P = [], F = [], I = [], C = [];
+    // A curved leading edge, raised shoulder and swept primaries. All the
+    // feather tips deform with the wing in the same instanced draw.
+    const profile = [
+      [.024, -.087, .103], [.15, -.112, .110], [.26, -.128, .094], [.34, -.134, .063],
+      [.45, -.115, .048], [.56, -.085, .058], [.61, -.063, .054], [.66, -.036, .076],
+      [.68, -.026, .065], [.72, -.007, .088], [.74, .008, .082], [.80, .068, .072]
+    ];
+    for (const side of [-1, 1]) {
+      const base = F.length;
+      profile.forEach(([x, leading, trailing], i) => {
+        for (let j = 0; j <= 2; j++) {
+          const camber = Math.sin(x * 4) * (j === 1 ? .029 : .013);
+          P.push(x * side, camber, lerp(leading, trailing, j / 2)); F.push(x);
+          const shade = smooth(.52, .78, x) * (j === 0 ? .49 : .67) + (j === 2 ? .085 : 0);
+          C.push(1 - shade, .98 - shade * .92, .94 - shade * .71);
+          if (!i || !j) continue;
+          const v = base + i * 3 + j;
+          if (side > 0) I.push(v - 4, v - 3, v, v - 4, v, v - 1);
+          else I.push(v - 4, v, v - 3, v - 4, v - 1, v);
+        }
+      });
+    }
+    const plumage = (geom, color) => {
+      const base = F.length, q = geom.attributes.position;
+      for (let i = 0; i < q.count; i++) {
+        P.push(q.getX(i), q.getY(i), q.getZ(i)); F.push(0); C.push(...color);
+      }
+      for (const index of geom.index.array) I.push(index + base);
+      geom.dispose();
+    };
+    plumage(new THREE.SphereGeometry(1, 8, 6).scale(.058, .053, .225), [1, .98, .95]);
+    plumage(new THREE.SphereGeometry(.043, 7, 4).translate(0, .032, -.199), [1, .99, .96]);
+    plumage(new THREE.ConeGeometry(.017, .072, 5).rotateX(-Math.PI / 2).translate(0, .029, -.266), [.91, .46, .096]);
+    const tail = F.length;
+    for (const [x, z] of [[0, .14], [-.094, .344], [0, .306], [.094, .344]]) {
+      P.push(x, .006, z); F.push(0); C.push(.91, .92, .98);
+    }
+    I.push(tail, tail + 1, tail + 2, tail, tail + 2, tail + 3);
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('aF', new THREE.Float32BufferAttribute(F, 1)); G.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); G.setIndex(I); G.computeVertexNormals(); const ph = new Float32Array(n * 2); this.b = Array.from({ length: n }, (_, i) => { ph[i * 2] = Q() * TAU; ph[i * 2 + 1] = lerp(.85, 1.2, Q()); const r = Math.sqrt((i + .5) / n), a = i * 2.4; return { o: V(Math.cos(a) * r * 17, (Q() - .5) * 7, Math.sin(a) * r * 14), w: Q() * 9, s: lerp(.85, 1.25, Q()) }; }); G.setAttribute('aW', new THREE.InstancedBufferAttribute(ph, 2));
     this.g = g; this.u = { uFl: { value: 0 } }; const m = this.m = new THREE.InstancedMesh(G, toon({ key: 'skein', vc: true, side: THREE.DoubleSide, back: .8, rim: .4, uniforms: this.u, vhead: 'attribute float aF; attribute vec2 aW; uniform float uFl;', vert: '{ float q=uFl*aW.y+aW.x,gl=smoothstep(-.3,.5,sin(uFl*.11+aW.x*3.)),a=(sin(q)*.85+.18)*mix(.25,1.,gl)+.10*(1.-gl); float i=min(aF,.34),o=max(aF-.34,0.); float a2=a+(sin(q-1.1)*.55*mix(.3,1.,gl)); float s=sign(transformed.x); if(aF>.0){ transformed.x=s*(cos(a)*i+cos(a2)*o); transformed.y+=sin(a)*i+sin(a2)*o; } }' }), n); m.frustumCulled = false; m.castShadow = false; this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.E = new THREE.Euler(0, 0, 0, 'YXZ'); this.S = V(); this.P = V(); g.add(m);
   }
   // Where the middle of them is, and the way they are going
-  at(p, yaw, dt, k = 1, pitch = 0, s = 1) { this.u.uFl.value += dt * 11; const t = this.g.t, c = Math.cos(yaw), q = Math.sin(yaw); this.b.forEach((b, i) => { const x = (b.o.x + Math.sin(t * .7 + b.w) * 1.1) * k, z = (b.o.z + Math.cos(t * .5 + b.w * 2) * 1.2) * k, y = b.o.y * k + Math.sin(t * 1.1 + b.w * 3) * .5; this.P.set(p.x + x * c + z * q, p.y + y, p.z - x * q + z * c); this.E.set(pitch + Math.cos(t * 1.1 + b.w * 3) * .08, yaw, Math.sin(t * .7 + b.w) * .22); this.m.setMatrixAt(i, this.M.compose(this.P, this.Q.setFromEuler(this.E), this.S.setScalar(b.s * 1.5 * s))); }); this.m.instanceMatrix.needsUpdate = true; }
+  at(p, yaw, dt, k = 1, pitch = 0, s = 1, bank = 0) { this.u.uFl.value += dt * 11; const t = this.g.t, c = Math.cos(yaw), q = Math.sin(yaw); this.b.forEach((b, i) => { const x = (b.o.x + Math.sin(t * .7 + b.w) * 1.1) * k, z = (b.o.z + Math.cos(t * .5 + b.w * 2) * 1.2) * k, y = b.o.y * k + Math.sin(t * 1.1 + b.w * 3) * .5; this.P.set(p.x + x * c + z * q, p.y + y, p.z - x * q + z * c); this.E.set(pitch + Math.cos(t * 1.1 + b.w * 3) * .08, yaw, bank + Math.sin(t * .7 + b.w) * .22); this.m.setMatrixAt(i, this.M.compose(this.P, this.Q.setFromEuler(this.E), this.S.setScalar(b.s * 1.5 * s))); }); this.m.instanceMatrix.needsUpdate = true; }
+}
+
+// The seated rig already has a fully weighted knee hold. Move that contact
+// itself so changing targets never snaps her wrist over, even on a long line.
+export function catchSunlight(g, P, D, R) {
+  const knee = P.kneeH('R'), left = P.kneeH('L'), start = g.t, p = V(), n = V(), f = V(), down = V(0, -1, 0);
+  const fingers = D.clone().addScaledVector(R, -.13);
+  let release = Infinity, gather = 0;
+  // Gather the front of the cape along both forearms. Her left hand
+  // slides over the crown of the knee as she shifts her weight onto it.
+  const sleeve = cloth => gatherHem(cloth, gather, .029, .052);
+  const lift = () => smooth(.08, 1.75, g.t - start) * (1 - smooth(.12, 1.52, g.t - release));
+  P.reach('L', () => {
+    const k = lift(), palm = left.p().addScaledVector(D, .032 * k);
+    palm.y -= .009 * k;
+    return palm;
+  }, left);
+  P.reach('R', () => {
+    const t = g.t - start, k = lift();
+    const arc = 4 * k * (1 - k), rest = knee.p();
+    gather = smooth(0, .13, k);
+    // Roll through an open, inward-facing palm as her wrist clears her knee.
+    n.copy(knee.n()).lerp(down, k).addScaledVector(R, arc * .84);
+    f.copy(knee.f()).lerp(fingers, k);
+    P.J.chest.getWorldPosition(p).addScaledVector(R, .14).addScaledVector(D, .262);
+    p.y += .143 + .006 * Math.sin(t * 1.7) - .024 * smooth(2.3, 2.62, t);
+    p.lerp(rest, 1 - k).addScaledVector(R, .057 * arc);
+    p.y += .026 * arc;
+    return p;
+  }, { n, f, pc: knee.pc, up: knee.up, cloth: sleeve });
+  return () => { release = g.t; };
 }
 
 export async function daybreak(g) {
@@ -39,7 +108,7 @@ export async function daybreak(g) {
     if (clock) { ct += dt; B.life = clock(ct); } one.update(); field.update(); gleam = damp(gleam, gleamT, 1.4, dt); U.uLamp.value.set(one.o.position.x + D.x * .3, spot.y + .9, one.o.position.z + D.z * .3, gleam);
     for (const q of lots) { const k = B.born(q.x, q.z) - 2.7 - q.lag; if (k > 0) { if (!q.f.visible) { q.f.visible = true; g.fx.ring(V(q.x, L + .05, q.z), q.r * 2.2, 2.2); } const z = smooth(0, .9, k), e = 1 + .12 * Math.sin(clamp(k / 1.5) * Math.PI); q.f.scale.setScalar(q.r * lerp(.2, 1, 1 - (1 - z) ** 3) * e); q.f.userData.u.uOpen.value = clamp((k - .15) / 1.7); q.f.userData.u.uLit.value = .25 * smooth(.2, 1, k) * smooth(3.4, 1.4, k) + .05; q.f.position.y = L + .10 + Math.sin(g.t * 1.1 + q.x) * .03; } }
   }), life = (f, t0 = 0) => { clock = f; ct = t0; };
-  const place = (a, q) => { a.p.root.visible = true; a.goal = null; a.auto = null; a.held = true; a.pose = 'sit'; a.st = { flat: true }; a.pos.copy(q).add(V(0, .02, 0)); a.yaw = a.yawT = yw; a.p.stop(); a.p.letGo(); a.p.root.rotation.set(0, yw, 0); a.p.root.position.copy(a.pos); };
+  const place = (a, q) => { a.p.root.visible = true; a.goal = null; a.auto = null; a.held = true; a.pose = 'sit'; a.st = { flat: true, restKnees: true }; a.pos.copy(q).add(V(0, .02, 0)); a.yaw = a.yawT = yw; a.p.stop(); a.p.letGo(); a.p.root.rotation.set(0, yw, 0); a.p.root.position.copy(a.pos); };
   const sit = () => { place(pl, at(0, -.44)); place(juni, at(-.04, .46)); }; pl.brolly = false; g.brolly.visible = false; gran.p.root.visible = false; const flower = () => one.face(V());
   const op = at(-2.9, -3.5); g.putOsk(op.x, op.y, op.z, yw - .25, 'rest'); osk.setUmbrella(false); osk.wake = osk.wk = .8; osk.lookAt = false; osk.mood = 'tender';
   await g.scene_(async () => {
@@ -50,10 +119,43 @@ export async function daybreak(g) {
     g.shot(at(2.9, .25, .86), at(0, 0, .74), at(2.55, .2, .82), at(0, 0, .74), 16, ease.io, tall() ? 46 : 38, tall() ? 42 : 34); g.cam.shot.low = 1; await gate(.9); P.setFace('worry'); P.gaze = () => Q.J.head.getWorldPosition(V()); await g.say('Tansy', 'So why’s it still grey?', 'worry'); await gate(1.1); Q.gaze = () => P.J.head.getWorldPosition(V()); await g.say('Juniper', 'Give it a minute.', 'soft'); await gate(.6);
     // Something comes down past them. And another
     B.gold(1); g.sky.to('sunrise', 15); Q.gaze = at(3, .4, 3.2); await gate(1.0); P.gaze = at(3, -.6, 3.4); P.setFace('wow'); await gate(1.5);
-    g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 8)); p.copy(at(1.75, -1.15, lerp(.34, .30, e))); l.copy(at(-.1, .05, lerp(1.05, 1.35, e))); }, 60, tall() ? 58 : 50, tall() ? 54 : 46); g.cam.shot.low = 1; P.reach('R', () => P.J.chest.getWorldPosition(V()).addScaledVector(D, .30).addScaledVector(R, -.10).add(V(0, .14 + Math.sin(g.t) * .01, 0)), { rate: 2.2, n: V(0, -1, 0), f: () => D.clone().addScaledVector(R, -.2) }); await gate(1.0); await g.say('Tansy', 'It’s snowing.', 'wow'); await gate(.7); Q.setFace('wow'); await g.say('Juniper', 'No, it isn’t.', 'wow'); await gate(1.4); P.gaze = at(.5, -.5, .55); await g.say('Tansy', 'It’s giving it all BACK.', 'wow'); await gate(.9);
-    // One of them settles on the flower. The sun finds it
-    const fl = one.o.position, near = (f, r, h) => V(fl.x, fl.y + h, fl.z).addScaledVector(D, f).addScaledVector(R, r); P.letGo(); P.gaze = Q.gaze = flower; let m0 = 0; const mote = near(-.25, .16, 1.3); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 7)); p.copy(near(-.62, lerp(.34, .22, e), lerp(.40, .33, e))); l.copy(near(.1, 0, lerp(.36, .31, e))); }, 60, tall() ? 48 : 40, tall() ? 42 : 34); g.cam.shot.low = 1;
-    const fall = g.each(dt => { m0 += dt; const e = ease.io(clamp(m0 / 2.5)), q = flower(), p = mote.clone().lerp(q, e); p.x += Math.sin(m0 * 3) * .07 * (1 - e); if (m0 < 2.6) g.fx.add(p, V(), .35, .05, [2.4, 1.8, .7, 1], 0, 0); }); one.nod = .10; await gate(2.5); g.off(fall); S.s('seed'); gleamT = .8; S.s('unfold', { v: .8 }); { const q = flower(); for (let i = 0; i < 22; i++) { const a = i / 22 * TAU; g.fx.add(q, V(Math.cos(a) * .32, .12 + Math.random() * .25, Math.sin(a) * .32), 1.2, .016, [2.1, 1.6, .7, .9], .1, 1.2); } }
+    g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 8)); p.copy(at(1.64, -.92, lerp(.49, .46, e))); l.copy(at(-.1, -.06, lerp(.77, .60, e))); }, 60, tall() ? 58 : 50, tall() ? 54 : 46); g.cam.shot.low = 1;
+    const release = catchSunlight(g, P, D, R), mote = at(.28, -.28, 1.47), high = mote.clone(), hand = V(), zero = V();
+    const gold = [2.4, 1.8, .7, 1];
+    let drift = 0, tick = 0;
+    const shimmer = dt => {
+      tick -= dt;
+      if (tick <= 0) { tick = 1 / 30; g.fx.add(mote, zero, .22, .039, gold, 0, 0); }
+    };
+    const catchLight = g.each(dt => {
+      drift += dt;
+      const k = smooth(.08, 2.32, drift);
+      P.palm('R', hand); hand.y += .021;
+      mote.copy(high).lerp(hand, k).addScaledVector(R, Math.sin(drift * 3) * .065 * (1 - k));
+      shimmer(dt);
+    });
+    P.gaze = () => mote;
+    await gate(1.0); await g.say('Tansy', 'It’s snowing.', 'wow'); await gate(.7);
+    Q.gaze = P.gaze; Q.setFace('wow'); await g.say('Juniper', 'No, it isn’t.', 'wow'); await gate(1.4);
+    await g.say('Tansy', 'It’s giving it all BACK.', 'wow'); await gate(.9);
+    // Follow that same spark from her open hand to the centre of the flower.
+    g.off(catchLight); release();
+    const fl = one.o.position, near = (f, r, h) => V(fl.x, fl.y + h, fl.z).addScaledVector(D, f).addScaledVector(R, r);
+    const from = mote.clone(); let m0 = 0;
+    g.camFn((p, l, k, tt) => {
+      const e = ease.io(clamp(tt / 7));
+      // Look between their shoulders. The former offset put the lens in Juniper's sleeve.
+      p.copy(near(lerp(-.79, -.64, e), .008, lerp(.55, .45, e)));
+      l.copy(flower()).lerp(mote, .66 * (1 - smooth(0, 2.5, tt)));
+    }, 60, tall() ? 48 : 40, tall() ? 42 : 34); g.cam.shot.low = 1;
+    const fall = g.each(dt => {
+      m0 += dt;
+      const k = smooth(0, 2.5, m0), arc = Math.sin(Math.PI * k);
+      mote.copy(from).lerp(flower(), k).addScaledVector(R, arc * .055);
+      mote.y += arc * .13; shimmer(dt);
+    });
+    one.nod = .10; await gate(2.5); g.off(fall); P.letGo(); P.gaze = Q.gaze = flower;
+    S.s('seed'); gleamT = .8; S.s('unfold', { v: .8 }); { const q = flower(); for (let i = 0; i < 22; i++) { const a = i / 22 * TAU; g.fx.add(q, V(Math.cos(a) * .32, .12 + Math.random() * .25, Math.sin(a) * .32), 1.2, .016, [2.1, 1.6, .7, .9], .1, 1.2); } }
     let up = 0; const wake = g.each(dt => { up += dt; one.sad = damp(one.sad, 0, 2.0, dt); one.nod = damp(one.nod, -.22, 1.6, dt); one.open = clamp(.55 + ease.io(clamp(up / 1.7)) * .60 - .10 * smooth(1.7, 2.5, up), .5, 1.2); }); g.spark.to(1, 9); await gate(1.3); gleamT = .25; S.level(1.0, 1.0); S.play('daybreak', 'B'); await gate(1.1);
     // And then it goes outwards
     life(t => lerp(2.1, 5.6, smooth(0, 1, t / 5.4) * .6 + clamp(t / 5.4) * .4)); S.s('regrow', { v: .8 }); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 6)); p.copy(at(lerp(2.5, 4.8, e), lerp(.34, 1.1, e), lerp(.50, 1.05, e))); l.copy(at(0, 0, lerp(.60, .62, e))); }, 60, tall() ? 58 : 48, tall() ? 62 : 52); g.cam.shot.low = 1; P.setFace('wow'); Q.setFace('wow'); await gate(1.2); P.gaze = at(1.5, -3, 0); Q.gaze = at(1.5, 3, 0); await gate(.5); g.say('Tansy', 'Juni. Juni, LOOK!', 'wow'); P.play('gasp', { any: true }); await gate(2.5); osk.wake = 1; osk.mood = 'happy'; osk.lookAt = true; g.oskV('ask', { v: .9 }); await gate(1.1); g.hush();
@@ -61,14 +163,33 @@ export async function daybreak(g) {
     const T = V(TREE[0], heightAt(...TREE), TREE[1]); life(t => lerp(4.7, 9.6, clamp(t / 6.2))); S.s('leafout'); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 6.4)), a = lerp(-.62, -.22, e); p.set(T.x + Math.sin(a) * lerp(5.6, 9.5, e), 0, T.z + Math.cos(a) * lerp(5.6, 9.5, e)); p.y = heightAt(p.x, p.z) + lerp(.8, 1.6, e); l.set(T.x, T.y + lerp(3.2, 8.2, e), T.z); }, 60, tall() ? 72 : 64, tall() ? 76 : 70); g.cam.shot.low = 1; await gate(2.2); for (let i = 0; i < 5; i++) g.later(i * .5, () => flut.burst(V(T.x + (Math.random() - .5) * 8, T.y + 9 + Math.random() * 3, T.z + 3 + Math.random() * 5), 14, ['#ffd1e2', '#fff3d2', '#bfe07a', '#ffe08a'], { r: 3, up: 1, out: 2, s: .16, l: 7 })); await gate(3.6);
     // Down the hill after it, faster and faster, and out over the lake
     const A = at(7, 1.5), E = V(23, 0, -172), dir = E.clone().sub(A).setY(0), DL = dir.length(); dir.normalize(); let dd = 0; const head = V(); life(() => reach(hyp(head.x - SPOT[0], head.z - SPOT[1]) + lerp(9, 30, smooth(0, 70, dd))) + 5 * smooth(20, 72, dd)); let v = 0, ring = 0; g.camFn((p, l, k, tt) => { head.copy(A).addScaledVector(dir, dd); const h0 = Math.max(heightAt(head.x, head.z), L), h1 = Math.max(heightAt(head.x + dir.x * 7, head.z + dir.z * 7), L), h2 = Math.max(heightAt(head.x + dir.x * 14, head.z + dir.z * 14), L); p.copy(head); p.y = Math.max(h0, (h0 + h1 + h2) / 3) + lerp(2.0, 3.6, smooth(0, 16, dd)) + 3 * smooth(30, 95, dd); const a = V(head.x, 0, head.z).addScaledVector(dir, 24); l.set(a.x, lerp(p.y - 1.6, p.y - 3.2, smooth(10, 90, dd)), a.z); }, 60, tall() ? 76 : 64, tall() ? 82 : 74); g.cam.shot.low = 1;
-    const run = g.each(dt => { v = damp(v, 21, .55, dt); dd = Math.min(DL, dd + v * dt); birds.m.visible = dd > 26; const q = smooth(26, DL, dd); birds.at(V(head.x, 0, head.z).addScaledVector(dir, lerp(16, 34, q)).add(V(-3, L + lerp(1.5, 15, q * q), 0)), Math.atan2(-dir.x, -dir.z) + Math.PI, dt, lerp(.35, .9, q)); if (dd > 34 && (ring -= dt) < 0) { ring = .16; g.fx.ring(V(head.x + dir.x * 12 + (Math.random() - .5) * 9, L + .05, head.z + dir.z * 12 + (Math.random() - .5) * 9), 2 + Math.random() * 2, 1.8); } }); S.s('wingWash', { v: .5 }); g.later(2.4, () => S.s('fill', { v: .9 })); await gate(6.6); g.off(run); birds.m.visible = false;
+    const side = V(-dir.z, 0, dir.x), flock = V(), heading = Math.atan2(-dir.x, -dir.z);
+    const run = g.each(dt => {
+      v = damp(v, 21, .55, dt); dd = Math.min(DL, dd + v * dt);
+      // Enter from beyond the right edge. Bank along the arc into the climb
+      // instead of appearing mid-frame, tail-first, as the camera catches up.
+      birds.m.visible = true;
+      const q = smooth(26, DL, dd), u = clamp((dd - 9) / 49), bank = 4 * u * (1 - u);
+      flock.copy(A).addScaledVector(dir, dd + lerp(16, 34, q)).addScaledVector(side, lerp(44, -3, smooth(0, 1, u)));
+      flock.y = L + lerp(3.65, 15, q * q);
+      birds.at(flock, heading + Math.atan(1.24 * bank), dt, lerp(.35, .9, q), q * .12, 1, bank * -.23);
+      if (dd > 34 && (ring -= dt) < 0) { ring = .16; g.fx.ring(V(head.x + dir.x * 12 + (Math.random() - .5) * 9, L + .05, head.z + dir.z * 12 + (Math.random() - .5) * 9), 2 + Math.random() * 2, 1.8); } }); S.s('wingWash', { v: .5 }); g.later(2.4, () => S.s('fill', { v: .9 })); await gate(6.6); g.off(run); birds.m.visible = false;
     // The mill, and the wheel that stopped
     life(t => reach(84) + t * .62); S.s('creak', { v: .5 }); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 6)); p.set(lerp(25, 22, e), heightAt(25, 15) + lerp(1.3, 3.4, e), lerp(15, 19, e)); l.set(7, heightAt(7, 1) + lerp(2.4, 3.6, e), 0); }, 60, tall() ? 62 : 50, tall() ? 66 : 54); await gate(2.0); g.later(0, () => flut.burst(V(16, heightAt(16, 8) + 2, 8), 40, ['#ffb7d2', '#fff3d2', '#ffd86a', '#ffffff'], { r: 5, up: 2.4, out: 3, s: .18, l: 6 })); S.s('fill', { v: .5 }); await gate(3.4);
     // And somebody on the headland, with her lamp
     const [hx, hz] = PLACES.head, gr = g.at(hx - 9, hz + 15), W = V(SPOT[0] - gr.x, 0, SPOT[1] - gr.z).normalize(), X = V(-W.z, 0, W.x), ga = (f, r, h) => { const q = gr.clone().addScaledVector(W, f).addScaledVector(X, r); q.y = heightAt(q.x, q.z) + h; return q; }; gran.p.root.visible = true; gran.goal = null; gran.auto = null; gran.held = false; gran.pose = 'idle'; gran.st = {}; gran.put(gr.x, null, gr.z, yawTo(gr, spot)); gran.yawT = gran.yaw; gran.p.setFace('worry'); gran.p.gaze = ga(40, 6, 2); flat(gr.x, gr.z, 2.2, .5); pl.pos.copy(gr); P.root.visible = false; // the ground cover grows round whoever is being looked at
-    life(t => reach(hyp(gr.x - spot.x, gr.z - spot.z)) - 1.4 + t * .85); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 7)); p.copy(ga(lerp(3.4, 2.7, e), lerp(1.5, 1.0, e), lerp(1.25, 1.45, e))); l.copy(ga(0, .05, lerp(1.0, 1.18, e))); }, 60, tall() ? 50 : 42, tall() ? 42 : 34); await gate(1.5); gran.p.setFace('wow'); gran.p.reach('R', () => gran.p.J.chest.getWorldPosition(V()).addScaledVector(W, .15).add(V(0, .05, 0)), { rate: 2.5 }); await gate(2.0); flut.burst(ga(.6, .3, .6), 30, ['#ffb7d2', '#fff3d2', '#ffffff'], { r: 1.6, up: 2, out: 1.6, s: .12, l: 5 }); gran.p.setFace('cry'); await gate(.9); gran.p.setFace('tender'); await g.say('Gran', 'Oh, THERE you are.', 'tender'); await gate(1.2); gran.p.letGo(); gran.p.gaze = null; gran.p.root.visible = false; sit(); flat(spot.x, spot.z, 1.9, .70);
+    life(t => reach(hyp(gr.x - spot.x, gr.z - spot.z)) - 1.4 + t * .85); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 7)); p.copy(ga(lerp(3.4, 2.7, e), lerp(1.5, 1.0, e), lerp(1.25, 1.45, e))); l.copy(ga(0, .05, lerp(1.0, 1.18, e))); }, 60, tall() ? 50 : 42, tall() ? 42 : 34); await gate(1.5); gran.p.setFace('wow'); // Gran raises a hand to her heart, then opens it towards the butterflies.
+    const palm = V(), normal = W.clone(), fingers = V(), start = g.t;
+    gran.p.reach('R', () => {
+      const k = smooth(1.85, 3.4, g.t - start);
+      normal.copy(W).multiplyScalar(1 - k).setY(-k);
+      fingers.copy(X).multiplyScalar(-.55 * (1 - k)).addScaledVector(W, k).setY(.74 * (1 - k));
+      gran.p.J.chest.getWorldPosition(palm).addScaledVector(X, .053 + k * .10).addScaledVector(W, .173 + k * .118);
+      palm.y += .066 + .052 * Math.sin(Math.PI * k) - .093 * k;
+      return palm;
+    }, { rate: 2.65, n: normal, f: fingers, back: 4 }); await gate(2.0); flut.burst(ga(.6, .3, .6), 30, ['#ffb7d2', '#fff3d2', '#ffffff'], { r: 1.6, up: 2, out: 1.6, s: .12, l: 5 }); gran.p.setFace('cry'); await gate(.9); gran.p.setFace('tender'); await g.say('Gran', 'Oh, THERE you are.', 'tender'); await gate(1.2); gran.p.letGo(); gran.p.gaze = null; gran.p.root.visible = false; sit(); flat(spot.x, spot.z, 1.9, .70);
     // All of it, from as high as the birds go
-    S.level(1.15, 2); life(t => lerp(reach(46), reach(520), clamp(t / 9.5))); U.uClear.value = .40; birds.m.visible = true; let ft = 0; const over = g.each(dt => { ft += dt; birds.at(V(lerp(-66, 24, ft / 11), lerp(44, 58, ft / 11), lerp(-26, -196, ft / 11)), -.49 + Math.PI, dt, .9, 0, 1.2); }); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 11)); p.set(lerp(-58, -72, e), lerp(50, 92, e), lerp(-22, 46, e)); l.set(lerp(-4, 22, e), lerp(6, 10, e), lerp(-130, -205, e)); }, 60, tall() ? 74 : 56, tall() ? 78 : 62); S.s('big'); await gate(10.2); g.off(over); birds.m.visible = false; U.uClear.value = 1;
+    S.level(1.15, 2); life(t => lerp(reach(46), reach(520), clamp(t / 9.5))); U.uClear.value = .40; birds.m.visible = true; let ft = 0; const over = g.each(dt => { ft += dt; birds.at(V(lerp(-66, 24, ft / 11), lerp(44, 58, ft / 11), lerp(-26, -196, ft / 11)), -.49, dt, .9, .072, 1.2); }); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 11)); p.set(lerp(-58, -72, e), lerp(50, 92, e), lerp(-22, 46, e)); l.set(lerp(-4, 22, e), lerp(6, 10, e), lerp(-130, -205, e)); }, 60, tall() ? 74 : 56, tall() ? 78 : 62); S.s('big'); await gate(10.2); g.off(over); birds.m.visible = false; U.uClear.value = 1;
     // Where it started
     g.off(wake); one.nod = 0; one.open = 1; gleamT = .12; life(t => 15 + t * .2); S.play('daybreak', 'Z'); S.level(1, 3); P.setFace('joy'); Q.setFace('happy'); P.gaze = at(30, -4, 4); Q.gaze = at(30, 4, 4); g.shot(at(3.5, -.9, .62), at(0, 0, .70), at(2.9, -.65, .68), at(0, 0, .72), 18, ease.io, tall() ? 50 : 42, tall() ? 44 : 36); g.cam.shot.low = 1; await gate(1.8); P.setFace('soft'); await g.say('Tansy', 'It wasn’t gone.', 'tender'); await gate(1.2); await g.say('Juniper', 'No.', 'tender'); await gate(1.5); Q.gaze = at(.9, .6, .2); await g.say('Juniper', 'It was only waiting.', 'tender'); await gate(1.5);
     // She looks down for it. And there are hundreds

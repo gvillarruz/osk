@@ -6,7 +6,17 @@ import { V, clamp, lerp, damp, smooth, hyp, TAU, angDiff, col } from './util.js'
 const rnd = (a, b) => a + Math.random() * (b - a);
 const NU = 48, NV = 16, SPAN = 1.8;
 // Outline of the wing at a (0 = spine, 1 = tip): leading edge, trailing edge, half thickness
-const lead = a => lerp(-.98, .46, Math.pow(a, 1.55)) + .16 * Math.exp(-Math.pow((a - .13) / .075, 2)) * -1 + .10 * Math.exp(-Math.pow(a / .07, 2)), trail = a => .84 - 1.72 * a + 1.44 * a * a - .10 * Math.sin(a * Math.PI * 5) * a * (1 - a), thick = a => .235 * Math.pow(1 - a, 1.9) + .035 * (1 - a) + .004;
+const lead = a => lerp(-.98, .46, Math.pow(a, 1.55)) + .16 * Math.exp(-Math.pow((a - .13) / .075, 2)) * -1 + .10 * Math.exp(-Math.pow(a / .07, 2)), trail = a => .84 - 1.72 * a + 1.44 * a * a - .10 * Math.sin(a * Math.PI * 5) * a * (1 - a), thick = a => .235 * Math.pow(1 - a, 1.9) + .035 * (1 - a) + .004 * smooth(1, .95, a);
+// CPU counterpart of WAVE and VERT for contact points. The secondary
+// ripple, lean and span contraction matter on a wing several metres long.
+function wavePoint(out, x, y, z, w) {
+  const a = Math.abs(x) / SPAN;
+  const beat = Math.sin(w.x - a * 1.9 - z * .75) * w.y + w.z * .55 + Math.sign(x) * w.w * .30;
+  const dy = beat * Math.pow(a, 1.7) * 1.15 + Math.sin(w.x * 1.9 - a * 7 - z * 3.2) * .030 * a * (.4 + w.y);
+  return out.set(x * (1 - Math.abs(dy) * .30 * Math.abs(x) * .16), y + dy, z);
+}
+// Centre vertex of the closed left selvedge (u = -1, v = .5).
+const tipZ = lerp(lead(1), trail(1), .5);
 function bodyGeo() {
   const parts = []; for (const side of [1, -1]) { const P = [], A = [], ix = []; for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) { const u = i / NU * 2 - 1, a = Math.abs(u), v = j / NV, vv = v * v * (3 - 2 * v) * .35 + v * .65, z0 = lead(a), z1 = trail(a), pr = Math.pow(Math.sin(Math.PI * Math.pow(v, .62)), .8), ridge = side > 0 ? 1 + .22 * Math.exp(-Math.pow(a / .06, 2)) * smooth(.1, .5, v) : .72; P.push(u * SPAN, side * thick(a) * pr * ridge + .05 * (1 - a), lerp(z0, z1, vv)); A.push(u, v, side > 0 ? 0 : 1); } for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + NV + 1; side > 0 ? ix.push(a, a + 1, b, b, a + 1, b + 1) : ix.push(a, b, a + 1, b, b + 1, a + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(ix); g.computeVertexNormals(); paint(g, '#ffffff'); parts.push([g, ix.flatMap(q => [A[q * 3], A[q * 3 + 1], A[q * 3 + 2]])]); }
   // Curled horn-fins at the mouth, quiet eyes set wide, little fins by the tail
@@ -70,14 +80,23 @@ class Ray {
     this.bank = damp(this.bank, clamp(this.yr / this.agile, -1.2, 1.2) * .85, 2.4, dt); this.draw(dt, fw, roll, flip, clamp(-this.yr / this.agile, -1, 1) * .5, this.mode === 'visit' && this.met ? 1.5 : 1, far < 60);
   }
   // Put it where it is
-  draw(dt, fw, roll = 0, flip = 0, lean = 0, glow = 1, dust = true) {
+  draw(dt, fw, roll = 0, flip = 0, lean = 0, glow = 1, dust = true, byTip = false) {
     const f = this.f, p = this.pos, bob = -Math.sin(this.ph - .6) * this.amp * .22 * this.s; this.root.position.set(p.x, p.y + bob, p.z); this.root.rotation.set(this.pitch * .9 + flip + Math.cos(this.ph - .4) * this.amp * .10, this.yaw, this.bank + roll); this.u.uW.value.set(this.ph, this.amp, this.lift, lean); this.u.uGlow.value = damp(this.u.uGlow.value, glow, 1.2, dt);
+    // The visit is scripted at the wingtip. Resolve its centre from this
+    // frame's pose before drawing the body, towed tails or cloud wake.
+    if (byTip) {
+      const offset = wavePoint(this.offset ||= V(), -SPAN, 0, tipZ, this.u.uW.value)
+        .multiplyScalar(this.s).applyQuaternion(this.root.quaternion);
+      this.root.position.copy(p).sub(offset);
+      p.copy(this.root.position);
+      p.y -= bob;
+    }
     this.root.updateMatrixWorld(true); const M = this.root.matrixWorld, bk = V(0, 0, 1).transformDirection(M), rg = V(1, 0, 0).transformDirection(M), up = V(0, 1, 0).transformDirection(M); [[0, .84], [-.17, 1.0], [.17, 1.0]].forEach(([x, z], k) => this.tails[k].update(dt, V(x, .05, z).applyMatrix4(M), bk, rg, up, f.g.t * (1 + this.agile * .5), this.i * 1.9 + k * 2.1)); this.tipS.position.copy(this.tails[0].P[27]); if (dust && Math.random() < dt * 5) { const s = Math.random() < .5 ? -1 : 1; f.g.fx.add(V(s * 1.7, rnd(0, .1), .45).applyMatrix4(M), fw.clone().multiplyScalar(this.v * .15), 1.6, .10, [.7, 1.0, 1.6], .15, 1.2); }
   }
   // Led through the air by somebody else: where it is, which way it is pointing, how it leans, and where it is in its beat
-  lead(dt, q) { this.pos.copy(q.p); this.yaw = q.yaw; this.pitch = q.pitch; this.bank = q.bank; this.ph = q.ph; this.amp = q.amp; this.lift = q.lift; this.v = q.v; const fw = fwdOf(q.yaw).multiplyScalar(Math.cos(q.pitch)); fw.y = Math.sin(q.pitch); this.draw(dt, fw, q.roll || 0, 0, clamp(-q.bank, -1, 1) * .5, q.glow || 1, q.dust !== false); }
+  lead(dt, q, byTip = false) { this.pos.copy(q.p); this.yaw = q.yaw; this.pitch = q.pitch; this.bank = q.bank; this.ph = q.ph; this.amp = q.amp; this.lift = q.lift; this.v = q.v; const fw = fwdOf(q.yaw).multiplyScalar(Math.cos(q.pitch)); fw.y = Math.sin(q.pitch); this.draw(dt, fw, q.roll || 0, 0, clamp(-q.bank, -1, 1) * .5, q.glow || 1, q.dust !== false, byTip); }
   // A spot on its underside, wherever the wing happens to be just now
-  under(x, z, out = V()) { const a = Math.abs(x) / SPAN, v = clamp((z - lead(a)) / (trail(a) - lead(a))), w = this.u.uW.value, pr = Math.pow(Math.sin(Math.PI * Math.pow(v, .62)), .8); return out.set(x, -thick(a) * pr * .72 + .05 * (1 - a) + (Math.sin(w.x - a * 1.9 - z * .75) * w.y + w.z * .55 + Math.sign(x) * w.w * .30) * Math.pow(a, 1.7) * 1.15 + Math.sin(w.x * 1.9 - a * 7 - z * 3.2) * .030 * a * (.4 + w.y), z).applyMatrix4(this.root.matrixWorld); }
+  under(x, z, out = V()) { const a = Math.abs(x) / SPAN, v = clamp((z - lead(a)) / (trail(a) - lead(a))), w = this.u.uW.value, pr = Math.pow(Math.sin(Math.PI * Math.pow(v, .62)), .8); return wavePoint(out, x, -thick(a) * pr * .72 + .05 * (1 - a), z, w).applyMatrix4(this.root.matrixWorld); }
 }
 const fwdOf = y => V(-Math.sin(y), 0, -Math.cos(y));
 export class RayFlock {

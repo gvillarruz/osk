@@ -1,6 +1,7 @@
 // Run in the browser from the game page:
 // await (await import('./tests/limbs.js')).testLimbs()
 import { Person } from '../src/people.js';
+import { limber, scoot, curl } from '../src/settle.js';
 import { V } from '../src/util.js';
 import { Matrix4 } from 'three';
 
@@ -84,6 +85,41 @@ function checkLanding(p) {
   return { frames, maxHemDepthMm: peak * 1000 };
 }
 
+// On the quilt, the first knee rises before the other one. Run the
+// authored shuffle and curl with the hands still supporting her weight.
+async function checkShuffle(p) {
+  let frames = 0, peak = 0;
+  for (const fps of [20, 30, 60]) {
+    const dt = 1 / fps, actor = { p, pos: p.root.position, yaw: Math.PI }, steps = new Set();
+    const g = {
+      t: 0, audio: { s() {} },
+      each(f) { steps.add(f); return f; }, off(f) { steps.delete(f); },
+      async wait(duration) {
+        for (let t = 0; t < duration; t += dt) {
+          p.update(dt, { pose: actor.pose, ...actor.st });
+          this.t += dt;
+          for (const f of steps) f(dt);
+          if (this.t > .8) peak = Math.max(peak, p.limbs.clipDepth()['knee in cape'] * p.s);
+          frames++;
+        }
+      }
+    };
+    p.root.rotation.y = actor.yaw;
+    p.clearReach();
+    const poses = limber(g, actor, 'plop');
+    for (const k of ['L', 'R']) p.reach(k,
+      () => actor.pos.clone().add(V(k === 'L' ? .21 : -.21, .015, -.10)),
+      { rate: 7, n: V(0, 1, 0) });
+    await g.wait(.8);
+    await scoot(g, actor, poses, V(.19, 0, -.06));
+    await g.wait(.5);
+    await curl(g, actor, poses);
+    await g.wait(.9);
+  }
+  if (!(peak < .002)) throw Error('Knee passed through cape on quilt by ' + peak + ' m');
+  return { frames, maxShuffleDepthMm: peak * 1000 };
+}
+
 export async function testLimbs() {
   const report = [];
   for (const who of ['tansy', 'juniper', 'gran']) {
@@ -138,5 +174,6 @@ export async function testLimbs() {
     await new Promise(resolve => setTimeout(resolve, 0));
   }
   report.push(checkLanding(new Person('tansy')));
+  report.push(await checkShuffle(new Person('tansy')));
   return report;
 }

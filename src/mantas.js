@@ -25,7 +25,8 @@ export async function mantas(g, c) {
     R.forEach((r, i) => {
       const q = K[i], show = B.ray && B.ray(i, 0, p0) !== false; if (!show) { if (q.on !== false) { rays.show(r, false); q.on = false; } C.u.bod.value[i].w = 0; return; } B.ray(i, .08, p1); vv.copy(p1).sub(p0).multiplyScalar(1 / .08); const sp = Math.max(3, vv.length()), y = Math.atan2(-vv.x, -vv.z), fresh = !q.on || q.p.distanceTo(p0) > 20; if (fresh) { rays.show(r, true); r.tails.forEach(t => { t.on = false; }); q.yaw = y; q.bank = 0; q.k = 0; q.under = undefined; q.ry = y; }
       // They all turn on the same breath, and the beat runs out from him to the furthest of them like a ring on water
-      const yr = clamp(angDiff(q.ry, y) / Math.max(dt, .004), -1.6, 1.6); q.ry = y; q.yaw += angDiff(q.yaw, y) * (1 - Math.exp(-dt * 9)); q.pitch = fresh ? Math.asin(clamp(vv.y / sp, -1, 1)) : damp(q.pitch, Math.asin(clamp(vv.y / sp, -1, 1)) * .95, 7, dt); q.bank = damp(q.bank, clamp(yr * (B.lean ?? 1.15) * .9, -.9, .9) + (B.tilt ? B.tilt(i) : 0), 3, dt); q.k = damp(q.k, yr / sp, 4, dt); const far = B.far ? B.far(i) : hyp(SLOT[i][0], SLOT[i][1]); q.ph = th - far * .035 + 6.3; q.amp = damp(q.amp, B.amp ? B.amp(i) : .10 + beatA * .78, 3, dt); q.lift = damp(q.lift, .16 - beatA * .25 + clamp(-q.pitch) * .5, 2, dt); q.v = sp; q.p.copy(p0); q.on = true; q.glow = B.glow ? B.glow(i) : 1.15; r.lead(dt, q);
+      const yr = clamp(angDiff(q.ry, y) / Math.max(dt, .004), -1.6, 1.6); q.ry = y; q.yaw += angDiff(q.yaw, y) * (1 - Math.exp(-dt * 9)); q.pitch = fresh ? Math.asin(clamp(vv.y / sp, -1, 1)) : damp(q.pitch, Math.asin(clamp(vv.y / sp, -1, 1)) * .95, 7, dt); q.bank = damp(q.bank, clamp(yr * (B.lean ?? 1.15) * .9, -.9, .9) + (B.tilt ? B.tilt(i) : 0), 3, dt); q.k = damp(q.k, yr / sp, 4, dt); const far = B.far ? B.far(i) : hyp(SLOT[i][0], SLOT[i][1]); q.ph = th - far * .035 + 6.3; q.amp = damp(q.amp, B.amp ? B.amp(i) : .10 + beatA * .78, 3, dt); q.lift = damp(q.lift, .16 - beatA * .25 + clamp(-q.pitch) * .5, 2, dt); q.v = sp; q.p.copy(p0); q.on = true; q.glow = B.glow ? B.glow(i) : 1.15; r.lead(dt, q, B.byTip === r);
+      if (B.byTip === r) p0.copy(q.p.copy(r.pos));
       if (C.live) { const d = cross(q, p0, dt, r.s, vv.y); q.deep = damp(q.deep, smooth(3.4 + r.s * .3, .4, d) * smooth(-7, -1, d), 5, dt); C.body(i, p0, y, Math.max(1.3, r.s * .62), q.deep * (.8 + r.s * .16) * smooth(1.2, 2.1, r.s), -q.k); if (q.deep > .25 && Math.random() < dt * (3 + r.s * 1.6) * q.deep) { const sd = Math.random() < .5 ? -1 : 1; r.under(sd * rnd(1.1, 1.75), .5, tq); tq.y = C.top(tq.x, tq.z) + .2; C.puffs.add(tq, p1.set(vv.x * .28 + rnd(-1, 1), rnd(1.2, 3), vv.z * .28 + rnd(-1, 1)), rnd(.8, 1.5) + r.s * .22, rnd(1.4, 2.4), .42, 2); } }
     });
     if (C.live) { vv.copy(A.q).multiplyScalar(S.v); const d = cross(me, o.pos, dt, 3.6, vv.y); me.deep = damp(me.deep, smooth(4.2, .6, d) * smooth(-7, -1, d), 5, dt); C.body(7, o.pos, o.yaw, 2.5, me.deep * 1.25, -me.k); if (me.deep > .3 && Math.random() < dt * 13 * me.deep) { const s = Math.random() < .5 ? -1 : 1; tq.copy(o.pos).addScaledVector(A.R, s * rnd(1.5, 5.2)).addScaledVector(A.F, rnd(-3, 1)); tq.y = C.top(tq.x, tq.z) + .2; C.puffs.add(tq, p1.set(vv.x * .25 + rnd(-1, 1), rnd(1.5, 3.4), vv.z * .25 + rnd(-1, 1)), rnd(1.0, 2.1), rnd(1.4, 2.4), .42, 2); } }
@@ -67,12 +68,40 @@ export async function mantas(g, c) {
     // How do they know?
     P.setFace('wow'); Q.setFace('soft'); P.gaze = () => R[2].pos; cam((k, u) => { near(lerp(4.1, 3.5, k), lerp(-3.0, -2.2, k), lerp(.55, .35, k), lerp(-.02, .05, k)); }, 9, 50, 46); await g.wait(.5); await say('Tansy', 'How do they all know when to turn?', 'wow'); Q.gaze = () => BIG.pos; await g.wait(.5); await say('Juniper', 'I don’t think they do.', 'soft'); await g.wait(.35); Q.gaze = () => P.J.head.getWorldPosition(vv.clone()); await say('Juniper', 'I think they just stay close.', 'tender'); g.hush(); P.setFace('soft'); P.gaze = null; await g.wait(1.1);
     // Somebody small comes over to look at them --------------------------------------------------------------------------------------------------------------
-    Q.gaze = null; const wee = R[5], TX = -1.80, TZ = .48, m4 = new THREE.Matrix4(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), hold = (out = V()) => { P.J.armR.getWorldPosition(out).addScaledVector(A.R, .25).addScaledVector(A.F, .11); out.y += .005; return out; }, tip = () => hold(); let near1 = 0, far1 = 0; const palm = V(), lp = V();
-    // Where her hand can comfortably be; and where the whole of the little one has to be for the end of its wing to be lying in it
-    const visit = (dT, out) => { if (!dT) hold(palm); const q = K[5], h = palm, k = ease.io(clamp(near1)), j = ease.io(clamp(far1)); eu.set(q.pitch * .9, o.yaw, q.bank); m4.makeRotationFromEuler(eu); const a = Math.abs(TX) / 1.8; lp.set(TX, .01 + (Math.sin(q.ph - a * 1.9 - TZ * .75) * q.amp + q.lift * .55) * Math.pow(a, 1.7) * 1.15, TZ).multiplyScalar(wee.s).applyMatrix4(m4); out.copy(h).sub(lp).addScaledVector(A.F, S.v * dT - (1 - k) * 7 + j * 6).addScaledVector(A.R, (1 - k) * 4.5 + j * 7); out.y += (1 - k) * 3.4 + j * 3 + Math.sin(q.ph - .6) * q.amp * .22 * wee.s; return out; };
+    Q.gaze = null;
+    const wee = R[5], palm = V(), touch = V(), direction = V();
+    let near1 = 0, far1 = 0;
+    // The shoulder leads, then the elbow opens and the wrist turns up.
+    // Keep a little weight in the hand as the visitor takes off again.
+    const tip = () => {
+      const stretch = smooth(.69, .99, near1) * (1 - smooth(0, .28, far1));
+      const lift = .026 * Math.sin(B.t * 1.65) + .014 * Math.sin(B.t * 2.43);
+      P.J.armR.getWorldPosition(touch).addScaledVector(A.R, .19 + .075 * stretch)
+        .addScaledVector(A.F, .14 - .026 * stretch);
+      touch.y += -.085 + (.09 + lift) * stretch;
+      return touch;
+    };
+    const visit = (dT, out) => {
+      const k = ease.io(near1), j = ease.io(far1);
+      // Follow the solved wrist only at contact. On release the wing
+      // keeps flying while her arm returns to the saddle.
+      if (!dT) {
+        const caught = smooth(.87, 1, near1) * (1 - smooth(0, .13, far1));
+        palm.copy(tip());
+        if (caught) palm.lerp(P.palm('R', touch), caught);
+      }
+      out.copy(palm).addScaledVector(A.F, S.v * dT - (1 - k) * 7 + j * 6)
+        .addScaledVector(A.R, (1 - k) * 4.5 + j * 7);
+      out.y += (1 - k) * 3.4 + j * 3;
+      return out;
+    };
+    B.byTip = wee;
     B.s = 250; cut(() => { B.ray = (i, dT, out) => i === 5 ? visit(dT, out) : form(i, dT, out, i === 3 || i === 0 ? 1.25 : 1); B.amp = i => i === 5 ? .09 : .10 + beatA * .78; B.glow = i => i === 5 ? 1.2 + near1 * .7 : 1.15; B.tilt = i => i === 5 ? .34 : 0; }); S.pf = .05;
     const calm = g.each(dt => { if (osk.fl) { osk.fl.surge = 0; osk.fl.t = 9; } near1 = Math.min(1, near1 + dt / 3.4); if (far1) far1 = Math.min(1, far1 + dt / 2.6); });
-    cam((k, u) => { near(lerp(3.7, 2.7, k), lerp(-.9, -.35, k), lerp(.75, .42, k), lerp(.10, .0, k)); L1.addScaledVector(A.R, lerp(.9, .55, k)); }, 9, 52, 46); await g.wait(.9); P.gaze = () => wee.pos; Q.gaze = P.gaze; sing(5, .6); P.setFace('wow'); await g.wait(1.5); const out1 = () => A.R.clone().addScaledVector(A.F, .35).normalize(); P.reach('R', tip, { rate: 2.6, n: V(0, -1, 0), f: out1, curl: .1 }); await g.wait(1.25); g.audio.s('pat', { v: .35 }); g.fx.burst(tip(), 12, [.8, 1.2, 1.8], .9, .035); Q.setFace('soft'); await g.wait(.7); P.setFace('joy'); P.gaze = tip; await say('Tansy', 'Juni. It’s holding my HAND.', 'wow'); await g.wait(.25); Q.gaze = () => P.J.head.getWorldPosition(V()); await say('Juniper', 'Well, hold it back, then.', 'tender'); g.hush(); P.reach('R', tip, { rate: 5, n: V(0, -1, 0), f: out1, curl: .75 }); P.setFace('happy'); await g.wait(.3); P.gaze = () => wee.pos; await g.wait(1.9); P.letGo('R'); sing(5, .8, 1.7); far1 = .001; P.setFace('joy'); await g.wait(1.3); g.off(calm); P.gaze = Q.gaze = null; B.glow = B.amp = B.tilt = null;
+    cam((k, u) => { const portrait = tall();
+      near(lerp(3.55, portrait ? 2.9 : 2.18, k), lerp(-1.55, -1.24, k),
+        lerp(.76, .39, k), lerp(.10, -.04, k));
+      L1.addScaledVector(A.R, lerp(portrait ? .55 : .82, portrait ? .24 : .38, k)); }, 9, 52, 46); await g.wait(.9); P.gaze = () => wee.pos; Q.gaze = P.gaze; sing(5, .6); P.setFace('wow'); await g.wait(1.5); const out1 = () => direction.copy(A.R).addScaledVector(A.F, .46 - .18 * smooth(.73, 1, near1)).normalize(); P.reach('R', tip, { rate: 4.4, back: 4, n: V(0, -1, 0), f: out1, curl: .12 }); await g.wait(1.25); g.audio.s('pat', { v: .35 }); g.fx.burst(tip(), 12, [.8, 1.2, 1.8], .9, .035); Q.setFace('soft'); await g.wait(.7); P.setFace('joy'); P.gaze = tip; await say('Tansy', 'Juni. It’s holding my HAND.', 'wow'); await g.wait(.25); Q.gaze = () => P.J.head.getWorldPosition(V()); await say('Juniper', 'Well, hold it back, then.', 'tender'); g.hush(); P.reach('R', tip, { rate: 5, back: 4, n: V(0, -1, 0), f: out1, curl: .48 }); P.setFace('happy'); await g.wait(.3); P.gaze = () => wee.pos; await g.wait(1.9); sing(5, .8, 1.7); far1 = .001; P.setFace('joy'); await g.wait(.24); P.letGo('R'); await g.wait(1.06); g.off(calm); B.byTip = null; P.gaze = Q.gaze = null; B.glow = B.amp = B.tilt = null;
     // And over the top of everything --------------------------------------------------------------------------------------------------------------------------
     const a0 = mill - 62, Lj = 124, h0 = 33; B.s = a0 - 34; S.pf = .95; P.setFace('brave'); Q.setFace('joy'); const leap = (i, dT, out) => { form(i, dT, out, .82); const s = B.s + S.v * dT + SLOT[i][0]; out.y += jump(s, a0, Lj, h0 + R[i].s * .4); };
     cut(() => { B.ray = leap; B.me = (dT, out) => { const s = B.s + S.v * dT; way(s, 0, 1.2, out); out.y += jump(s, a0, Lj, h0); }; }); S.pv = S.v = 20; { const q = V().copy(W).addScaledVector(e, tall() ? -66 : -56).addScaledVector(n, -13), y = C.top(q.x, q.z) + 2.2; cam((k, u, tt) => { P1.set(q.x, y, q.z); L1.copy(W).add(V(0, lerp(3, 21, smooth(0, 3.0, tt)), 0)).lerp(o.pos, smooth(1.4, 3.6, tt) * .45); }, 5.5, 62, 58); } g.audio.s('big'); g.later(.9, () => g.oskV('heave', { v: 1 })); g.later(1.5, () => sing(4, 1)); await g.until(() => stop() || B.s > a0 + Lj * .40);
@@ -93,6 +122,7 @@ export async function mantas(g, c) {
   { const y = S.th; o.pos.set(ORB.x + Math.cos(y) * ORB.r, ORB.y, ORB.z + Math.sin(y) * ORB.r); o.yaw = Math.atan2(Math.sin(y), -Math.cos(y)); pl.fly.bank = 0; }
   // Round the valley with him, for as long as he cares to go
   g.off(lead); const home = (i, dT, out) => { const [ds, lat, up] = SLOT[i], t = S.t + dT, a = S.th + (S.v * dT + ds * 1.15 + Math.sin(t * .4 + i * 1.7) * 1.5) / ORB.r, r = ORB.r + lat * (lat > 0 ? 1.05 : 1.1) + Math.sin(t * .33 + i * 2.1) * 1.4; return out.set(ORB.x + Math.cos(a) * r, ORB.y + up + 1 + Math.sin(t * .55 + i) * 1.1, ORB.z + Math.sin(a) * r); }; void home;
-  K.forEach(q => { q.on = null; }); const keep = g.each(dt => { const fl = osk.fl, th = fl ? fl.ph + .38 * Math.sin(fl.ph) : S.t * 3; beatA = damp(beatA, fl ? fl.amp : .3, 3, dt); R.forEach((r, i) => { const q = K[i]; home(i, 0, p0); home(i, .08, p1); vv.copy(p1).sub(p0).multiplyScalar(1 / .08); const sp = vv.length(), y = Math.atan2(-vv.x, -vv.z); if (q.on === null) { rays.show(r, true); r.tails.forEach(t => { t.on = false; }); q.bank = -.16; } q.yaw = y; q.pitch = Math.asin(clamp(vv.y / sp, -1, 1)); q.bank = damp(q.bank, -.16, 2, dt); q.ph = th - hyp(SLOT[i][0], SLOT[i][1]) * .035 + 6.3; q.amp = .10 + beatA * .78; q.lift = .12; q.v = sp; q.p.copy(p0); q.on = true; q.glow = 1; r.lead(dt, q); }); });
+  K.forEach(q => { q.on = null; }); const keep = g.each(dt => { const fl = osk.fl, th = fl ? fl.ph + .38 * Math.sin(fl.ph) : S.t * 3; beatA = damp(beatA, fl ? fl.amp : .3, 3, dt); R.forEach((r, i) => { const q = K[i]; home(i, 0, p0); home(i, .08, p1); vv.copy(p1).sub(p0).multiplyScalar(1 / .08); const sp = vv.length(), y = Math.atan2(-vv.x, -vv.z); if (q.on === null) { rays.show(r, true); r.tails.forEach(t => { t.on = false; }); q.bank = -.16; } q.yaw = y; q.pitch = Math.asin(clamp(vv.y / sp, -1, 1)); q.bank = damp(q.bank, -.16, 2, dt); q.ph = th - hyp(SLOT[i][0], SLOT[i][1]) * .035 + 6.3; q.amp = .10 + beatA * .78; q.lift = .12; q.v = sp; q.p.copy(p0); q.on = true; q.glow = 1; r.lead(dt, q, B.byTip === r);
+      if (B.byTip === r) p0.copy(q.p.copy(r.pos)); }); });
   void UP; void face; void vl; return { keep, off: () => { g.off(keep); rays.led = false; } };
 }
