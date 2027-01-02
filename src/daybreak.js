@@ -2,6 +2,7 @@
 // comes down out of the sky like snow; the sun gets up; and the life goes out from that one flower over the hill, the great tree, the lake, the mill,
 // and every tree and field there is, until the whole valley is brighter than it ever was. Nobody did it. It was only waiting.
 import * as THREE from 'three';
+import { granLamp } from './granLamp.js';
 import { gatherHem } from './limbs.js';
 import { V, TAU, clamp, damp, lerp, smooth, hyp, ease, rng } from './util.js';
 import { U, mesh, toon, paint } from './gfx.js';
@@ -11,6 +12,7 @@ import { Meadow } from './daisy.js';
 import { lotus } from './flora.js';
 import { lastDaisy, SPOT, TREE } from './barren.js';
 import { flat } from './field.js';
+import { Sprout } from './creatures.js';
 const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
 
 // A flight of white birds: wings that really beat, each in its own time
@@ -140,34 +142,92 @@ export function lakeProgress(seconds) {
   return (k * u + Math.expm1(-k * u)) / (k + Math.expm1(-k));
 }
 
+// The leaves peek through first. Each little face takes a moment to look
+// around before its neighbours follow. The meadow is still asleep.
+function firstSprouts(g, at, yaw) {
+  const shoots = [[1.04, 1.06, .82, .24], [.91, .55, .95, 1.12], [.84, 1.58, .88, 1.55]]
+    .map(([f, r, size, delay], i) => {
+      const s = new Sprout();
+      s.root.name = 'dawn-sprout';
+      s.t = 4.7 - .18 * i; s.blT = 2.36 + .38 * i;
+      s.pos.copy(at(f, r, .014));
+      s.root.scale.setScalar(size);
+      s.root.rotation.y = yaw + (r - 1.06) * .42;
+      s.root.visible = false;
+      g.add(s.root);
+      return { s, y: s.pos.y, size, delay };
+    });
+  let t = 0;
+  const run = g.each(dt => {
+    t += dt;
+    for (const { s, y, size, delay } of shoots) {
+      const u = t - delay;
+      if (u < 0) continue;
+      if (!s.root.visible) {
+        s.root.visible = true;
+        g.audio.s('sprout', { v: .24 });
+      }
+      // Hold just below the eyes, spring up and let the leaves settle.
+      const peek = smooth(0, .33, u), rise = smooth(.49, .82, u);
+      const hop = clamp((u - .74) / .41);
+      s.pos.y = y + size * (-.58 + .37 * peek + .21 * rise + .36 * hop * (1 - hop));
+      if (u >= 1.15 && u - dt < 1.15) s.sv -= 2.2;
+      s.joy = .46 * rise;
+      s.update(dt);
+    }
+  });
+  return () => { g.off(run); for (const { s } of shoots) g.drop(s.root); };
+}
+
 export async function daybreak(g) {
   const { pl, juni, gran, osk, b } = g, P = pl.p, Q = juni.p, B = g.blight, S = g.audio, tall = () => g.gfx.cam.aspect < .8, gate = s => g.wait(s), spot = g.at(...SPOT), reach = r => 2.2 * Math.log(1 + Math.max(0, r) / 1.2);
   // They look out over the slope, to where the sun is going to be
   const D = V(.45, 0, -.893).normalize(), R = V(-D.z, 0, D.x), yw = Math.atan2(-D.x, -D.z), at = (f, r, h = 0) => { const q = spot.clone().addScaledVector(D, f).addScaledVector(R, r); q.y = heightAt(q.x, q.z) + h; return q; };
-  g.cut = true; g.ui.hud(false); g.jRide = false; g.oskScript = false; pl.setMode('foot'); { const F0 = g.stg.constructor.full; /* new grass, not hay */ g.stg.apply({ ...F0, grass: [.70, 1.10, .74], f: { ...F0.f, pampas: 0 }, wild: [1, .45, .8, 1, .8] }); } g.spark.set(.62); g.sky.set('predawn'); B.waste(); B.dark = B.darkT = 0; B.patch(SPOT[0], SPOT[1], 2.1); B.stay = true; b.setBeacon(1); g.killY = -20; U.uTall.value.w = 0; flat(spot.x, spot.z, 1.9, .70); g.nearSea?.(); g.ferry.root.visible = false;
+  // Keep grass off the little faces and both seated silhouettes.
+  const clearing = at(.34, .36);
+  g.cut = true; g.ui.hud(false); g.jRide = false; g.oskScript = false; pl.setMode('foot'); { const F0 = g.stg.constructor.full; /* new grass, not hay */ g.stg.apply({ ...F0, grass: [.70, 1.10, .74], f: { ...F0.f, pampas: 0 }, wild: [1, .45, .8, 1, .8] }); } g.spark.set(.62); g.sky.set('predawn'); B.waste(); B.dark = B.darkT = 0; B.patch(SPOT[0], SPOT[1], 2.1); B.stay = true; b.setBeacon(1); g.killY = -20; U.uTall.value.w = 0; flat(clearing.x, clearing.z, 2.25, .99); g.nearSea?.(); g.ferry.root.visible = false;
   const one = lastDaisy(g, { lit: 1.0 }); one.o.position.copy(at(.62, 0)); one.o.rotation.y = Math.atan2(-D.x, -D.z) + .30; one.open = .55; one.sad = .22;
   // Everything that is waiting under the ground
   const Z = rng(4711), seeds = []; for (let i = 0; seeds.length < 300 && i < 2400; i++) { const a = Z() * TAU, r = .75 + Math.pow(Z(), .62) * 11, x = spot.x + Math.cos(a) * r, z = spot.z + Math.sin(a) * r, q = V(x - spot.x, 0, z - spot.z), f = q.dot(D), s = q.dot(R); if (Math.abs(s) < 1.0 && f > -.55 && f < .42 || hyp(x - one.o.position.x, z - one.o.position.z) < .17 || f < 1.4 && f > -6.4 && s > -5.4 && s < -1.9 || hyp(x - TREE[0], z - TREE[1]) < 2.2 || Math.abs(s) < 1.25 && f < 0 && f > -1.2) continue; seeds.push([x, heightAt(x, z) - .01, z, lerp(.20, .40, Z()), Z() < .6 ? yw + Math.PI + (Z() - .5) * 1.4 : Z() * TAU, ['#ffffff', '#ffffff', '#fff3d6', '#ffe3ee', '#f4ecff'][Z() * 5 | 0]]); }
-  const field = new Meadow(g, seeds), flut = new Flutter(g, 260), birds = new Skein(g, 36), L = g.water.level; birds.m.visible = false;
+  // Leave room for the three sprouts and the one surviving daisy.
+  // No other seed should be within reach of the initial patch of light.
+  const field = new Meadow(g, seeds.filter(([x, , z]) => {
+    const f = (x - spot.x) * D.x + (z - spot.z) * D.z;
+    const r = (x - spot.x) * R.x + (z - spot.z) * R.z;
+    return B.born(x, z) <= .75 && (f < .5 || f > 1.48 || r < .24 || r > 1.94);
+  })), flut = new Flutter(g, 260), birds = new Skein(g, 36), L = g.water.level; birds.m.visible = false;
+  field.h.visible = field.s.visible = false;
   // And on the lake
   const lots = [[9, -128, 2.4, '#ff86ba', '#fff0f6'], [16, -122, 1.7, '#ffb35c', '#fff5df'], [2.5, -121, 1.9, '#b384ff', '#f5eaff'], [24, -131, 2.1, '#ff86ba', '#fff0f6'], [13, -139, 2.6, '#6fcfff', '#ecfaff'], [-3, -133, 1.8, '#ffd257', '#fffbe0'], [29, -142, 2.3, '#ff7894', '#ffe6ea'], [3, -146, 2.2, '#ffb35c', '#fff5df'], [20, -152, 2.6, '#b384ff', '#f5eaff']].map(([x, z, r, a, c], i) => { const f = lotus(r, a, c, .10, true); f.position.set(x, L, z); f.rotation.y = i * 1.3; f.visible = false; g.add(f); return { f, x, z, r, t: 0, lag: (i % 4) * .22 }; });
   const sun = at(60, 0).add(V(0, 12, 0)); const wave = sunriseWave(B); let gleam = 0, gleamT = 0; const tick = g.each(dt => {
     wave.update(dt);
-    if (field.h.visible) { one.update(); field.update(); }
+    if (one.o.visible) one.update();
+    if (field.h.visible) field.update();
     gleam = damp(gleam, gleamT, 1.4, dt); U.uLamp.value.set(one.o.position.x + D.x * .3, spot.y + .9, one.o.position.z + D.z * .3, gleam);
     for (const q of lots) { const k = B.born(q.x, q.z) - 2.25 - q.lag; if (k > 0) { if (!q.f.visible) { q.f.visible = true; g.fx.ring(V(q.x, L + .05, q.z), q.r * 2.2, 2.2); } const z = smooth(0, .9, k), e = 1 + .12 * Math.sin(clamp(k / 1.5) * Math.PI); q.f.scale.setScalar(q.r * lerp(.2, 1, 1 - (1 - z) ** 3) * e); q.f.userData.u.uOpen.value = clamp((k - .15) / 1.7); q.f.userData.u.uLit.value = .25 * smooth(.2, 1, k) * smooth(3.4, 1.4, k) + .05; q.f.position.y = L + .10 + Math.sin(g.t * 1.1 + q.x) * .03; } }
   });
   const place = (a, q) => { a.p.root.visible = true; a.goal = null; a.auto = null; a.held = true; a.pose = 'sit'; a.st = { flat: true, restKnees: true }; a.pos.copy(q).add(V(0, .02, 0)); a.yaw = a.yawT = yw; a.p.stop(); a.p.letGo(); a.p.root.rotation.set(0, yw, 0); a.p.root.position.copy(a.pos); };
   const sit = () => { place(pl, at(0, -.44)); place(juni, at(-.04, .46)); }; pl.brolly = false; g.brolly.visible = false; gran.p.root.visible = false; const flower = () => one.face(V());
   const op = at(-2.9, -3.5); g.putOsk(op.x, op.y, op.z, yw - .25, 'rest'); osk.setUmbrella(false); osk.wake = osk.wk = .8; osk.lookAt = false; osk.mood = 'tender';
+  let clearSprouts;
   await g.scene_(async () => {
     sit();
     // Grey, and quiet, with one thin line of light along the hills
     S.play('daybreak', 'A'); S.level(.85, .1); S.ambient('fly', 0); P.setFace('low'); Q.setFace('soft'); P.gaze = at(40, -6, 3); Q.gaze = at(40, 8, 4);
     g.shot(at(-3.9, .9, 1.55), at(14, tall() ? -2.6 : -.4, tall() ? .2 : .9), at(-3.2, .75, 1.45), at(14, tall() ? -2.6 : -.4, tall() ? .6 : 1.4), 11, ease.io, tall() ? 52 : 50, tall() ? 48 : 45); if (g.gfx.cam.aspect < 1.45) g.cam.shot.low = 1; /* on a narrow screen this is a picture of the two of them, with only his nose in it */ g.fade(0, 2.6); await gate(4.0); await g.say('Tansy', 'They’ve all gone home.', 'soft'); await gate(1.6);
     g.shot(at(2.9, .25, .86), at(0, 0, .74), at(2.55, .2, .82), at(0, 0, .74), 16, ease.io, tall() ? 46 : 38, tall() ? 42 : 34); g.cam.shot.low = 1; await gate(.9); P.setFace('worry'); P.gaze = () => Q.J.head.getWorldPosition(V()); await g.say('Tansy', 'So why’s it still grey?', 'worry'); await gate(1.1); Q.gaze = () => P.J.head.getWorldPosition(V()); await g.say('Juniper', 'Give it a minute.', 'soft'); await gate(.6);
-    // Something comes down past them. And another
-    B.gold(1); g.sky.to('sunrise', 15); Q.gaze = at(3, .4, 3.2); await gate(1.0); P.gaze = at(3, -.6, 3.4); P.setFace('wow'); await gate(1.5);
+    g.sky.to('sunrise', 15);
+    clearSprouts = firstSprouts(g, at, yw);
+    g.shot(at(2.52, 1.01, .60), at(.96, 1.06, .18), at(2.44, .98, .50), at(.96, 1.06, .21), 3.6, ease.io, 43);
+    g.cam.shot.low = 1;
+    g.cam.shot.fv = 360 / Math.PI * Math.atan(Math.max(.39, .64 / g.gfx.cam.aspect));
+    await gate(.56); Q.gaze = at(1.04, 1.06, .17);
+    await gate(.53); P.gaze = Q.gaze; P.setFace('soft');
+    await gate(2.51);
+    // Only then does the light come down like snow.
+    g.shot(at(2.55, .20, .82), at(0, 0, .74), at(2.45, .18, .78), at(0, 0, .81), 3, ease.io, tall() ? 46 : 38, tall() ? 44 : 36);
+    g.cam.shot.low = 1;
+    B.gold(1); Q.gaze = at(3, .4, 3.2); await gate(1.0); P.gaze = at(3, -.6, 3.4); P.setFace('wow'); await gate(1.5);
     g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 8)); p.copy(at(1.64, -.92, lerp(.49, .46, e))); l.copy(at(-.1, -.06, lerp(.77, .60, e))); }, 60, tall() ? 58 : 50, tall() ? 54 : 46); g.cam.shot.low = 1;
     const release = catchSunlight(g, P, D, R), mote = at(.28, -.28, 1.47), high = mote.clone(), hand = V(), zero = V();
     const gold = [2.4, 1.8, .7, 1];
@@ -207,6 +267,7 @@ export async function daybreak(g) {
     S.s('seed'); gleamT = .8; S.s('unfold', { v: .8 }); { const q = flower(); for (let i = 0; i < 22; i++) { const a = i / 22 * TAU; g.fx.add(q, V(Math.cos(a) * .32, .12 + Math.random() * .25, Math.sin(a) * .32), 1.2, .016, [2.1, 1.6, .7, .9], .1, 1.2); } }
     let up = 0; const wake = g.each(dt => { up += dt; one.sad = damp(one.sad, 0, 2.0, dt); one.nod = damp(one.nod, -.22, 1.6, dt); one.open = clamp(.55 + ease.io(clamp(up / 1.7)) * .60 - .10 * smooth(1.7, 2.5, up), .5, 1.2); }); g.spark.to(1, 9); await gate(1.3); gleamT = .25; S.level(1.0, 1.0); S.play('daybreak', 'B'); await gate(1.1);
     // And then it goes outwards
+    field.h.visible = field.s.visible = true;
     wave.advance(5.6, 5.3); S.s('regrow', { v: .8 }); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 6)); p.copy(at(lerp(2.5, 4.8, e), lerp(.34, 1.1, e), lerp(.50, 1.05, e))); l.copy(at(0, 0, lerp(.60, .62, e))); }, 60, tall() ? 58 : 48, tall() ? 62 : 52); g.cam.shot.low = 1; P.setFace('wow'); Q.setFace('wow'); await gate(1.2); P.gaze = at(1.5, -3, 0); Q.gaze = at(1.5, 3, 0); await gate(.5); g.say('Tansy', 'Juni. Juni, LOOK!', 'wow'); const settle = lookAtSunrise(g, P);
     await gate(2.5); settle(); osk.wake = 1; osk.mood = 'happy'; osk.lookAt = true; g.oskV('ask', { v: .9 }); await gate(1.1); g.hush();
     // Up the old tree, out along every branch of it
@@ -251,16 +312,17 @@ export async function daybreak(g) {
     wave.advance(12.92, 5.4); S.s('creak', { v: .5 }); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 6)); p.set(lerp(25, 22, e), heightAt(25, 15) + lerp(1.3, 3.4, e), lerp(15, 19, e)); l.set(7, heightAt(7, 1) + lerp(2.4, 3.6, e), 0); }, 60, tall() ? 62 : 50, tall() ? 66 : 54); await gate(2.0); flut.burst(V(16, heightAt(16, 8) + 2, 8), 40, ['#ffb7d2', '#fff3d2', '#ffd86a', '#ffffff'], { r: 5, up: 2.4, out: 3, s: .18, l: 6 }); S.s('fill', { v: .5 }); await gate(3.4);
     // And somebody on the headland, with her lamp
     const [hx, hz] = PLACES.head, gr = g.at(hx - 9, hz + 15), W = V(SPOT[0] - gr.x, 0, SPOT[1] - gr.z).normalize(), X = V(-W.z, 0, W.x), ga = (f, r, h) => { const q = gr.clone().addScaledVector(W, f).addScaledVector(X, r); q.y = heightAt(q.x, q.z) + h; return q; }; gran.p.root.visible = true; gran.goal = null; gran.auto = null; gran.held = false; gran.pose = 'idle'; gran.st = {}; gran.put(gr.x, null, gr.z, yawTo(gr, spot)); gran.yawT = gran.yaw; gran.p.setFace('worry'); gran.p.gaze = ga(40, 6, 2); flat(gr.x, gr.z, 2.2, .5); pl.pos.copy(gr); P.root.visible = false; // the ground cover grows round whoever is being looked at
+    const unlight = granLamp(g);
     wave.advance(14.05, 6.6); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 7)); p.copy(ga(lerp(3.4, 2.7, e), lerp(1.5, 1.0, e), lerp(1.25, 1.45, e))); l.copy(ga(0, .05, lerp(1.0, 1.18, e))); }, 60, tall() ? 50 : 42, tall() ? 42 : 34); await gate(1.5); gran.p.setFace('wow'); // Gran raises a hand to her heart, then opens it towards the butterflies.
     const palm = V(), normal = W.clone(), fingers = V(), start = g.t;
-    gran.p.reach('R', () => {
+    gran.p.reach('L', () => {
       const k = smooth(1.85, 3.4, g.t - start);
       normal.copy(W).multiplyScalar(1 - k).setY(-k);
-      fingers.copy(X).multiplyScalar(-.55 * (1 - k)).addScaledVector(W, k).setY(.74 * (1 - k));
-      gran.p.J.chest.getWorldPosition(palm).addScaledVector(X, .053 + k * .10).addScaledVector(W, .173 + k * .118);
+      fingers.copy(X).multiplyScalar(.55 * (1 - k)).addScaledVector(W, k).setY(.74 * (1 - k));
+      gran.p.J.chest.getWorldPosition(palm).addScaledVector(X, -.053 - k * .10).addScaledVector(W, .173 + k * .118);
       palm.y += .066 + .052 * Math.sin(Math.PI * k) - .093 * k;
       return palm;
-    }, { rate: 2.65, n: normal, f: fingers, back: 4 }); await gate(2.0); flut.burst(ga(.6, .3, .6), 30, ['#ffb7d2', '#fff3d2', '#ffffff'], { r: 1.6, up: 2, out: 1.6, s: .12, l: 5 }); gran.p.setFace('cry'); await gate(.9); gran.p.setFace('tender'); await g.say('Gran', 'Oh, THERE you are.', 'tender'); await gate(1.2); gran.p.letGo(); gran.p.gaze = null; gran.p.root.visible = false; sit(); flat(spot.x, spot.z, 1.9, .70);
+    }, { rate: 2.65, n: normal, f: fingers, back: 4 }); await gate(2.0); flut.burst(ga(.6, .3, .6), 30, ['#ffb7d2', '#fff3d2', '#ffffff'], { r: 1.6, up: 2, out: 1.6, s: .12, l: 5 }); gran.p.setFace('cry'); await gate(.9); gran.p.setFace('tender'); await g.say('Gran', 'Oh, THERE you are.', 'tender'); await gate(1.2); unlight(); gran.p.letGo(); gran.p.gaze = null; gran.p.root.visible = false; sit(); flat(clearing.x, clearing.z, 2.25, .99);
     // All of it, from as high as the birds go
     osk.root.visible = field.h.visible = field.s.visible = one.o.visible = true;
     S.level(1.15, 2); wave.advance(reach(520) + 2.2, 10.2); U.uClear.value = .40; birds.m.visible = true; let ft = 0; const over = g.each(dt => { ft += dt; birds.at(V(lerp(-66, 24, ft / 11), lerp(44, 58, ft / 11), lerp(-26, -196, ft / 11)), -.49, dt, .9, .072, 1.2); }); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 11)); p.set(lerp(-58, -72, e), lerp(50, 92, e), lerp(-22, 46, e)); l.set(lerp(-4, 22, e), lerp(6, 10, e), lerp(-130, -205, e)); }, 11, tall() ? 74 : 56, tall() ? 78 : 62); g.cam.shot.low = 1; S.s('big'); await gate(10.2); g.off(over); birds.m.visible = false; U.uClear.value = 1;
@@ -270,5 +332,6 @@ export async function daybreak(g) {
     P.gaze = at(.7, -.9, .2); P.setFace('worry'); await gate(.8); P.gaze = at(.9, .2, .2); await gate(.6); await g.say('Tansy', 'Which one’s OURS?', 'worry'); P.gaze = () => Q.J.head.getWorldPosition(V()); Q.gaze = () => P.J.head.getWorldPosition(V()); Q.setFace('happy'); await gate(.7); await g.say('Juniper', 'All of them, I think.', 'happy'); P.setFace('joy'); await gate(1.0);
     g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 9)); p.copy(at(lerp(-3.3, -6.4, e), lerp(.7, 1.5, e), lerp(1.35, 2.7, e))); l.copy(at(14, tall() ? -2.7 : -.4, lerp(1.6, 2.2, e))); }, 60, tall() ? 52 : 50, tall() ? 56 : 56); if (g.gfx.cam.aspect < 1.45) g.cam.shot.low = 1; P.gaze = Q.gaze = sun; pl.st = { flat: true, lean: .22 }; osk.play('sneeze'); g.oskV('sneeze', { v: .8 }); g.later(.75, () => flut.burst(osk.J.head.getWorldPosition(V()).addScaledVector(D, .9), 46, ['#ffb7d2', '#fff3d2', '#ffffff', '#ffe08a'], { r: .8, up: 3.4, out: 3.2, s: .16, l: 7 })); await gate(6.4); await g.fade(1, 2.4);
   }, 'daybreak');
+  clearSprouts?.();
   g.off(tick); one.o.visible = false; field.h.visible = field.s.visible = false; birds.m.visible = false; for (const q of lots) q.f.visible = false; for (const a of [pl, juni]) { a.p.letGo(); a.p.gaze = null; a.pose = 'idle'; a.st = {}; a.held = false; } gran.p.letGo(); gran.p.gaze = null; flat(0, 0, 0, 0); U.uLamp.value.set(0, -999, 0, 0); U.uClear.value = 1; osk.lookAt = true; B.stay = false; B.gold(0); B.clear(); g.spark.set(1); g.oskScript = false; g.sky.set('sunrise');
 }

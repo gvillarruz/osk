@@ -86,11 +86,167 @@ export class Ride {
   }
   // Glowing flying fish keep her company
   fish() {
-    const n = this.nF = 34, g = join(fishGeo({ nz: 18, na: 12, wing: [.44, .16], dorsal: .05, tail: [.15, .25, .12], eye: .019, prof: [[0, .010, .008, .010], [.02, .026, .022, .024], [.07, .040, .036, .036], [.16, .054, .052, .054], [.30, .060, .060, .064], [.44, .054, .056, .060], [.58, .042, .044, .046], [.70, .028, .032, .032], [.80, .016, .024, .022], [.86, .009, .024, .024]] }));
-    this.fm = new THREE.InstancedMesh(g, toon({ key: 'fish', side: THREE.DoubleSide, rim: .9, back: .5, vhead: 'attribute vec4 aF;varying vec4 vF;varying vec3 vP;varying vec2 vQ;varying float vI;' + SWIM, vnormal: 'float fi=float(gl_InstanceID); vec3 sn=objectNormal,sq=swim(position,sn,aF,uTime*17.+fi*1.7,.15,sin(uTime*1.3+fi)*.25,uTime*2.); if(aF.w!=0.&&aF.x>.5&&aF.x<1.5) sq.y+=aF.z*(.05+.075*sin(uTime*23.+fi*2.1-aF.z*1.2)); objectNormal=sn; vF=aF; vP=position; vQ=uv; vI=fi;', vert: 'transformed=sq;', fhead: 'varying vec4 vF;varying vec3 vP;varying vec2 vQ;varying float vI;',
-      frag: `{ float tp=smoothstep(-.030,.034,vP.y),hu=fract(vI*.37); vec3 bk=mix(vec3(.03,.16,.40),vec3(.02,.30,.38),hu),be=vec3(.80,.95,1.); vec3 c=mix(be,bk,tp); if(vF.x<.5){ vec2 q=vec2(vF.y*52.,vQ.x*22.); q.y+=.5*mod(floor(q.x),2.); vec2 f=fract(q)-vec2(0.,.5); float e=length(f*vec2(.9,1.15)),ok=smoothstep(.9,.3,length(fwidth(q)))*smoothstep(.15,.19,vF.y); c*=mix(1.,.70+.5*smoothstep(.62,.38,e),ok); c+=vec3(.10,.42,.50)*smoothstep(.12,0.,abs(e-.46))*ok*.5; }
-        else if(vF.x<1.5){ float ry=.5+.5*sin(vQ.x*(vF.w!=0.?46.:60.)); c=mix(mix(vec3(.10,.42,.62),vec3(.55,.92,1.),vQ.y),vec3(.03,.16,.34),ry*(.62-.30*vQ.y)); float sp=smoothstep(.30,.22,length(vec2(fract(vQ.x*4.)-.5,(vQ.y-.62)*2.2))); c=mix(c,vec3(.92,1.,.98),sp*step(.5,abs(vF.w))*.8); if(vQ.y>.90+.08*sin(vQ.x*46.)) discard; } else c=mix(vec3(.01),vec3(.95,.85,.5),smoothstep(.0085,.012,length(vec2(vP.y-.014,vP.z+.315)))); diffuseColor.rgb=c; }`,
-      post: '{ float ln=smoothstep(.010,.0,abs(vP.y-.004))*step(vF.x,.5)*smoothstep(.12,.2,vF.y)*(.55+.45*step(.35,fract(vF.y*26.))); outgoingLight+=vec3(.12,.95,1.15)*(ln*1.5+(vF.x>.5&&vF.x<1.5?.16*vQ.y+.05:.05)); }' }), n); this.fm.frustumCulled = false; this.fm.count = n; this.g.add(this.fm); this.F = Array.from({ length: n }, (_, i) => ({ t: 1 + i / n * 1.4, d: 1 })); for (let i = 0; i < n; i++) this.fm.setMatrixAt(i, M4.makeScale(0, 0, 0));
+    const n = this.nF = 34, g = join(fishGeo({ nz: 18, na: 12, wing: [.50, .10], dorsal: .05, tail: [.15, .25, .12], eye: .019, prof: [[0, .010, .008, .010], [.02, .026, .022, .024], [.07, .040, .036, .036], [.16, .054, .052, .054], [.30, .060, .060, .064], [.44, .054, .056, .060], [.58, .042, .044, .046], [.70, .028, .032, .032], [.80, .016, .024, .022], [.86, .009, .024, .024]] }));
+    // One draw for the school. Each active fish carries its own fin spread,
+    // tail phase and bank, independent of the order in the instance buffer.
+    const phase = this.fishPhase = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+    g.setAttribute('aFlight', phase.setUsage(THREE.DynamicDrawUsage));
+    const vary = 'varying vec4 vF; varying vec3 vP, vFlight; varying vec2 vQ;';
+    this.fm = new THREE.InstancedMesh(g, toon({
+      key: 'river-fish', side: THREE.DoubleSide, rim: .85, back: .48,
+      vhead: 'attribute vec4 aF, aFlight;' + vary + SWIM,
+      vnormal: `
+        vec3 sn=objectNormal, finP=position;
+        float fan=aFlight.x, beat=aFlight.y;
+        if (aF.x==1. && aF.w!=0.) {
+          // Sweep the long rays back along the flank under water. The
+          // smaller pelvic fins open a fraction later and trail the bank.
+          float rear=step(.05,position.z), side=aF.w;
+          vec2 root=mix(vec2(.052,-.215+.035*uv.x),vec2(.034,.065+.02*uv.x),rear);
+          vec2 ray=vec2(abs(position.x),position.z)-root;
+          float len=length(ray), openFin=fan*mix(1.,fan,rear);
+          vec2 folded=vec2(.20-.12*uv.x,.975)*len;
+          vec2 sweep=mix(folded,ray,openFin);
+          float flex=.22+.13*sin(beat*.65-uv.y*1.8-rear*.7)+.09*aFlight.z*side;
+          finP.x=side*(root.x+sweep.x);
+          finP.z=root.y+sweep.y;
+          finP.y=mix(-.030,-.060,rear)+sweep.x*flex*openFin*(1.-1.38*rear);
+          sn=normalize(vec3(-side*flex*openFin*(1.-1.38*rear),1.,0.))*sign(sn.y);
+        }
+        vec3 sq=swim(finP,sn,vec4(aF.xyz,0.),beat,mix(.145,.047,fan),.09*aFlight.z,0.);
+        objectNormal=sn;
+        vF=aF; vP=position; vQ=uv;
+        vFlight=vec3(fan,fract(aFlight.w*.618034),beat*.33+aFlight.w);
+      `,
+      vert: 'transformed=sq;', fhead: vary,
+      frag: `
+        vec3 moonGlow=vec3(0.);
+        {
+          float hue=vFlight.y, fan=vFlight.x;
+          vec3 sky=mix(vec3(.19,.71,1.),vec3(.17,.98,.83),hue);
+          vec3 deep=mix(vec3(.023,.08,.33),vec3(.015,.25,.32),hue);
+          vec3 pearl=vec3(.86,1.,1.);
+          // Broad highlights travel across a whole fin, with no random flashes.
+          float shine=pow(max(0.,cos(vFlight.z-vF.y*6.-vQ.y*.9)),8.);
+          vec3 c;
+          if (vF.x<.5) {
+            c=mix(pearl,deep,smoothstep(-.041,.033,vP.y));
+            vec2 rows=vec2(vF.y*39.,vQ.x*18.);
+            float detail=1.-smoothstep(.23,.96,length(fwidth(rows)));
+            rows.y+=.5*mod(floor(rows.x),2.);
+            float scale=length(fract(rows)-vec2(0.,.5));
+            float scallop=1.-smoothstep(.028,.10,abs(scale-.47));
+            c+=sky*scallop*detail*smoothstep(.15,.21,vF.y)*(.23+.26*shine);
+            float edge=abs(vP.y-.005-.005*cos(vF.y*8.));
+            float aa=clamp(fwidth(vP.y),.002,.024);
+            float stripe=(1.-smoothstep(.003,.008+aa,edge))*smoothstep(.11,.20,vF.y);
+            moonGlow=sky*(.052+stripe*(.67+shine*.66)*(.012/(.012+aa)));
+          } else if (vF.x<1.5) {
+            float tip=smoothstep(.72,1.,vQ.y);
+            float rays=.5+.5*cos(vQ.x*43.98);
+            float detail=1.-smoothstep(.04,.17,fwidth(vQ.x));
+            c=mix(deep,sky,.18+.57*vQ.y);
+            c=mix(c,pearl,.4*rays*rays*detail+.29*tip);
+            float rim=smoothstep(.905,.995,vQ.y);
+            vec3 trim=mix(pearl,vec3(1.,.71,.39),.35+.45*hue);
+            moonGlow=sky*(.07+.22*vQ.y+.11*detail*rays)+trim*(rim*.4+shine*tip*.52)*fan;
+          } else {
+            vec2 eye=vec2(vP.y-.014,vP.z+.315);
+            c=mix(vec3(.01,.018,.048),vec3(1.,.76,.36),smoothstep(.009,.014,length(eye)));
+            moonGlow=pearl*(1.-smoothstep(.002,.005,length(eye-vec2(.005,-.004))));
+          }
+          diffuseColor.rgb=c;
+        }
+      `,
+      post: 'outgoingLight+=moonGlow;'
+    }), n);
+    this.fm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.fm.frustumCulled = false;
+    this.fm.count = 0;
+    this.g.add(this.fm);
+    this.F = Array.from({ length: n }, (_, i) => ({
+      random: rng(1741 + i * 947), side: i % 2 ? -1 : 1, wait: (i * .381966 % 1) * 1.45,
+      age: 0, duration: 0, featured: false
+    }));
+  }
+  updateFish(dt, f) {
+    const { g, s, fm, fishPhase } = this, { newt: nw, water } = g;
+    // Let the school land before the whirlpool, the hard turn into the
+    // breaking wave and the final arch. Keep the water clear for those beats.
+    const sea = this.on && s > this.sSea - 6 && !(s > this.sH0 - 30 && s < this.sFling)
+      && !(s > this.sEye1 - 174 && s < this.sChase + 28) && !(s > this.N - 98);
+    // Two staggered files open out either side of the rings in the
+    // moonlit eye, just as Tansy spots them. Keep the centre lane clear.
+    const cue = this.sEye0 + 140;
+    let count = 0;
+    for (let i = 0; i < this.F.length; i++) {
+      const q = this.F[i], side = q.side, pair = i >> 1;
+      if (!sea && q.age >= q.duration) continue;
+      q.age += dt;
+      if (q.age >= q.duration) {
+        if (!sea) continue;
+        const fan = s > cue - 58 && s < cue + 60;
+        if (fan) {
+          if (i >= 16 || q.featured || s < cue - 9 + 2.7 * pair + (side < 0 ? 1 : 0)) {
+            q.age = q.duration;
+            continue;
+          }
+          q.featured = true;
+        } else if (q.age < q.duration + q.wait) continue;
+        const R = q.random, lane = pair % 5;
+        q.age = 0;
+        q.duration = fan ? 1.84 + .16 * R() : 1.16 + .46 * R();
+        q.wait = .28 + .84 * R();
+        q.size = fan ? 1.65 + .35 * R() : 1.05 + .64 * R();
+        q.height = fan ? 6.7 - .27 * pair + .34 * R() : 2.55 + 1.83 * R();
+        // Stagger neighbours so their wing tips have room to unfold.
+        q.offset = side * (fan ? 7 + pair * .96 : 7.1 + lane * 2.12 + .38 * R());
+        const lead = fan ? 13 - 1.66 * pair : -4 + 7.2 * Math.floor(pair / 5) + (lane % 2) * 2.4 + 1.25 * R();
+        q.x = nw.x + f.x * lead - f.z * q.offset;
+        q.z = nw.z + f.z * lead + f.x * q.offset;
+        q.yaw = nw.yaw;
+        q.start = s + lead;
+        q.length = Math.max(12, nw.sp) * q.duration * (fan ? 1.06 : .98 + R() * .105);
+        q.follow = this.pt && q.start + q.length < this.N - 1;
+        q.bow = (fan ? 2.2 : R() * .96 - .36) * side;
+        q.beat = TAU * R();
+        q.wet = true;
+      }
+      const u = q.age / q.duration, arc = 4 * u * (1 - u);
+      const along = q.length * u, drift = q.bow * u * u;
+      // Follow the bend on the actual course. The newt's bearing alone
+      // would send the outside file straight across the steering lane.
+      let yaw = q.yaw;
+      if (q.follow) {
+        const at = q.start + along;
+        this.p(at, q.offset + drift, P1);
+        this.p(at + .6, q.offset + drift, N1);
+        yaw = Math.atan2(P1.x - N1.x, P1.z - N1.z);
+      } else {
+        const sn = Math.sin(yaw), cs = Math.cos(yaw);
+        P1.set(q.x - sn * along + cs * drift, 0, q.z - cs * along - sn * drift);
+      }
+      const level = water.lv(P1.x, P1.z);
+      if (!q.age) q.level = level;
+      const rise = q.height * arc * (1.28 - .28 * arc);
+      const height = rise - .70 + clamp(q.level - level, -1, 1) * arc * .58;
+      P1.y = level + height;
+      const proximity = g.cam.shot ? smooth(7, 13, P1.distanceTo(g.gfx.cam.position)) : 1;
+      if (q.wet !== (height < 0)) {
+        q.wet = height < 0;
+        if (proximity > .5 && (!q.wet || i % 3 === 0)) g.fx.splash(V(P1.x, level, P1.z), 1);
+      }
+      if (!proximity) continue;
+      const spread = smooth(.03, .26, u) * smooth(.96, .72, u);
+      const pitch = Math.atan2(4 * q.height * (1 - 2 * u) * (1.28 - .56 * arc), q.length);
+      const bank = Math.sin(q.beat + u * 4.6) * .22 - q.bow * .076;
+      yaw -= Math.atan2(2 * q.bow * u, q.length);
+      Q1.setFromEuler(E1.set(pitch, yaw, bank * arc, 'YXZ'));
+      fm.setMatrixAt(count, M4.compose(P1, Q1, S1.setScalar(q.size * proximity)));
+      fishPhase.setXYZW(count++, spread, q.beat + q.age * 13 + .9 * Math.sin(TAU * u), bank, i);
+    }
+    fm.count = count;
+    if (count) fm.instanceMatrix.needsUpdate = fishPhase.needsUpdate = true;
   }
   place(s) { this.s = s; this.sw.at(this.p(s).x, this.p(s).z); }
   // ---- Steering: the river pushes, and it does not care where. Every bend throws her at its outer bank, and only the reins keep her off it ----
@@ -149,7 +305,7 @@ export class Ride {
     // Spray flying past: the faster she goes the more of it there is
     if (this.on && Math.random() < dt * smooth(12, 24, nw.sp) * 46) { const o = (3.5 + Math.random() * 13) * (Math.random() < .5 ? -1 : 1), a = 14 + Math.random() * 16, x = nw.x + f.x * a - f.z * o, z = nw.z + f.z * a + f.x * o; g.fx.add(V(x, w.lv(x, z) + .6 + Math.random() * 5.5, z), V(-f.x * 9, -.4 + Math.random(), -f.z * 9), 1.1, .05 + Math.random() * .09, [.72, .92, 1, .85], -2, .1); }
     // Fish
-    const seaK = this.on && s > this.sSea - 6 && !(s > this.sH0 - 30 && s < this.sFling) ? 1 : 0; this.F.forEach((q, i) => { q.t += dt / q.d; if (q.t >= 1) { if (!seaK || q.t < 1.02 && Math.random() > .5) { if (!seaK) { this.fm.setMatrixAt(i, M4.makeScale(0, 0, 0)); q.t = 1; q.live = false; return; } } q.t = -Math.random() * .8; const o = (6 + Math.random() * 9) * (Math.random() < .5 ? -1 : 1), a = -4 + Math.random() * 26, x = nw.x + f.x * a - f.z * o, z = nw.z + f.z * a + f.x * o; q.x = x; q.z = z; q.v = Math.max(12, nw.sp) * (.95 + Math.random() * .25); q.yw = nw.yaw + (Math.random() - .5) * .25; q.up = 2.2 + Math.random() * 2; q.d = .9 + Math.random() * .4; q.live = true; q.k = 1 + Math.random() * .8; } if (!q.live) return; const u = Math.max(0, q.t), X = q.x - Math.sin(q.yw) * q.v * q.d * u, Z = q.z - Math.cos(q.yw) * q.v * q.d * u, y = w.lv(X, Z) - .5 + Math.sin(u * Math.PI) * q.up; Q1.setFromEuler(E1.set(Math.cos(u * Math.PI) * .75, q.yw, Math.sin(g.t * 26 + i) * .12, 'YXZ')); M4.compose(P1.set(X, y, Z), Q1, S1.setScalar(q.t <= 0 ? 0 : q.k * 1.05 * (g.cam.shot ? smooth(7, 13, P1.distanceTo(g.gfx.cam.position)) : 1))); this.fm.setMatrixAt(i, M4); if (q.t > .03 && !q.a) { q.a = 1; g.fx.splash(V(X, w.lv(X, Z), Z), 2); } if (q.t < 0) q.a = 0; }); this.fm.instanceMatrix.needsUpdate = true;
+    this.updateFish(dt, f);
   }
   // Reefs, and the rings that hang over them
   over(dt) {

@@ -82,6 +82,25 @@ export class Buildings {
     for (const z of [-4.5, -1.5, 1.5, 4.5]) for (const s of [-1, 1]) if (z !== -1.5 || s > 0) wo.push(B(.3, HH, .24, s * x0, F + HH / 2, z, wd)); for (const s of [-1, 1]) wo.push(B(W + .4, .26, .3, 0, F + HH, s * z0, wd), B(.3, .26, D, s * x0, F + HH, 0, wd)); for (const x of [-4, 0, 4]) wo.push(B(.26, .3, D, x, F + HH + .05, 0, w));
     wo.push(B(W, .1, D, 0, F + HH + .24, 0, '#a87850', .4)); P.box(0, y + F + HH + .3, 0, W + 1, .2, D + 1); P.roof(0, y + F + HH + .3, 0, W, D, 3.4, 0, 1.35); const rf = mesh(this.gable(W, D, 3.5, F + HH + .16, 1.35, '#ffffff', { caps: true, flare: .7, nx: 28, nz: 12 }), M.tile); g.add(rf);
     { const L = W + 3.2, ey = F + 3.05, ez = z0 + 1.02, a = .3, up = (x, h, z) => V(x, ey + h * Math.cos(a) - z * Math.sin(a), ez + h * Math.sin(a) + z * Math.cos(a)); g.add(mesh(tileSlab(L, 2.3, .45, 0, ey, ez, a), M.tileG)); wo.push(place(uvs(box(L - .06, .05, 2.24, '#b98558'), .42), ...up(0, -.02, -.02).toArray(), a)); for (let i = 0; i <= 20; i++) wo.push(place(uvs(box(.085, .12, 2.2, wd), .6), ...up((i / 20 - .5) * (L - .2), -.10, -.03).toArray(), a)); wo.push(place(uvs(box(L, .16, .06, '#8a5a3c'), .5), ...up(0, -.03, 1.13).toArray(), a)); } // engawa eave
+    // Three little wind bells hung from the eave, in the colours of the
+    // much larger ones in the hollow. Each swings from its own hook.
+    this.porchChimes = ['#ffb347', '#4f8dff', '#63d39a'].map((c, i) => {
+      const drop = [.24, .33, .18][i], brass = '#deaa56', string = '#835332';
+      const mat = toon({ key: 'porchBell', vc: true, side: THREE.DoubleSide, emissive: c, ei: .04, rim: .55 });
+      const o = mesh(merge([
+        place(cyl(.009, .009, drop + .4, 5, string), 0, -drop / 2 - .2, 0),
+        place(ball(.034, brass, 10, 6), 0, .11 - drop, 0),
+        place(paint(new THREE.SphereGeometry(.125, 20, 12, 0, TAU, 0, 2.2), c), 0, -drop, 0),
+        place(paint(new THREE.TorusGeometry(.102, .012, 6, 20), brass), 0, -drop - .074, 0, Math.PI / 2),
+        place(ball(.032, brass, 10, 6), 0, -drop - .13, 0),
+        place(box(.10, .24, .009, '#fff1ca'), 0, -drop - .40, 0),
+        place(box(.074, .18, .012, c), 0, -drop - .40, 0),
+        place(box(.044, .044, .015, '#fff1ca'), 0, -drop - .38, 0, 0, 0, Math.PI / 4),
+      ]), mat);
+      o.position.set(-1.25 + (i - 1) * .52, F + 2.67, z0 + 2.09);
+      g.add(o);
+      return { o, mat, i, ring: 0 };
+    });
     g.add(mesh(merge([gableEnd(D, 3.5, F + HH + .16, 1.35, 1.42, x0), gableEnd(D, 3.5, F + HH + .16, 1.35, 1.42, -x0)]), M.plasterD)); for (const s of [-1, 1]) wo.push(B(.14, 1.7, .2, s * (x0 + .04), F + HH + 1, 0, wd), B(.14, .2, 3.6, s * (x0 + .04), F + HH + .75, 0, wd));
     // Shoji windows
     const win = (x, yy, z, ww, h, ry) => { gl.push(place(box(ww, h, .25), x, yy, z, 0, ry)); const q = Math.cos(ry), s = Math.sin(ry); for (let i = 0; i <= 4; i++) wo.push(place(uvs(box(.05, h, .3, wd), .4), x + (i / 4 - .5) * ww * q, yy, z - (i / 4 - .5) * ww * s, 0, ry)); for (let i = 0; i <= 3; i++) wo.push(place(uvs(box(ww + .06, .05, .3, wd), .4), x, yy + (i / 3 - .5) * h, z, 0, ry)); this.windows.push([x, y + yy, z]); };
@@ -118,7 +137,7 @@ export class Buildings {
       // A plank door on the garden side, with sacks of flour and a worn millstone beside it
       wo.push(B(.92, 1.72, .10, xm - .75, 1.52, Z1 + .08, '#5f98a0', .6), B(1.14, .13, .2, xm - .75, 2.42, Z1 + .08, wd), B(.12, 1.76, .18, xm - 1.27, 1.55, Z1 + .08, wd), B(.12, 1.76, .18, xm - .23, 1.55, Z1 + .08, wd), B(1.3, .3, .62, xm - .75, .50, Z1 + .42, '#a8683f', .5)); for (const h of [1.05, 1.95]) wo.push(B(.8, .08, .03, xm - .78, h, Z1 + .14, '#3a3448')); P.box(xm - .75, y + .45, Z1 + .42, 1.3, .4, .62, 0, { cam: false });
       const ms = new THREE.TorusGeometry(.36, .13, 10, 26), pq = [place(paint(ms, '#c9c2b8'), X1 - .55, .62, Z1 + .27, -.22, 0, 0, 1, 1, .7)]; for (let i = 0; i < 3; i++) { const sx = xm + .32 + (i % 2) * .40, sy = i === 2 ? .92 : .34, sg = new THREE.SphereGeometry(.27, 14, 10); sg.scale(.86, 1.12, .72); pq.push(place(paint(sg, i === 1 ? '#f3e6cc' : '#ead6b0', (c, X, Yy) => { if (Math.abs(Yy) < .05) c.lerp(col('#c9705a'), .5); }), i === 2 ? xm + .54 : sx, sy, Z1 + .36, 0, i * .4, i === 2 ? .3 : .06), place(cyl(.045, .10, .14, 8, '#ead6b0'), (i === 2 ? xm + .44 : sx), sy + .32, Z1 + .36, 0, 0, i === 2 ? .3 : 0)); } g.add(mesh(merge(pq), plainMat)); P.box(xm + .55, y + .5, Z1 + .36, .95, 1.3, .55, 0, { cam: false }); P.box(X1 - .55, y + .5, Z1 + .28, .98, 1.1, .34, 0, { cam: false }); }
-    // Laundry, fence, chimes
+    // Laundry and fence
     for (const [a, b] of [[-15, 9], [-9.6, 11]]) { wo.push(place(cyl(.06, .07, 2.6, 6, wd), a, 1.3, b)); P.cyl(a, y - .3, b, .1, 2.9, { cam: false }); } const ln = []; ['#fffaf0', '#d8553f', '#8fb0cf', '#fffaf0', '#f0b95a'].forEach((c, i) => { const q = new THREE.PlaneGeometry(.78, 1.1 - (i % 2) * .25, 6, 5); q.translate(0, -.55, 0); ln.push(place(paint(q, c, (k, x, yy) => { if (i % 2 === 0 && (Math.abs(yy + .8) < .07 || Math.abs(yy + .95) < .03)) k.set('#c9564a'); }), -14.6 + i * 1.02, 2.4, 9.2 + i * .38, 0, -.36)); }); g.add(mesh(merge(ln), M.cloth)); g.add(mesh(merge([tube([V(-15, 2.55, 9), V(-12.3, 2.38, 10), V(-9.6, 2.55, 11)], .015, '#3a2a24', 8, 4)]), plainMat));
     // The garden fence runs from the mill's corner, down beside the stream and round the front to the cherry tree, with a gate where the stepping stones leave
     this.fence(wo, [[9.72, 2.72], [10.5, 7], [10.9, 12.3], [7.6, 14.9], [3.1, 15.7]], y); this.fence(wo, [[-.7, 15.7], [-4.2, 14.15], [-12.2, 14.2], [-16.5, 13.7], [-18.3, 9.2], [-18.75, 4.75]], y);
@@ -153,6 +172,7 @@ export class Buildings {
     const iv = []; for (let i = 0; i < 26; i++) { const x = hx + rr(-10, 14), z = hz + rr(-4, 6), L = rr(1.5, 4.5), top = hy + 12.4 + rr(-.6, .4); iv.push(tube([V(x, top, z), V(x + .2, top - L * .5, z), V(x, top - L, z + .1)], .035, '#55803a', 4, 4)); for (let k = 0; k < L * 2.4; k++) { const p = new THREE.PlaneGeometry(.3, .3); iv.push(place(paint(p, k % 2 ? '#7aa845' : '#5c8c38'), x + rr(-.12, .12), top - rr(0, L), z + rr(-.12, .12), R() * 3, R() * 3, 0)); } } g.add(mesh(merge(iv), toon({ key: 'iv', vc: true, side: THREE.DoubleSide, back: .6 }), false));
     // Glass chimes
     this.chimes = [['#ffb347', 'Amber', -4.6, 4.6], ['#4f8dff', 'Blue', .4, 5.4], ['#63d39a', 'Green', 5.2, 5.0]].map(([c, name, ox, oz], i) => { const o = new THREE.Group(); o.position.set(hx + ox + 3, hy + 2.35, hz + oz + 3.4); const bell = new THREE.SphereGeometry(.42, 24, 14, 0, TAU, 0, 2.25); const gm = toon({ key: 'chime', color: c, transparent: true, opacity: .72, side: THREE.DoubleSide, rim: 1.6, emissive: c, ei: .25 }); o.add(mesh(bell, gm, true, false)); o.add(mesh(merge([place(cyl(.012, .012, 9.9, 4, '#e8dcc0'), 0, 5.25, 0), place(ball(.07, '#fff6dc', 8, 6), 0, -.1, 0), place(cyl(.008, .008, .7, 4, '#e8dcc0'), 0, -.42, 0), place(new THREE.TorusGeometry(.34, .025, 6, 24), 0, -.27, 0, Math.PI / 2)]), plainMat)); const tag = mesh(place(paint(new THREE.PlaneGeometry(.26, .85, 1, 4), c, k => k.lerp(col('#fff6e0'), .35)), 0, -1.2, 0), toon({ key: 'iv', vc: true, side: THREE.DoubleSide, back: .6 })); o.add(tag); const gl = glowSprite(c, 3.4, 0); o.add(gl); g.add(o); return { o, mat: gm, glow: gl, name, i, ring: 0, col: c, pos: o.position }; });
+    this.windBells = [...this.porchChimes, ...this.chimes];
     for (const [x, z] of [[-7, 14], [9, 13], [17, 2]]) { const l = lantern(1.6); l.position.set(hx + x, heightAt(hx + x, hz + z), hz + z); g.add(l); P.cyl(l.position.x, l.position.y, l.position.z, .4, 1.9); l.userData.light(true); }
     // Climbing root wall on the way in
     const cx = -121, cz = -100;
@@ -306,7 +326,16 @@ export class Buildings {
   moor() { for (const b of this.boats) { const h = b.userData.home ||= [b.position.x, b.position.z, b.rotation.y]; if (!b.userData.free) continue; b.position.set(h[0], .3, h[1]); b.rotation.set(0, h[2], 0); b.scale.setScalar(1); b.userData.free = false; } }
   update(dt, t, night) {
     this.room.update(t);
-    this.wheel.rotation.z = 0; this.wheel.children[0].rotation.z += dt * .5 * (this.flow ?? 1); for (const c of this.chimes) { c.ring = Math.max(0, c.ring - dt * .9); c.o.rotation.z = Math.sin(t * 1.4 + c.i * 2) * .035 + Math.sin(t * 13) * .16 * c.ring; c.o.rotation.x = Math.cos(t * 1.1 + c.i) * .03; const hn = (c.hint || 0) * (.34 + .16 * Math.sin(t * 4)); c.mat.emissiveIntensity = .22 + Math.max(c.ring * 2.2, hn * 2.4); c.glow.material.opacity = Math.max(c.ring * .9, hn); }
+    this.wheel.rotation.z = 0; this.wheel.children[0].rotation.z += dt * .5 * (this.flow ?? 1);
+    for (const c of this.windBells) {
+      c.ring = Math.max(0, c.ring - dt * .9);
+      c.o.rotation.z = Math.sin(t * 1.4 + c.i * 2) * .035 + Math.sin(t * 13) * .16 * c.ring;
+      c.o.rotation.x = Math.cos(t * 1.1 + c.i) * .03;
+      if (!c.glow) { c.mat.emissiveIntensity = .04 + .82 * c.ring; continue; }
+      const hn = (c.hint || 0) * (.34 + .16 * Math.sin(t * 4));
+      c.mat.emissiveIntensity = .22 + Math.max(c.ring * 2.2, hn * 2.4);
+      c.glow.material.opacity = Math.max(c.ring * .9, hn);
+    }
     this.boats.forEach((b, i) => { if (b.userData.free) return; b.position.y = .25 + (this.level || 0) + Math.sin(t * .9 + i) * .16; b.rotation.z = Math.sin(t * .8 + i * 2) * .06; }); if (this.sails) this.sails.rotation.z -= dt * .7; this.beacon = lerp(this.beacon, this.beaconT, 1 - Math.exp(-dt * 2.5)); this.beamU.op.value = this.beacon; this.beaconGlow.material.opacity = this.beacon * .95; this.beam.visible = this.beacon > .01 && !this.noBeam; if (this.beamAuto) this.beam.rotation.set(0, this.beam.rotation.y + dt * .35, 0); this.lamp.update(dt, t, this.beacon, this.beam.rotation.y); this.winMat.emissiveIntensity = lerp(this.winMat.emissiveIntensity, .15 + night * 1.05, dt); this.lampMat.emissiveIntensity = .15 + night * .8;
   }
 }

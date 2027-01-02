@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { V, clamp, lerp, smooth, hyp, ease, damp, dampAng, TAU } from './util.js';
 import { PLACES, heightAt } from './terrain.js';
 import { U, toon } from './gfx.js';
+import { keptDaisy } from './keptDaisy.js';
+import { granLamp } from './granLamp.js';
 import { Daisy } from './daisy.js';
 import { flat } from './field.js';
 import { hold } from './embrace.js';
@@ -111,8 +113,25 @@ export async function withering(g, FM, gal, d, s2) {
     Q.gaze = () => P.J.head.getWorldPosition(V());
     hold(Q, P, { R: [-1.62, .95, .012, -.74], rate: 2.6, up: -.58 });
     juni.st = { lean: .30 }; P.letGo('L');
-    P.gaze = at(30, -2, -7); g.shot(at(1.95, .12, .56), at(0, .06, -.07), at(1.62, .10, .47), at(0, .07, -.06), 16, ease.io, 42, 37); await g.wait(.9); await g.say('Tansy', 'It had ALL of it. And it still wasn’t full.', 'worry'); await g.wait(.7); Q.gaze = at(30, 3, -3); await g.say('Juniper', 'No. I don’t think it can be.', 'low'); await g.wait(1.5);
-    P.setFace('brave'); pl.yawT = yw; await g.say('Tansy', 'Then we’re going after it.', 'brave'); Q.gaze = at(1.1, -.22, .10); await g.say('Juniper', 'To get it all back?', 'worry'); await g.wait(.5); P.gaze = () => Q.J.head.getWorldPosition(V()); await g.say('Tansy', 'To get IT back.', 'brave'); await g.wait(.9); P.gaze = null; Q.letGo('R'); juni.st = {}; await g.wait(.3); P.play('call', { any: true }); await g.say('Tansy', 'OSK!', 'shout'); await g.fade(1, .9); g.off(off); void sd; void inl; void x; void y; void z;
+    P.gaze = at(30, -2, -7); g.shot(at(1.95, .12, .56), at(0, .06, -.07), at(1.62, .10, .47), at(0, .07, -.06), 16, ease.io, 42, 37); await g.wait(.9); await g.say('Tansy', 'It waited for me. I couldn’t make a sound.', 'low'); await g.wait(.7); Q.gaze = at(30, 3, -3); await g.say('Juniper', 'I was scared too.', 'tender'); await g.wait(1.5);
+    P.setFace('brave'); pl.yawT = yw; await g.say('Tansy', 'Then we’re going after it.', 'brave'); Q.gaze = at(1.1, -.22, .10); await g.say('Juniper', 'To get it all back?', 'worry'); await g.wait(.5); P.gaze = () => Q.J.head.getWorldPosition(V()); await g.say('Tansy', 'To get IT back.', 'brave'); await g.wait(.9); P.gaze = null; Q.letGo('R'); juni.st = {}; await g.wait(.3); P.play('call', { any: true }); await g.say('Tansy', 'OSK!', 'shout');
+    g.off(off);
+    // Cut down to the keeper’s door. Gran hears the call from the gallery.
+    const gran = g.gran, F = V(Math.sin(.5), 0, Math.cos(.5)), R = V(F.z, 0, -F.x);
+    const door = V(x - 13, 0, z + 7).addScaledVector(F, 3.16).addScaledVector(R, .08);
+    door.y = heightAt(door.x, door.z);
+    const porch = (f, r, h) => door.clone().addScaledVector(F, f).addScaledVector(R, r).add(V(0, h, 0));
+    gran.goal = gran.auto = null; gran.held = true; gran.pose = 'idle'; gran.st = {};
+    gran.put(door.x, door.y, door.z, yawTo(door, porch(3, .6, 0)));
+    gran.yawT = gran.p.root.rotation.y = gran.yaw;
+    gran.p.root.visible = true; gran.p.gaze = T; gran.p.setFace('worry');
+    const unlight = granLamp(g);
+    g.shot(porch(2.75, -.72, 1.06), porch(0, -.06, .95), porch(1.93, -.42, 1.16), porch(0, -.07, .99), 6, ease.io, 39, 38);
+    await g.wait(1.05);
+    await g.say('Gran', 'I’ll leave a light on. Back by breakfast.', 'tender');
+    await g.wait(.85);
+    await g.fade(1, .9);
+    unlight(); gran.p.gaze = null; gran.p.root.visible = false; gran.held = false; void sd; void inl; void x; void y; void z;
   }, 'withering');
   for (const a of [pl, juni]) { a.p.letGo(); a.p.gaze = null; }
   g.off(run); g.spark.ash = 0; air.m.visible = false; flat(0, 0, 0, 0); U.uClear.value = 1; g.spark.set(.48); B.waste(); g.sky.set('ashen'); M.scale.setScalar(1); g.dread = g.rumble = 0;
@@ -158,7 +177,18 @@ export async function greyHill(g) {
     g.audio.play('barren', 'A'); g.audio.level(.9, .1); sp = 12.5; const near = (f, r, h, ly = -.1) => (p, l) => { const a = P.J.head.getWorldPosition(V()), e = Q.J.head.getWorldPosition(V()); a.lerp(e, .5); p.copy(a).addScaledVector(A.F, f).addScaledVector(A.R, r).add(V(0, h, 0)); l.copy(a).add(V(0, ly, 0)); };
     g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 9)); p.copy(o.pos).addScaledVector(A.F, lerp(-24, -17, e)).addScaledVector(A.R, lerp(13, 7, e)).add(V(0, lerp(15, 9, e), 0)); l.copy(o.pos).addScaledVector(A.F, 34).add(V(0, lerp(-16, -12, e), 0)); }, 60, tall() ? 66 : 54, tall() ? 62 : 50); g.fade(0, 2.2); await gate(6.2);
     // One of them has never seen anything like it
-    g.camFn(near(4.4, 1.9, .34), 60, tall() ? 40 : 31, tall() ? 36 : 28); P.gaze = () => o.pos.clone().addScaledVector(A.F, 12).addScaledVector(A.R, -12).add(V(0, -14, 0)); Q.gaze = () => o.pos.clone().addScaledVector(A.F, 20).add(V(0, -6, 0)); await gate(1.5); await g.say('Tansy', 'I don’t recognise ANYTHING.', 'worry'); await gate(1.5); await g.say('Juniper', 'I do.', 'low'); P.gaze = () => Q.J.head.getWorldPosition(V()); await gate(2.3); P.gaze = () => spot; P.setFace('wow'); await gate(.9);
+    g.camFn(near(4.4, 1.9, .34), 60, tall() ? 40 : 31, tall() ? 36 : 28); P.gaze = () => o.pos.clone().addScaledVector(A.F, 12).addScaledVector(A.R, -12).add(V(0, -14, 0)); Q.gaze = () => o.pos.clone().addScaledVector(A.F, 20).add(V(0, -6, 0)); await gate(1.5); await g.say('Tansy', 'I don’t recognise ANYTHING.', 'worry'); await gate(1.5); await g.say('Juniper', 'I do.', 'low');
+    await gate(2.3);
+    Q.gaze = () => P.J.head.getWorldPosition(V());
+    g.camFn(near(3.5, -1.7, .18), 16, tall() ? 43 : 36, tall() ? 40 : 34);
+    await g.say('Juniper', 'You’ve gone quiet.', 'worry');
+    await gate(.7);
+    await g.say('Tansy', 'I’m only tired.', 'low');
+    P.gaze = () => Q.J.head.getWorldPosition(V());
+    await gate(1.2);
+    await g.say('Juniper', '…That’s what I used to say.', 'tender');
+    await gate(1.25);
+    P.gaze = () => spot; P.setFace('wow'); await gate(.9);
     const point = V(), direction = V(), extend = g.t;
     P.reach('R', () => {
       const k = smooth(.06, .58, g.t - extend);
@@ -194,7 +224,9 @@ export async function greyHill(g) {
     osk.wake = osk.wk = .76; osk.mood = 'tender'; osk.lookAt = false; const face = () => last.face(V()); P.gaze = Q.gaze = face; P.setFace('wow'); Q.setFace('soft'); g.audio.play('barren', 'B'); g.audio.level(.8, 1);
     // Everything that is left, all of it, in one picture
     g.shot(at(1.05, .16, .46), at(0, 0, .22), at(.84, .10, .40), at(0, 0, .24), 7, ease.io, 40, 34); g.cam.shot.low = 1; cupDaisy(P, face, n, w, g); await gate(2.4); g.say('Tansy', 'Hello.', 'tender'); await gate(3.0); g.hush();
-    g.shot(at(2.5, .24, 1.20), at(-.1, 0, .56), at(2.15, .17, 1.10), at(-.1, 0, .58), 16, ease.io, tall() ? 50 : 40, tall() ? 47 : 36); g.cam.shot.low = 1; await gate(.8); await g.say('Tansy', 'Why didn’t this one go?', 'worry'); await gate(1.2); Q.gaze = at(.35, -.1, .05); await gate(1.0); await g.say('Juniper', 'It’s where we always sit.', 'soft'); P.gaze = () => Q.J.head.getWorldPosition(V()); await gate(2.2); P.gaze = face; await g.say('Tansy', 'Shall we take it with us? Where it’s safe?', 'worry'); Q.gaze = face; await gate(.8);
+    g.shot(at(2.5, .24, 1.20), at(-.1, 0, .56), at(2.15, .17, 1.10), at(-.1, 0, .58), 16, ease.io, tall() ? 50 : 40, tall() ? 47 : 36); g.cam.shot.low = 1; await gate(.8); await g.say('Tansy', 'Why didn’t this one go?', 'worry'); await gate(1.2); Q.gaze = at(.35, -.1, .05); await gate(1.0); await g.say('Juniper', 'It’s where we always sit.', 'soft'); P.gaze = () => Q.J.head.getWorldPosition(V()); await gate(2.2); await keptDaisy(g, at, n, w, face);
+    g.shot(at(1.74, .36, .87), at(.06, -.05, .52), at(1.69, .31, .83), at(.05, -.07, .48), 5);
+    await g.say('Tansy', 'Shall we take it with us? Where it’s safe?', 'worry'); Q.gaze = face; await gate(.8);
     osk.wake = .48;
     g.shot(at(1.38, -1.70, .87), at(.04, .12, .46), at(1.21, -1.52, .80), at(.04, .12, .47), 14, ease.io, 40, 35); g.cam.shot.low = 1; await g.say('Juniper', 'No. Let it be. It’s working ever so hard.', 'tender');
     P.letGo(); pl.st = { add: { sx: .11 }, over: { aL: .23, aR: .31, fL: .61, fR: .52 } };

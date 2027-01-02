@@ -32,19 +32,25 @@ export async function riseFromTwirl(g, pl) {
 }
 
 // One big daisy with a pink blush, long enough in the stem to hold
-export function flower() {
-  const stalk = tube([V(0, 0, 0), V(.012, .16, 0), V(0, .30, .01)], .006, '#527d32', 8, 5);
+export function flower(pressed = false) {
+  const stem = pressed
+    ? [V(.057, .273, -.012), V(.023, .154, -.01), V(.012, .165, 0), V(0, .30, .01)]
+    : [V(0, 0, 0), V(.012, .16, 0), V(0, .30, .01)];
+  const stalk = tube(stem, .006, '#527d32', 8, 5);
   const petals = [], blush = col('#dc739b');
   for (let r = 0; r < 2; r++) for (let i = 0; i < 13; i++) {
     const petal = new THREE.SphereGeometry(.024, 7, 5);
     petal.scale(.62, .14, 1.55);
     paint(petal, '#eee2d7', (c, x, y, z) => c.lerp(blush, smooth(-.01, .035, z) * .88));
-    petal.translate(0, 0, .046).rotateX(r ? -.55 : -.16).rotateY(i / 13 * TAU + r * .24);
+    // Two layers of petals have been pressed together inside her coat.
+    const tilt = pressed ? (i % 4 === 1 ? .37 : -.09 * r) : (r ? -.55 : -.16);
+    petal.translate(0, 0, .046).rotateX(tilt).rotateY(i / 13 * TAU + r * .24);
+    if (pressed) petal.scale(.76, .8, .94);
     petals.push(petal.translate(0, r * .004, 0));
   }
   petals.push(place(ball(.021, '#dc8b26', 12, 8), 0, .01, 0, 0, 0, 0, 1, .7, 1));
   // Tilt the flower on the stem so the petals read in profile.
-  const head = merge(petals).rotateZ(-.87).translate(0, .30, .01);
+  const head = merge(petals).rotateZ(pressed ? -1.21 : -.87).translate(0, .30, .01);
   const m = new THREE.Group();
   m.add(mesh(merge([stalk, head]), plainMat));
   return m;
@@ -220,12 +226,12 @@ export async function cheer(g, Y) {
     const low = V(1.32, Y + .23, 7.155), offer = V(1.30, Y + .30, 7.065);
     const take = offer.clone().addScaledVector(upper.clone().sub(base), fl.scale.x);
     const admire = V(1.33, Y + .29, 7.008);
-    const start = V(1.35, Y + .14, 6.96), end = V(1.44, seat.y + .10, 6.81);
+    const start = V(1.35, Y + .14, 6.96), pocket = V();
     const target = low.clone(), receive = start.clone(), a = V(), b = V(), stem = V();
     Object.assign(carry, { p: target, n: V(1, 0, 0), f: V(0, .18, -1) });
     P.hw.R = 1;
     const fingers = V(0, .25, 1);
-    let t = 0, lower = 0, taking = null, placing = false;
+    let t = 0, tuck = 0, taking = null;
     const look = V(offer.x, offer.y + .26, offer.z);
     J.gaze = P.gaze = look;
     const move = g.each(dt => {
@@ -239,13 +245,19 @@ export async function cheer(g, Y) {
       receive.lerpVectors(start, take, smooth(1.10, 1.65, t));
       receive.z = lerp(start.z, take.z, smooth(1.48, 1.84, t));
       receive.lerp(admire, draw);
-      if (placing) lower += dt;
-      const lay = smooth(.08, 1.46, lower);
-      receive.lerp(end, lay);
-      receive.x += .07 * Math.sin(Math.PI * lay);
-      fingers.y = lerp(.25, -1.7, lay);
-      if (taking) taking.curl = close * (1 - smooth(1.45, 1.63, lower));
-      fl.rotation.set(-.40 * (1 - lift) + .18 * draw * (1 - lay), -Math.PI * lay, -.14 * (1 - lift) - .18 * draw - 1.32 * lay, 'ZXY');
+      if (tuck) tuck += dt;
+      const turn = smooth(.06, .83, tuck), slip = smooth(.67, 1.67, tuck);
+      if (tuck) {
+        // Her left hand finds the opening just under the strap. Keep the
+        // stem above her knee until she has turned it toward the lining.
+        J.J.chest.localToWorld(pocket.set(-.112, .118 - .134 * slip, -.126 - .04 * (1 - slip)));
+        receive.lerp(pocket, turn);
+        receive.x += .035 * Math.sin(Math.PI * turn);
+        fingers.set(-.7 * turn, .25 + .30 * turn - .68 * slip, 1 - .68 * turn);
+        taking.n.set(1 - .48 * turn, 0, .85 * turn);
+      }
+      if (taking) taking.curl = close * (1 - .86 * smooth(1.40, 1.78, tuck));
+      fl.rotation.set(-.40 * (1 - lift) + .18 * draw + .40 * turn, .58 * turn, -.14 * (1 - lift) - .18 * draw + .12 * turn, 'ZXY');
       // Both palms hold separate points on one stem during the exchange.
       // Move the pivot only while both hands are still closed.
       grip(P, 'R', a);
@@ -274,23 +286,24 @@ export async function cheer(g, Y) {
     g.spark.to(.84, 2);
     pl.to(V(1.2, 12, 9.7), 3.2);
     await g.wait(.55);
-    // Juniper turns the bloom over the stone before she opens her hand.
+    // Once Tansy turns away, Juniper keeps the daisy. In the valley
+    // she draws it from the same side of her coat, a little the worse for wear.
     J.gaze = look;
-    placing = true;
-    g.shot(V(2.25, Y + .54, 8.02), V(1.33, Y + .30, 6.83), V(2.05, Y + .47, 7.92), V(1.34, Y + .22, 6.83), 2.9, ease.io, 45, 44);
+    tuck = .001;
+    g.shot(V(1.48, Y + .47, 8.15), V(1.22, Y + .30, 6.86), V(1.63, Y + .41, 8.03), V(1.22, Y + .26, 6.86), 1.7, ease.io, 40, 39);
     g.cam.shot.low = true;
-    await g.wait(1.66);
+    await g.wait(1.38);
+    // Follow her eyes as the flower slips below frame, then ease out
+    // again to her palm resting over the pocket.
+    g.shot(V(1.52, Y + .52, 7.51), V(1.15, Y + .49, 6.77), V(1.65, Y + .48, 7.82), V(1.18, Y + .26, 6.8), 1.23, ease.io, 30, 39);
+    fl.visible = false;
+    await g.wait(.41);
     g.off(move);
+    J.gaze = pocket;
+    await g.wait(1.06);
     J.letGo('L');
-    const from = fl.position.clone(), rest = V(1.27, seat.y + .005, 6.80);
-    let fall = 0;
-    const settle = g.each(dt => { fall += dt; fl.position.lerpVectors(from, rest, Math.min(1, (fall / .14) ** 2)); });
-    await g.wait(.18);
-    g.off(settle);
-    fl.position.copy(rest);
-    fl.rotation.set(0, -Math.PI, -1.50, 'ZXY');
-    await g.wait(.9);
     J.gaze = null;
+    await g.wait(.7);
     if (g.skipping) { P.clearReach(); J.clearReach(); }
   }, 'flower');
   n = 2; const spot = V(1.2, 12, 9.75); g.cam.behind(Math.PI, .2); task('do the twirly dance', spot.clone().setY(12.9)); pl.put(1.3, null, 8.3, Math.PI); await g.press_('Do the twirly dance', spot, 1.6);

@@ -38,7 +38,7 @@ export async function soar(g) {
   const sea = m => at[33] + m / LEN, nw = g.newt, pass = morrowPass(g, S, A, at[33] * LEN);
   const NN = V(), shoal = new Shoal(g), wl2 = () => g.water.lv(nw.x, nw.z), mh = () => nw.local(0, 1.9, -6.6, V());
   const swim = () => { const q = c.getPointAt(Math.min(1, S.u + 30 / LEN)), l = c.getTangentAt(Math.min(1, S.u + 30 / LEN)), n = hyp(l.x, l.z), fx = l.x / n, fz = l.z / n; g.ferry.root.visible = true; g.ferry.root.position.set(q.x + fz * 5, wl - DRAFT, q.z - fx * 5); g.ferry.root.rotation.set(0, Math.atan2(-fx, -fz), 0); nw.begin('swim', 18); for (let i = 0; i < 6; i++) nw.step(1 / 60, { x: 0, y: 1, v: 18 });
-    nw.auto = pass; shoal.start(() => ({ x: nw.x, z: nw.z, yaw: Math.atan2(-A.F.x, -A.F.z), sp: S.v })); };
+    nw.auto = pass; shoal.start(() => ({ x: nw.x, z: nw.z, yaw: Math.atan2(-A.F.x, -A.F.z), sp: S.v, metres: S.s - at[33] * LEN })); };
   const over = () => { pass.launch(); g.audio.s('morrow', { v: .7 }); shoal.burst(7, 2.6); let wet = 0; const f = g.each(dt => { const s = nw.y; if (s > 6 && Math.random() < dt * 60) { const p = nw.local(rnd(-3, 3), .2, rnd(-6, 8), V()); g.fx.add(p, V(A.F.x * S.v, nw.vy * .3, A.F.z * S.v), 1.3, rnd(.05, .11), [1.5, 1.4, 1.2, .95], -9, .05); } if (!wet && s > 9) { wet = 1; } if (!nw.air && !nw.skim && wet) { g.off(f); shoal.burst(12, 4.2, .35); } }); };
   const hello = () => { pass.greet(); shoal.burst(8, 3); shoal.visit(() => o.pos, 30, 8.6); };
   // A whale, all the way out
@@ -88,12 +88,15 @@ export async function soar(g) {
     [at[28] + .012, (k, e) => { put(lerp(-18, -13, e), lerp(-6, -9, e), lerp(6, 8, e), 30, 0, 0); L1.lerp(BI, .6); }, 58, 56],
     [at[30], (k, e) => put(lerp(-9.5, -11, e), lerp(0, 0, e), lerp(5.4, 7.4, e), 22, 0, lerp(-2, -15, e)), 62, 78], // and off the edge
     [sea(-24), (k, e) => put(lerp(-15, -11, e), lerp(9, 4, e), lerp(6, 5.4, e), 18, lerp(-3, -4, e), lerp(-7, -9, e)), 62, 58], // the sea, and who should be in it
+    // Skim just above the swell with the first fish, then pull back to reveal the whole school.
+    [sea(9), (k, e) => mor(lerp(3.1, 5.6, e), lerp(-10.3, -12.4, e), lerp(1.18, 2.52, e),
+      lerp(1.4, 2.6, k), lerp(-6.95, -5.9, e), .74 + 1.56 * Math.sin(k * 2.85)), 49, 56],
     [sea(62), (k, e) => mor(lerp(12.5, 9.5, e), lerp(-4.4, -1.6, e), lerp(1.5, 2.1, e), -1, lerp(1, .6, e), lerp(2.5, 3.1, e)), 54, 50], // all of them at once, coming straight at you
     [sea(120), (k, e) => put(lerp(15, 13, e), lerp(3.4, .6, e), lerp(-3.6, -2.8, e), 1, lerp(-2, 1, e), lerp(1.2, 7.8, e)), 66, 73], // over the top
-    [sea(163), (k, e) => near(lerp(3.6, 3.2, e), lerp(-2.7, -2.0, e), lerp(.2, .05, e), .05), 50, 46], // dripped on
+    [sea(169), (k, e) => near(lerp(3.6, 3.2, e), lerp(-2.7, -2.0, e), lerp(.2, .05, e), .05), 50, 46], // dripped on
     [sea(184), (k, e) => put(lerp(-14, -11, e), lerp(-5, -8, e), lerp(4.2, 5, e), 16, 7, -5.5), 58, 56], // down on the other side
     [sea(222), (k, e) => mor(lerp(8, 9.5, e), lerp(8.5, 7, e), lerp(1.5, 3.4, e), 0, -3, lerp(1.6, 5.4, e)), 60, 58], // and up
-    [sea(243), (k, e) => { osk.snout(-1.6, 0, P1, NN); P1.y += .1; L1.copy(P1).addScaledVector(A.R, tall() ? .12 : .5).addScaledVector(U3, tall() ? .35 : .25); P1.addScaledVector(A.F, lerp(6.2, 5.0, e) * (tall() ? 1.22 : 1)).addScaledVector(A.R, lerp(-1.3, -.4, e)).addScaledVector(U3, lerp(1.5, 1.9, e)); }, 46, 41], // nose to nose
+    [sea(243), (k, e) => { osk.snout(-1.6, 0, P1, NN); P1.y += .1; L1.copy(P1).addScaledVector(A.R, tall() ? .12 : .5).addScaledVector(U3, tall() ? .35 : .25); P1.addScaledVector(A.F, lerp(6.2, 5.0, e) * (tall() ? 1.22 : 1)).addScaledVector(A.R, lerp(-1.3, -.4, e)).addScaledVector(U3, lerp(1.5, 1.9, e)); }, 46, 41], // a call and an answer
     [sea(270), (k, e) => put(lerp(-12, -17, e), lerp(-8, -12, e), lerp(5, 8, e), 20, 10, -6), 58, 58], // and down again, with everybody
     [sea(333), (k, e) => mor(lerp(13, 17, e), lerp(9, 7, e), lerp(1.5, 2.3, e), -2, -4, lerp(4.2, 6.2, e)), 58, 60], // as far as the lamp
     [at[38], (k, e) => tall() ? put(lerp(-20, -24, e), lerp(3, 5, e), lerp(6, 9, e), 24, lerp(.5, 2.5, e), lerp(4, 1, e)) : put(lerp(-20, -26, e), lerp(8, 15, e), lerp(6, 10, e), 30, lerp(0, 8, e), lerp(5, 2, e)), 54, 56], // round the lamp
@@ -112,11 +115,11 @@ export async function soar(g) {
   // The tune knows where they are, more or less
   const cues = [[at[3], 'W'], [at[14], 'R'], [at[22], 'K'], [at[30], 'X'], [at[42], 'Z']]; let ci = 0; const band = g.each(() => { if (ci < cues.length && S.u >= cues[ci][0]) g.audio.play('soar', cues[ci++][1]); });
   await g.scene_(async () => {
-    // Where to?
+    // One last deadline from Gran
     for (const a of [pl, juni]) a.p.setFace('happy'); g.audio.play('soar', 'L'); g.audio.level(.8, .1); { const gp = g.at(pts[0].x - 4.2, pts[0].z + 1.4); gran.p.root.visible = true; gran.held = false; gran.st = {}; gran.goal = null; gran.pose = 'idle'; gran.put(gp.x, null, gp.z, yawTo(gp, pts[0])); gran.p.setFace('joy'); gran.p.gaze = null; }
-    g.shot(V(), V(), V(), V(), 1, ease.io, 44, 40); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 9)); near(lerp(4.0, 3.3, e), lerp(2.2, 1.5, e), lerp(.5, .15, e), -.1); p.copy(P1); l.copy(L1); }, 60, 46, 40); g.cam.shot.low = 1; await g.wait(.1); g.fade(0, 1.4); await g.wait(1.9); await g.say('Juniper', 'Where to?', 'happy'); await g.wait(.7); P.setFace('soft'); await g.wait(.7); await g.say('Tansy', 'Nowhere.', 'happy'); await g.wait(.6); Q.setFace('laugh'); await g.say('Juniper', 'Oh, GOOD. I know the way.', 'laugh'); gran.pose = 'wave'; g.shot(o.pos.clone().addScaledVector(A.F, -9).addScaledVector(A.R, -7).add(V(0, 2.4, 0)), o.pos.clone().addScaledVector(A.R, -1).add(V(0, 2.2, 0)), o.pos.clone().addScaledVector(A.F, -10).addScaledVector(A.R, -7.4).add(V(0, 2.6, 0)), o.pos.clone().addScaledVector(A.R, -1).add(V(0, 2.2, 0)), 5, ease.io, 50, 48); g.say('Gran', 'Back by breakfast!', 'joy'); await g.wait(1.9); g.hush(); osk.play?.('shake', { d: 1 }); g.oskV?.('joy', { v: 1 }); await g.wait(.9);
+    g.shot(V(), V(), V(), V(), 1, ease.io, 44, 40); g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 9)); near(lerp(4.0, 3.3, e), lerp(2.2, 1.5, e), lerp(.5, .15, e), -.1); p.copy(P1); l.copy(L1); }, 60, 46, 40); g.cam.shot.low = 1; await g.wait(.1); g.fade(0, 1.4); await g.wait(1.9); gran.pose = 'wave'; g.shot(o.pos.clone().addScaledVector(A.F, -9).addScaledVector(A.R, -7).add(V(0, 2.4, 0)), o.pos.clone().addScaledVector(A.R, -1).add(V(0, 2.2, 0)), o.pos.clone().addScaledVector(A.F, -10).addScaledVector(A.R, -7.4).add(V(0, 2.6, 0)), o.pos.clone().addScaledVector(A.R, -1).add(V(0, 2.2, 0)), 5, ease.io, 50, 48); g.say('Gran', 'Back by breakfast!', 'joy'); await g.wait(1.9); g.hush(); osk.play?.('shake', { d: 1 }); g.oskV?.('joy', { v: 1 }); await g.wait(.9);
     g.ui.bars(false); g.ui.solo(true); document.getElementById('skip').hidden = false; S.go = true; g.sky.to('glory', 7); g.audio.level(1.15, 1.5); P.setFace('joy'); Q.setFace('joy'); g.camFn(shot, 1e5, 52, 52); g.cam.shot.low = 1; g.later(.3, () => g.audio.s('grass')); g.fx.burst(o.pos.clone().add(V(0, .5, 0)), 40, [1.6, 1, .4], 4, .08);
-    await g.until(() => g.skipping || S.orb); if (g.skipping) { S.s = LEN; S.u = 1; S.moth = 1; S.mk = 1; pl.whirl = null; while (li < L.length) li++; ci = cues.length; g.sky.set('glory'); g.audio.play('soar', 'Z'); pass.finish(); shoal.stop(); P.gaze = Q.gaze = null; }
+    await g.until(() => g.skipping || S.orb); if (g.skipping) { S.s = LEN; S.u = 1; S.moth = 1; S.mk = 1; pl.whirl = null; while (li < L.length) li++; ci = cues.length; g.sky.set('glory'); g.audio.play('soar', 'Z'); pass.finish(); shoal.stop(true); P.gaze = Q.gaze = null; }
   }, 'breakfast');
   // And once more, a long way up, with somebody else
   const sky = await mantas(g, { S, A, ORB, rays, near, put, tall, face, P1, L1, FM, court });

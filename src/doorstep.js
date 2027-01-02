@@ -1,11 +1,11 @@
 // One wet Tuesday. It is one of the other ones. There is no music, and nothing to be done about it. Somebody has opened the big door and put the old quilt down
 // in front of it, and is sitting there watching it rain. Their shoes are outside on the step, because that is where shoes go
 import * as THREE from 'three';
-import { U, mesh, merge, place, paint, outline, toon } from './gfx.js';
+import { U, mesh, merge, place, paint, outline, toon, glowSprite, tex } from './gfx.js';
 import { V, lerp, ease, TAU, clamp, damp, smooth } from './util.js';
 import { DoorstepFrog } from './pond.js';
 import { flower } from './home.js';
-import { emptyShoes } from './people.js';
+import { emptyShoes, handLantern } from './people.js';
 import { limber, shuffle, sink, scoot, curl } from './settle.js';
 const R = Math.random, puff = (w, h, d, c) => { const g = new THREE.SphereGeometry(1, 16, 10), p = g.attributes.position, s = (x, e) => Math.sign(x) * Math.abs(x) ** e; for (let i = 0; i < p.count; i++) p.setXYZ(i, s(p.getX(i), .34) * w / 2, s(p.getY(i), .7) * h / 2, s(p.getZ(i), .34) * d / 2); g.computeVertexNormals(); return paint(g, c); };
 const PATCH = ['#6f8fa8', '#e9d9b8', '#c0685a', '#8fa27c', '#d9a860', '#56708f', '#e6c3b4', '#7b8f86'];
@@ -162,6 +162,65 @@ export async function frogVisit(g, dy, shoe, fr = visitor(g, dy, shoe)) {
   fr.finish();
 }
 
+// Gran's lamp. Take the long way round so neither the lamp nor Tansy's
+// trailing foot passes through Juniper. The light stays for the whole visit.
+export async function leaveLamp(g, lamp, floor) {
+  const { pl } = g, P = pl.p, at = (x, y, z) => V(x, floor + y, z);
+  const low = (...args) => { g.shot(...args); g.cam.shot.low = 1; };
+  const narrow = g.gfx.cam.aspect < .85;
+  low(at(3.7, 1.42, 1.3), at(1.16, .60, 2.48), at(3.72, 1.21, 2.17), at(1.93, .56, 3.11), 3.7, ease.io, narrow ? 68 : 54, narrow ? 62 : 46);
+  await pl.to(at(2.29, 0, 2.36), 1.13);
+  await pl.to(at(2.32, 0, 3.27), .87);
+  pl.yawT = Math.PI; P.gaze = at(2.05, .17, 3.42);
+  await g.wait(.42);
+  low(at(1.84, .68, 5.05), at(1.86, .52, 3.38), at(1.98, .37, 4.47), at(2.02, .27, 3.42), 2.6, ease.io, narrow ? 56 : 46, narrow ? 46 : 34);
+
+  const L = limber(g, pl);
+  // Start in the walking carry. Keep the first knee inside the arc of
+  // the descending lamp, lean onto the other one and straighten the wrist.
+  Object.assign(pl.st.over, { aR: .70, aRy: -.12, aRz: .36, fR: .78, uR: .04, wR: -.20 });
+  Object.assign(L.S.half, { lRz: .012 });
+  Object.assign(L.S.kneel, { sx: .51, nx: -.20, sz: -.22 });
+  const start = P.palm('R'), palm = start.clone();
+  const foot = .1275 * P.s, wrist = .0085 * P.o.HR / .13 * 1.04 * P.s;
+  const end = at(2.045, foot + .19 * P.s + wrist + .0018, 3.418);
+  P.reach('R', () => palm, { n: V(0, 1, 0), f: V(0, 0, 1), rate: 6, back: 4 });
+  let t = 0;
+  const lower = g.each(dt => {
+    const k = smooth(.06, 1.48, t += dt), arc = Math.sin(k * Math.PI);
+    palm.lerpVectors(start, end, k);
+    palm.y += .056 * arc; palm.x -= .052 * arc;
+  });
+  await L.go('half', .8, { pos: at(2.32, 0, 3.18), yaw: Math.PI });
+  await L.go('kneel', .56);
+  await g.wait(.18);
+  g.off(lower);
+  // The handle is still in her fingers as the brass foot meets the boards.
+  // Explicit final transform also covers skipping directly to the quilt.
+  g.scene.add(lamp);
+  lamp.scale.setScalar(P.s);
+  lamp.rotation.set(0, P.lampYaw ?? Math.PI, 0);
+  lamp.position.set(end.x, floor + foot, 3.42);
+  g.audio.s('pat', { v: .23 });
+  await g.wait(.18);
+  t = 0;
+  const lift = g.each(dt => {
+    const k = smooth(0, .44, t += dt);
+    palm.set(end.x + .108 * k, end.y + .122 * k, end.z - .069 * k);
+  });
+  await g.wait(.48);
+  g.off(lift);
+  P.gaze = () => g.juni.p.J.head.getWorldPosition(V());
+  low(at(1.92, .63, 5.36), at(1.86, .48, 3.28), at(1.51, .78, 5.56), at(1.53, .52, 3.28), 5, ease.io, narrow ? 61 : 43, narrow ? 55 : 38);
+  await L.go('half', .58);
+  P.letGo('R');
+  await L.go('stand', .82);
+  pl.held = false; pl.pose = 'idle'; pl.st = {};
+  await pl.to(at(1.57, 0, 2.25), .92);
+  pl.face(g.juni.pos);
+  await g.wait(.61);
+}
+
 export async function wetTuesday(g) {
   const { pl, juni, gran } = g, P = pl.p, Q = juni.p, S = g.audio; g.cut = true; g.ui.hud(false); g.ui.goal(); g.stg.set(2); g.sky.set('rain'); g.b.grey(true); S.level(0, .5); S.full(1); g.spark.set(.56); Q.glad = .25; g.jRide = false; g.oskScript = false; pl.setMode('foot'); pl.brolly = false; g.putOsk(9, 12, 22, 0, 'sleep'); gran.p.root.visible = false;
   for (const a of [pl, juni]) { a.p.root.visible = true; a.held = true; a.goal = null; a.auto = null; a.p.letGo(); a.p.stop(); a.p.gaze = null; a.st = {}; a.p.barefoot(true); g.soak.force(a.p, 0); } g.soak.snap = 3;
@@ -175,11 +234,30 @@ export async function wetTuesday(g) {
   let dt0 = 0; g.each(dt => { dt0 += dt * 20; while (dt0 > 1) { dt0--; const i = Math.floor(R() * 17); g.soak.dp.add(V(-.9 + i * .28 + (R() - .5) * .03, dy + 2.62, 6.62 + (R() - .5) * .05), V(0, -.3, 0), .012 + R() * .012, 12.03, 1.3); } });
   // And somebody small who is having a lovely day
   const fr = visitor(g, dy, red[0]);
+  const lamp = g.add(handLantern()), light = V();
+  lamp.name = 'tuesday-lamp';
+  lamp.add(glowSprite('#ffb660', 1.12, .46));
+  P.J.handR.add(lamp);
+  // The pool of light tightens on the floor as the lamp comes down.
+  const pool = g.add(mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+    map: tex.glow, color: 0xffa447, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+  }), false, false));
+  pool.rotation.x = -Math.PI / 2;
+  const shine = g.each(() => {
+    lamp.getWorldPosition(light);
+    U.uLamp.value.set(light.x, light.y, light.z, .58);
+    const high = smooth(.13, .56, light.y - fy);
+    pool.position.set(light.x, fy + .002, light.z);
+    pool.scale.setScalar(1.25 + .76 * high);
+    pool.material.opacity = .43 - .32 * high;
+  });
   g.fade(1, .01); await g.ui.card('', 'One wet Tuesday', '', 2.4, s => g.wait(s));
   await g.scene_(async () => {
+    pl.held = false;
     sit(juni, J0); Q.gaze = out; Q.setFace('empty'); pl.put(-.75, fy, .45, -2.4); pl.pos.y = g.phys.floor(-.75, 13.4, .45).y; pl.yaw = pl.yawT = -2.4; P.setFace('calm'); g.fade(0, 2.2); g.shot(V(.30, fy + 1.52, .35), F(.12, .62, 1.6), V(.52, fy + 1.36, .75), F(.12, .60, 1.6), 11, ease.io, 54, 50); await g.wait(4.8);
     // Tansy, who has been looking for her
-    pl.to(V(.34, 0, 1.72), 1.3); P.gaze = jh(); await g.wait(2.0); g.shot(V(.98, fy + 1.06, 3.02), V(.34, fy + .74, 1.7), V(.90, fy + 1.04, 2.90), V(.34, fy + .76, 1.7), 7, ease.io, 42, 38); P.setFace('worry'); await g.wait(2.4); P.setFace('tender'); await g.wait(1.4);
+    pl.to(V(.34, fy, 1.72), 1.3); P.gaze = jh(); await g.wait(2.0); g.shot(V(.98, fy + 1.06, 3.02), V(.34, fy + .74, 1.7), V(.90, fy + 1.04, 2.90), V(.34, fy + .76, 1.7), 7, ease.io, 42, 38); P.setFace('worry'); await g.wait(2.4); P.setFace('tender'); await g.wait(1.4);
+    await leaveLamp(g, lamp, fy);
   }, 'tuesday');
   const seated = () => { pl.held = true; pl.pose = 'sit'; };
   pl.held = true; sit(juni, J0); Q.setFace('empty'); Q.gaze = out; P.setFace('tender'); g.goal('', '', null, ''); await g.only('Sit with her', [V(.10, fy + 1.34, .62), F(.10, .58, .9), V(.30, fy + 1.28, .85), F(.10, .58, .9), 50, 18]);
@@ -238,6 +316,7 @@ export async function wetTuesday(g) {
     // It is only a breath. But it is a laugh
     g.shot(F(-.12, .72, 1.20), F(.06, .58, 0), F(-.08, .70, 1.10), F(.06, .58, 0), 12, ease.io, 43, 39); await g.wait(.5); Q.setFace('soft'); S.s('breath', { v: .7 }); await g.wait(.35); Q.setFace('happy'); await g.wait(1.0); P.gaze = jh(); P.setFace('tender'); await g.wait(1.4); P.gaze = out; Q.gaze = out; await g.wait(3.4); await g.fade(1, 2.4);
   }, 'stay');
+  g.off(shine); g.drop(pool); g.drop(lamp); U.uLamp.value.set(0, -999, 0, 0);
   for (const a of [pl, juni]) { a.held = false; a.pose = 'idle'; a.st = {}; a.p.gaze = null; a.p.barefoot(false); g.soak.w.find(q => q.p === a.p).to = null; } g.b.grey(false); g.cut = true; g.ui.hud(false);
 }
-void U; void TAU;
+void TAU;

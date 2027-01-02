@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { U, GLSL } from './gfx.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { V, clamp, lerp, ease } from './util.js';
+import { V, clamp, lerp, ease, rng } from './util.js';
 const col = c => new THREE.Color(c);
 const KEY = 'tansy-moments-1', SC = 4000, AREA = new WeakMap(), A = V(), B = V(), C = V(), P = V();
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 4096) s += String.fromCharCode(...u8.subarray(i, i + 4096)); return btoa(s); }, un64 = s => {
@@ -75,10 +75,42 @@ function* open(m) {
   else { const q = new Int16Array(un64(m.p).buffer), c = un64(m.k); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = q[i * 3 + k] / SC; put(i, [0, 1, 2].map(k => (c[i * 3 + k] / 255) ** 2.2)); } }
   return { n, pos, cl, sz };
 }
-// Bind each grain to the nearest three motion samples. Work in small batches
-// during the quiet opening, so the reveal doesn't start with a frame hitch.
+// Each firefly carries one real, moving point. The three views and face
+// close-ups overlap heavily. Pick one point per patch from the watching
+// side, retaining its real depth. A little variation breaks up the grid.
+function* fireflies(data, bounds, random) {
+  if (!bounds || data.n < 2400) return data;
+  const [x, y, , width, height] = bounds, grid = 64, step = Math.max(width, height) / (grid - 1);
+  const cells = new Int32Array(grid * grid).fill(-1);
+  const depth = new Float32Array(cells.length).fill(Infinity);
+  let n = 0;
+  for (let i = 0; i < data.n; i++) {
+    if (i % 1024 === 0) yield;
+    const px = (data.pos[i * 3] - x) / step, py = (data.pos[i * 3 + 1] - y) / step;
+    const row = Math.round(py), cell = Math.floor(px + .25 + .5 * (row % 2)) + grid * row;
+    const z = data.pos[i * 3 + 2] + step * random() * .45;
+    if (z < depth[cell]) {
+      if (cells[cell] < 0) n++;
+      depth[cell] = z;
+      cells[cell] = i;
+    }
+  }
+  const pos = new Float32Array(n * 3), cl = new Float32Array(n * 3), sz = new Float32Array(n);
+  let j = 0;
+  for (const i of cells) if (i >= 0) {
+    for (let k = 0; k < 3; k++) {
+      pos[j * 3 + k] = data.pos[i * 3 + k];
+      cl[j * 3 + k] = data.cl[i * 3 + k];
+    }
+    sz[j++] = .90 + random() * .20;
+  }
+  return { n, pos, cl, sz, step };
+}
+
+// Bind only the chosen lights to the nearest three motion samples.
 export function* prepareMoment(m) {
-  const data = yield* open(m);
+  const random = rng(431 + m.n);
+  const data = yield* fireflies(yield* open(m), m.b, random);
   if (!(m.f > 5)) return data;
   const { n, pos } = data;
   data.random = new Float32Array(n * 4);
@@ -87,7 +119,7 @@ export function* prepareMoment(m) {
   const bi = data.bi = new Float32Array(n * 3), bw = data.bw = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     if (i % 192 === 0) yield;
-    for (let k = 0; k < 4; k++) data.random[i * 4 + k] = Math.random();
+    for (let k = 0; k < 4; k++) data.random[i * 4 + k] = random();
     let a = Infinity, b = Infinity, c = Infinity, ia = 0, ib = 0, ic = 0;
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
     for (let j = 0; j < m.m; j++) {
@@ -114,7 +146,7 @@ function complete(job) {
 export class Moment {
   constructor(g, m, at, yaw = 0, size = 1, sec = 5, prepared = null) {
     this.g = g; this.k = 0; this.sec = sec; this.want = 0; this.t = 0;
-    const { n, pos, cl, sz, bi, bw, random } = prepared?.data || complete(prepared?.job || prepareMoment(m));
+    const { n, pos, cl, sz, bi, bw, random, step } = prepared?.data || complete(prepared?.job || prepareMoment(m));
     const r = random || Float32Array.from({ length: n * 4 }, () => Math.random());
     if (bi) {
       this.M = m.m;
@@ -127,33 +159,53 @@ export class Moment {
     }
     // Big things and small things all have to fit in the same bit of dark: stood on the ground, in the middle, and never larger than this
     { const lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < pos.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k], pos[i]); hi[k] = Math.max(hi[k], pos[i]); } const c = [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]; for (let i = 0; i < pos.length; i++) pos[i] -= c[i % 3]; this.lim = Math.min(2.55 / (hi[1] - lo[1]), 3.9 / (hi[0] - lo[0]), 4.2 / (hi[2] - lo[2])); size = Math.min(size, this.lim); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aC', new THREE.BufferAttribute(cl, 3)); geo.setAttribute('aR', new THREE.BufferAttribute(r, 4)); geo.setAttribute('aS', new THREE.BufferAttribute(sz, 1)); if (bi) { geo.setAttribute('aN', new THREE.BufferAttribute(bi, 3)); geo.setAttribute('aW', new THREE.BufferAttribute(bw, 3)); } this.p0 = at.clone(); this.p1 = null; this.s0 = this.s1 = size; this.m = 0; this.u = { ...U, uK: { value: 0 }, uGo: { value: 0 }, uOp: { value: 1 }, uDot: { value: m.c * size }, uH: { value: 1 }, uSp: { value: 1 / size }, tM: { value: this.mt || null } }; geo.computeBoundingBox(); this.u.uH.value = Math.max(.2, geo.boundingBox.max.y); this.dot = m.c;
-    const o = this.o = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: this.u, defines: bi ? { MOVES: 1 } : {}, transparent: true, depthWrite: true, blending: THREE.NormalBlending, vertexShader: GLSL + `uniform float uK,uGo,uPH,uDot,uH,uSp;attribute vec3 aC;attribute vec4 aR;attribute float aS;varying vec3 vC;varying float a;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aC', new THREE.BufferAttribute(cl, 3)); geo.setAttribute('aR', new THREE.BufferAttribute(r, 4)); geo.setAttribute('aS', new THREE.BufferAttribute(sz, 1)); if (bi) { geo.setAttribute('aN', new THREE.BufferAttribute(bi, 3)); geo.setAttribute('aW', new THREE.BufferAttribute(bw, 3)); } this.s0 = size; this.fade = null; this.dot = (step || m.c) * 2.35; this.u = { ...U, uK: { value: 0 }, uGo: { value: 0 }, uOp: { value: 1 }, uDot: { value: this.dot * size }, uH: { value: 1 }, uSp: { value: 1 / size }, tM: { value: this.mt || null } }; geo.computeBoundingBox(); this.u.uH.value = Math.max(.2, geo.boundingBox.max.y);
+    const o = this.o = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: this.u, defines: bi ? { MOVES: 1 } : {}, transparent: true, depthWrite: false, blending: THREE.NormalBlending, vertexShader: GLSL + `uniform float uK,uGo,uPH,uDot,uH,uSp;attribute vec3 aC;attribute vec4 aR;attribute float aS;varying vec3 vC;varying float a;
       #ifdef MOVES
       uniform highp sampler2D tM; attribute vec3 aN,aW;
       #endif
       void main(){ float hy=clamp(position.y/uH,0.,1.);
-      // Lead with the low lights. Stagger the upper contours so a few
-      // points reach the silhouette well before the faces come into focus.
-      float delay=.23*hy+.24*aR.x;
-      float k=clamp((uK-delay)/.53,0.,1.);
-      float e=k*k*(3.-2.*k),set=smoothstep(.64,.98,uK),go=clamp(uGo*1.5-aR.y*.5,0.,1.); vec3 p=position; float w=aR.z*6.283;
+      // A few bright scouts rise from the grass. Close behind them a
+      // softer wave fills each contour, from the shoes up to the faces.
+      float w=6.283*aR.z, scout=step(.89,aR.y);
+      float mark=.235+.48*hy+.19*aR.x+.035*sin(6.*position.x/uH+hy*4.)-.105*scout;
+      float flight=.085+scout*(.13+.065*aR.w);
+      float k=clamp(1.+(uK-mark)/flight,0.,1.);
+      float e=k*k*(3.-2.*k), go=clamp(uGo*1.5-aR.y*.5,0.,1.);
+      vec3 p=position;
       #ifdef MOVES
       p+=aW.x*texelFetch(tM,ivec2(int(aN.x+.5),0),0).xyz+aW.y*texelFetch(tM,ivec2(int(aN.y+.5),0),0).xyz+aW.z*texelFetch(tM,ivec2(int(aN.z+.5),0),0).xyz;
       #else
       p.xz+=vec2(sin(uTime*1.1+hy*1.6),cos(uTime*.8+hy*1.2)*.6)*.030*hy*hy*uH; p.y+=sin(uTime*1.5)*.008*hy*uH;
       #endif
-      // To begin with it is only dust, hanging all across the dark with nothing to say. Then some of it starts to lean one way; it comes in from everywhere, in long slow arms, and for a while there is
-      // a shape in it that might be anybody
-      float R=1.1+sqrt(aR.w)*6.4; vec3 far=vec3(cos(w)*R,-.10+aR.y*4.1+.9*sin(w*2.+aR.x*9.),sin(w)*R*.52)*uSp; far+=vec3(sin(uTime*.23+aR.y*17.),.6*sin(uTime*.31+aR.x*23.),cos(uTime*.19+aR.w*19.))*.34*uSp; float s=(1.-e)*(.45+aR.x*.75); p+=(vec3(vn(vec2(aR.x*90.,uTime*.5)),vn(vec2(aR.y*90.,uTime*.45+7.)),vn(vec2(aR.z*90.,uTime*.5+3.)))-.5)*(1.-set)*.62*uSp; p=mix(far,p,e); p.xz=mat2(cos(s),-sin(s),sin(s),cos(s))*p.xz;
-      // A few never quite settle. They come away at the edges, drift up, and are drawn back in again
-      float loose=smoothstep(.955,1.,aR.x),cy=fract(uTime*(.10+.08*aR.w)+aR.w*7.),fl=vn(vec2(p.y*2.2-uTime*.5,p.x*1.7+aR.z*2.))-.5; p+=vec3(sin(uTime*1.3+aR.x*400.),cos(uTime*1.1+aR.y*50.),sin(uTime*.9+aR.z*60.))*(.0022+.03*(1.-e)); p+=loose*vec3(fl*.9*cy+.10*sin(w+cy*5.),cy*.62,.10*cos(w+cy*4.));
-      p.y+=go*go*(1.6+aR.w*2.4); p.xz+=vec2(sin(w+go*3.),cos(w+go*2.))*go*(.5+aR.x); vec4 v=viewMatrix*modelMatrix*vec4(p,1.);
-      // A slow breath of brightness goes up through them, and here and there one catches and flashes
-      float br=bump((fract(uTime*.16)*1.7-.35-hy)*4.6),fi=step(.986,aR.y)*pow(max(0.,sin(uTime*(1.6+aR.x*2.)+aR.z*40.)),18.),tw=.84+.16*sin(uTime*(2.+aR.x*3.)+aR.y*40.); vC=aC/(1.+.62*max(aC.r,max(aC.g,aC.b)))*1.12; vC=vC*(1.+.30*br+3.*fi)+vec3(1.,.82,.55)*(.018*br+.4*fi)*smoothstep(0.,.3,k); vC=mix(vec3(1.,.80,.50)*(.30+.55*aR.y*aR.y),vC,smoothstep(.45,1.,e)); a=smoothstep(0.,.16,uK-aR.y*.12)*mix(.30+.45*aR.z,1.,smoothstep(.25,.95,e))*(1.-smoothstep(.35,1.,go))*tw*(1.-loose*smoothstep(.55,1.,cy));
-      gl_PointSize=clamp(1.45*uDot*aS*(1.28+.30*aR.w+.35*(1.-e)+1.2*fi)*(1.-.45*loose)*projectionMatrix[1][1]*uPH*.5/max(-v.z,.2),1.2,26.); gl_Position=projectionMatrix*v; }`,
-      fragmentShader: GLSL + `uniform float uOp;varying vec3 vC;varying float a;void main(){ vec2 q=gl_PointCoord-.5; float r=length(q)*2.; if(r>.90||a<.02) discard; float c=smoothstep(1.10,.20,r)*.86+.20*smoothstep(.42,.0,length(q-vec2(-.12,-.14))*2.); vec3 lit=sqrt(max(vC,vec3(0.)))*.32+vC*.54+vec3(.025,.016,.008);
-        gl_FragColor=vec4(safe3(lit*(c*.64+.51)),a*uOp*(1.-smoothstep(.48,.94,r))); }` })); o.position.copy(at); o.rotation.y = yaw; o.scale.setScalar(size); o.frustumCulled = false; o.renderOrder = 6; g.add(o); this.f = g.each(dt => this.update(dt));
+      vec3 drift=vec3(sin(uTime*1.15+w),cos(uTime*.89+17.*aR.y),sin(uTime*.95+15.*aR.w));
+      vec3 start=vec3(cos(w)*(1.8+1.6*aR.x),.14+.55*aR.w,sin(w)*1.3)*uSp;
+      start=mix(p+vec3(.18*cos(w),-.27,.12*sin(w))*uSp,start,scout);
+      vec3 arc=vec3(sin(w+3.*e),.82+.26*cos(w),cos(w+2.*e));
+      p=mix(start,p,e)+(arc*(.055+.48*scout)*sin(e*3.14159)+drift*(.006+.11*(1.-e)*scout))*uSp;
+      p.y+=go*go*(1.6+aR.w*2.4); p.xz+=vec2(sin(w+go*3.),cos(w+go*2.))*go*(.5+aR.x);
+      vec4 v=viewMatrix*modelMatrix*vec4(p,1.);
+      // Hold on to a little of the captured colour in the afterglow.
+      // The brighter fireflies pulse slowly, rather than flashing in sync.
+      float pulse=.5+.5*sin(uTime*(1.5+.75*aR.x)+w);
+      float flash=scout*(1.-smoothstep(.57,1.,e))*(.55+.45*pulse);
+      float lum=dot(aC,vec3(.28,.57,.15));
+      vec3 amber=vec3(1.,.59,.16);
+      vec3 pigment=aC*.79+amber*(.07+.47*lum);
+      vC=mix(pigment,amber*(.42+1.42*flash),1.-smoothstep(.57,1.,e));
+      vC+=amber*scout*(.06+.31*pulse*pulse);
+      a=smoothstep(0.,.08,uK)*smoothstep(0.,.34,k)*(.88+.12*pulse)*(1.-smoothstep(.14,.95,go));
+      float size=uDot*aS*projectionMatrix[1][1]*uPH*.5/max(-v.z,.2);
+      gl_PointSize=clamp(size,3.6,28.)*(1.+.64*flash);
+      gl_Position=projectionMatrix*v; }`,
+      fragmentShader: GLSL + `uniform float uOp;varying vec3 vC;varying float a;
+      void main(){
+        vec2 q=2.*gl_PointCoord-1.; float r2=dot(q,q);
+        if(r2>1. || a<.01) discard;
+        float core=1.-smoothstep(.021,.165,r2);
+        float halo=.32*exp(-4.4*r2)*(1.-r2);
+        gl_FragColor=vec4(safe3(vC*(.74+.44*core)),a*uOp*(core+(1.-core)*halo));
+      }` })); o.position.copy(at); o.rotation.y = yaw; o.scale.setScalar(size); o.frustumCulled = false; o.renderOrder = 6; g.add(o); this.f = g.each(dt => this.update(dt));
     // Jumping straight to another scene can bypass the scripted release.
     const release = () => {
       geo.removeEventListener('dispose', release);
@@ -163,8 +215,30 @@ export class Moment {
     geo.addEventListener('dispose', release);
   }
   // Two seconds, there and back again, slowing at either end as if it were being held on to
-  play(dt) { const { M, F, mv, ms, mt } = this, L = F - 1.001; this.t += dt / STEP / L * .80; const w = this.t % 2, u = w < 1 ? w : 2 - w, q = lerp(u, u * u * (3 - 2 * u), .8) * L, i = Math.min(F - 2, q | 0), f = q - i, a = i * M * 3, b = a + M * 3, D = mt.image.data; for (let j = 0; j < M; j++) for (let k = 0; k < 3; k++) D[j * 4 + k] = (mv[a + j * 3 + k] * (1 - f) + mv[b + j * 3 + k] * f) * ms; mt.needsUpdate = true; }
-  // A seek completes assembly and placement. Keep the gesture on its
+  play(dt) {
+    const { M, F, mv, ms, mt } = this, L = F - 1.001;
+    this.t += dt / STEP / L * .80;
+    const w = this.t % 2, u = w < 1 ? w : 2 - w;
+    const q = lerp(u, u * u * (3 - 2 * u), .8) * L;
+    const i = Math.min(F - 2, q | 0), f = q - i;
+    const a = i * M * 3, b = a + M * 3, D = mt.image.data;
+    // One point on a withdrawing hand can control part of the flower or
+    // the other child's sleeve. Ease long displacements into a gentle sway
+    // to preserve the contact where two figures share a silhouette.
+    const cap = this.u.uH.value * .047;
+    for (let j = 0; j < M; j++) {
+      const m = j * 3;
+      const x = lerp(mv[a + m], mv[b + m], f) * ms;
+      const y = lerp(mv[a + m + 1], mv[b + m + 1], f) * ms;
+      const z = lerp(mv[a + m + 2], mv[b + m + 2], f) * ms;
+      const falloff = cap / Math.sqrt(cap * cap + x * x + y * y + z * z);
+      D[j * 4] = x * falloff;
+      D[j * 4 + 1] = y * falloff;
+      D[j * 4 + 2] = z * falloff;
+    }
+    mt.needsUpdate = true;
+  }
+  // A seek completes assembly and dimming. Keep the gesture on its
   // current frame, including a capture that has just been decoded.
   settle() { this.update(0, true); }
   update(dt, settle = false) {
@@ -173,16 +247,9 @@ export class Moment {
     if (this.gone && this.g.skipping) return this.drop();
     if (this.mv) this.play(dt);
     this.u.uK.value = this.k = settle ? 1 : Math.min(1, this.k + dt / this.sec);
-    if (this.p1 && this.m < 1) {
-      this.m = settle ? 1 : Math.min(1, this.m + dt / 2.1);
-      const e = ease.io(this.m);
-      this.o.rotation.y = this.yaw * e;
-      this.o.position.lerpVectors(this.p0, this.p1, e);
-      this.o.position.y += Math.sin(e * Math.PI) * .5;
-      const z = lerp(this.s0, this.s1, e);
-      this.o.scale.setScalar(z);
-      this.u.uDot.value = this.dot * z;
-      this.u.uOp.value = lerp(1, .56, e);
+    if (this.fade != null && this.fade < 1) {
+      this.fade = settle ? 1 : Math.min(1, this.fade + dt / 2.1);
+      this.u.uOp.value = lerp(this.from, this.to, ease.io(this.fade));
     }
     if (this.gone) {
       this.release += dt;
@@ -191,8 +258,12 @@ export class Moment {
     }
   }
   show() { this.want = 1; return this; }
-  // Make room for the next one
-  aside(p, s, yaw = 0) { this.yaw = yaw; this.p1 = p; this.s1 = Math.min(s, this.lim * .92); }
+  // Fall quiet in place when the audience turns to the next memory.
+  dim(low = true) {
+    this.from = this.u.uOp.value;
+    this.to = low ? .4 : 1;
+    this.fade = 0;
+  }
   // The same clock handles the first release and the two delayed ones.
   // No pending callbacks survive a cut or a skip.
   go(sec = 2.6, delay = 0) {

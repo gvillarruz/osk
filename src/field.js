@@ -214,6 +214,8 @@ export async function nextAutumn(g, end) {
     g.shot(pt(2.0, .95, -1.05), pt(0, .74, -.36), pt(1.7, .92, -.90), pt(0, .76, -.36), 16, ease.io, 38, 33); await g.wait(1.4); Q.gaze = pt(20, 1, -4); g.audio.s('grass'); await g.wait(1.0); Q.play('breath', { any: true }); g.audio.s('breath', { v: .35 }); hum({ n: 3, v: .5 }); await g.wait(1.9); Q.setFace('soft'); await g.wait(1.1); Q.gaze = null; juni.p.gaze = R.p(R.L).setY(top.y - 6); Q.setFace('wow'); await g.wait(1.0);
     // Oh. There you are
     Q.setFace('soft'); g.spark.to(1, 4); g.audio.s('tune', { v: .5, n: 3 }); await g.wait(1.3); Q.setFace('happy'); await g.wait(1.0); Q.gaze = P.J.head.getWorldPosition(V()); await g.wait(1.1); hum({ from: 2, v: .5 });
+    await g.say('Juniper', 'I said tomorrow, didn’t I?', 'soft');
+    await g.wait(.55);
     // Very quietly, she gets up
     up(juni); juni.put(top.x - s.x * .42 + f.x * .3, null, top.z - s.z * .42 + f.z * .3, yw); juni.yawT = yw - .5; Q.setFace('happy'); Q.gaze = P.J.head.getWorldPosition(V()); g.shot(pt(3.1, .62, .55), pt(0, .95, -.05), pt(2.8, .60, .45), pt(0, .98, -.05), 9, ease.io, 44, 40); await g.wait(1.6); Q.setFace('joy'); await g.say('Juniper', 'Last one to the big tree’s a TURNIP.', 'happy'); g.off(sway); pl.st = { flat: true }; P.setFace('wow'); P.gaze = Q.J.head.getWorldPosition(V()); await g.wait(.45); g.say('Tansy', '…What?', 'wow'); await g.wait(.8); g.hush();
     // And RUNS

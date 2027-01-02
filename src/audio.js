@@ -3,6 +3,11 @@ import { clamp, lerp } from './util.js';
 import { Music, hz } from './music.js';
 import { bed, seat } from './mix.js';
 import { sing } from './voice.js';
+// One call in different registers, from the First Moth up to the sisters.
+const FAMILY = [78, 81, 86, 85, 81];
+const HUM = FAMILY.map(n => n - 12), MOTH_CALL = FAMILY.map(n => n - 24);
+export const WIND_BEATS = [.42, .42, .95, .42, 1.3];
+
 export class Audio {
   constructor() { this.m = new Music(); this.vol = { music: .7, sfx: .8 }; this.song = null; this.amb = {}; this.wantAmb = {}; this.ok = false; }
   start(ctx) {
@@ -76,7 +81,13 @@ export class Audio {
       case 'spring': this.puff(1100, .5, .5, .26, 'bandpass', 380); this.tone(150, .55, .24, 'sine', 520, 0, .35); this.tone(300, .4, .07, 'triangle', 940, 0, .4, .04); this.ring('harp', this.m.tone(2, 60), .5, 0, .06); this.ring('harp', this.m.tone(0, 60), .4, 0, .17); break;
       // Ribbit: two buzzy pulses through a throat. Small frogs are higher
       case 'frog': { const c = this.c, G = this.out(p, .35), v = (o.v ?? 1) * .5, F0 = 96 * (o.f || 1); [[0, .13, .92, 1.10], [.19, .20, 1.0, 1.42]].forEach(([dl, d, a, b], i) => { const t = c.currentTime + .02 + dl, q = c.createOscillator(), am = c.createOscillator(), ag = c.createGain(), e = c.createGain(), mix = c.createGain(); q.type = 'sawtooth'; q.frequency.setValueAtTime(F0 * a, t); q.frequency.linearRampToValueAtTime(F0 * b, t + d); am.type = 'square'; am.frequency.value = 33 + r() * 5; ag.gain.value = .42; e.gain.value = .58; am.connect(ag); ag.connect(e.gain); for (const [f, Q, w] of [[430, 5, 1], [980, 7, .8], [2050, 8, .30]]) { const B = c.createBiquadFilter(), bg = c.createGain(); B.type = 'bandpass'; B.frequency.setValueAtTime(f * (o.f || 1) * .9, t); B.frequency.linearRampToValueAtTime(f * (o.f || 1) * 1.15, t + d); B.Q.value = Q; bg.gain.value = w; q.connect(B); B.connect(bg); bg.connect(e); } e.connect(mix); mix.connect(G); mix.gain.setValueAtTime(0, t); mix.gain.linearRampToValueAtTime(v * (i ? 1 : .7), t + .02); mix.gain.setValueAtTime(v * (i ? 1 : .7), t + d * .6); mix.gain.linearRampToValueAtTime(0, t + d); q.start(t); am.start(t); q.stop(t + d + .02); am.stop(t + d + .02); }); break; }
-      case 'chime': { const f = hz([74, 78, 81][o.n]); this.tone(f, 2.6, .24, 'sine', 0, p, .9); this.tone(f * 2.76, 1.3, .09, 'sine', 0, p, .9); this.tone(f * 5.4, .5, .05, 'sine', 0, p, .9); break; }
+      case 'chime': {
+        const f = hz(o.beat == null ? [74, 78, 81][o.n] : FAMILY[o.beat]), v = o.v ?? 1;
+        this.tone(f, 2.6, .24 * v, 'sine', 0, p, .9);
+        this.tone(f * 2.76, 1.3, .09 * v, 'sine', 0, p, .9);
+        this.tone(f * 5.4, .5, .05 * v, 'sine', 0, p, .9);
+        break;
+      }
       case 'good': [0, 1, 2, 3].forEach(n => { this.ring('harp', this.m.tone(n + 1, 66), .6, 0, n * .09); this.ring('box', this.m.tone(n + 1, 78), .32, 0, n * .09 + .01); }); break; case 'bad': this.tone(210, .35, .12, 'triangle', 150); break; case 'big': for (let i = 0; i < 11; i++) this.ring('harp', this.m.tone(i, 55), .55, (i - 5) / 7, i * .055); for (let i = 0; i < 3; i++) this.ring('box', this.m.tone(i + 2, 79), .34, 0, .6 + i * .09); this.held('choir', [this.m.tone(1, 60), this.m.tone(2, 60), this.m.tone(3, 60)], 2.2, .34); if (this.ok) this.m.gate && this.m.hit('swell', this.c.currentTime, .05); break;
       // Osk's bell, rung properly: brass, with the hum under it and the shiver over it, and the hills handing it back
       case 'ding': { const f = [1244.5, 1108.7, 1244.5, 1108.7, 1244.5][(o.n || 0) % 5], v = (o.v ?? 1) * .30; for (const [m, a, d] of [[.5, .30, 1.9], [1, 1, 1.5], [1.19, .26, 1.1], [1.5, .34, .95], [2, .46, .85], [2.74, .22, .5], [3.76, .12, .32], [5.4, .06, .18]]) this.tone(f * m * (1 + (r() - .5) * .001), d, v * a, 'sine', 0, p, .45); this.puff(6200, 1.4, .035, .10 * (o.v ?? 1), 'bandpass', 5200, p); if (o.far) { this.tone(f, 1.3, v * .16, 'sine', 0, .5, .9, .42); this.tone(f, 1.2, v * .08, 'sine', 0, -.6, .9, .86); } break; }
@@ -136,13 +147,13 @@ export class Audio {
       // A slow, enormous heart, heard with your ear against it
       case 'heart': { const v = o.v ?? 1; this.tone(54, .26, .34 * v, 'sine', 38, 0, .1); this.tone(47, .30, .24 * v, 'sine', 34, 0, .1, .27); this.puff(120, .6, .16, .10 * v, 'lowpass', 70); break; }
       // Humming with her mouth shut: n notes up the family tune
-      case 'hum': { const L = [66, 69, 74, 73, 69], n = o.n || 5; let q = 0; for (let i = o.from || 0; i < n; i++) { const d = [.55, .55, .95, .5, 1.3][i] * (o.slow || 1); this.m.note('choir', L[i] + (o.up || 0), this.c.currentTime + .03 + q, d * .92, .62 * (o.v ?? 1), { to: this.out(p, .35), a: .09, r: .22 }); this.tone(hz(L[i] + (o.up || 0)), d * 1.05, .030 * (o.v ?? 1), 'sine', 0, p, .25, .03 + q); q += d; } break; }
+      case 'hum': { const L = HUM, n = o.n || 5; let q = 0; for (let i = o.from || 0; i < n; i++) { const d = [.55, .55, .95, .5, 1.3][i] * (o.slow || 1); this.m.note('choir', L[i] + (o.up || 0), this.c.currentTime + .03 + q, d * .92, .62 * (o.v ?? 1), { to: this.out(p, .35), a: .09, r: .22 }); this.tone(hz(L[i] + (o.up || 0)), d * 1.05, .030 * (o.v ?? 1), 'sine', 0, p, .25, .03 + q); q += d; } break; }
       case 'mill': for (let i = 0; i < 3; i++) { this.puff(520 + r() * 160, .7, .8, .10, 'bandpass', 300, p); this.tone(118 + r() * 14, .16, .07, 'triangle', 86, p, .25, i * .62 + .16); this.puff(900, .7, .3, .06, 'bandpass', 420, p, i * .62 + .16); } break;
       case 'drops': for (let i = 0; i < 9; i++) this.tone(700 + r() * 900, .07, .05 * (o.v ?? 1), 'sine', 1500 + r() * 900, p + (r() - .5) * .6, .35, i * .13 + r() * .06); break;
       // The First Moth. It only knows one tune. Dark, it comes out as a groan you feel in your ribs; lit, it is a choir a long way off
-      case 'moth': { const N = [54, 57, 62, 61, 57], D = [.75, .75, 1.7, .8, 2.2], v = (o.v ?? 1), a = o.from || 0, b = o.to ?? 5, sl = o.slow || 1; let t = o.delay || 0; for (let i = a; i < b; i++) { const f = hz(N[i] + (o.up || 0)), d = D[i] * sl; if (o.lit) { this.held('choir', [N[i] + 12, N[i] + 24], d * 1.1, .42 * v, t); this.ring('box', N[i] + 24, .5 * v, 0, t); this.ring('harp', N[i] + 12, .5 * v, 0, t); } else { this.tone(f * .93, d * 1.25, .30 * v, 'sine', f, p, .95, t); this.tone(f * .465, d * 1.25, .26 * v, 'triangle', f * .5, p, .8, t); this.tone(f * 1.87, d, .055 * v, 'sawtooth', f * 2, p, 1, t + .04); this.puff(f * 3.2, 5, d, .16 * v, 'bandpass', f * 4, p, t); } t += d * .92; } break; }
+      case 'moth': { const N = MOTH_CALL, D = [.75, .75, 1.7, .8, 2.2], v = (o.v ?? 1), a = o.from || 0, b = o.to ?? 5, sl = o.slow || 1; let t = o.delay || 0; for (let i = a; i < b; i++) { const f = hz(N[i] + (o.up || 0)), d = D[i] * sl; if (o.lit) { this.held('choir', [N[i] + 12, N[i] + 24], d * 1.1, .42 * v, t); this.ring('box', N[i] + 24, .5 * v, 0, t); this.ring('harp', N[i] + 12, .5 * v, 0, t); } else { this.tone(f * .93, d * 1.25, .30 * v, 'sine', f, p, .95, t); this.tone(f * .465, d * 1.25, .26 * v, 'triangle', f * .5, p, .8, t); this.tone(f * 1.87, d, .055 * v, 'sawtooth', f * 2, p, 1, t + .04); this.puff(f * 3.2, 5, d, .16 * v, 'bandpass', f * 4, p, t); } t += d * .92; } break; }
       // The same tune, as small as it can be made: what the wind has been playing on the chimes all along
-      case 'tune': { const N = [78, 81, 86, 85, 81], D = [.42, .42, .95, .42, 1.3]; let t = o.delay || 0; N.slice(0, o.n || 5).forEach((n, i) => { const f = hz(n + (o.up || 0)) * (1 + (r() - .5) * .006); this.tone(f * .985, D[i] * 1.6, .10 * (o.v ?? 1), 'sine', f, p, 1, t); this.tone(f * 2.01, D[i], .018 * (o.v ?? 1), 'sine', 0, p, 1, t + .01); this.puff(f, 9, D[i] * .9, .10 * (o.v ?? 1), 'bandpass', 0, p, t); t += D[i]; }); break; }
+      case 'tune': { const N = FAMILY, D = WIND_BEATS; let t = o.delay || 0; N.slice(0, o.n || 5).forEach((n, i) => { const f = hz(n + (o.up || 0)) * (1 + (r() - .5) * .006); this.tone(f * .985, D[i] * 1.6, .10 * (o.v ?? 1), 'sine', f, p, 1, t); this.tone(f * 2.01, D[i], .018 * (o.v ?? 1), 'sine', 0, p, 1, t + .01); this.puff(f, 9, D[i] * .9, .10 * (o.v ?? 1), 'bandpass', 0, p, t); t += D[i]; }); break; }
       // The lighthouse. Soft edges on the two wings arrive slightly apart.
       // Keep these on the effects bus so dialogue still ducks the wind.
       // Everything being breathed in at once: a long draught that gets narrower and higher, over something very low
@@ -222,7 +233,15 @@ export class Audio {
     // Out of doors there is no hall round it: dry when it is hers, and one faint answer off the hills when it comes from far away
     g.connect(this.out(p, kid ? .03 : .09)); if (!kid) { const D = c.createDelay(1), F = c.createBiquadFilter(), e = c.createGain(); D.delayTime.value = .46; F.type = 'lowpass'; F.frequency.value = 1500; e.gain.value = .10; g.connect(D); D.connect(F); F.connect(e); e.connect(this.out(-p * .6 + .25, .3)); } s.start(t);
   }
-  take(kid, short, n) { const B = (this.wb ||= new Map()), key = [kid, short, n].join(); if (!B.has(key)) B.set(key, whistleBuffer(this.c, (short ? [[90, .17], [93, .19], [98, .60]] : [[90, .19], [93, .19], [98, .46], [97, .20], [93, .62]]).map(([m, d]) => [m - (kid ? 5 : 0), d * (kid ? 1.1 : 1)]), kid ? 1 : 0)); return B.get(key); }
+  take(kid, short, n) {
+    const B = (this.wb ||= new Map()), key = [kid, short, n].join();
+    if (!B.has(key)) {
+      const lengths = short ? [.17, .19, .60] : [.19, .19, .46, .20, .62];
+      const notes = lengths.map((d, i) => [FAMILY[i] + (kid ? 7 : 12), d * (kid ? 1.1 : 1)]);
+      B.set(key, whistleBuffer(this.c, notes, kid ? 1 : 0));
+    }
+    return B.get(key);
+  }
   warmWhistle() { let i = 0; const go = () => { if (i < 12) { this.take(i % 2 > 0, i % 4 > 1, i / 4 | 0); i++; setTimeout(go, 260); } }; setTimeout(go, 2500); }
   // Soft syllable blips under dialogue
   blip(who) { if (this.ok) this.as('blip', () => this.syl(who)); }

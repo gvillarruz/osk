@@ -15,10 +15,13 @@ function checkMurals() {
     const capture = mural(key);
     if (!capture?.d || shapes.has(capture.d)) throw Error('Missing or repeated 3D capture ' + key);
     shapes.add(capture.d);
-    const memory = new Moment(stage, capture, V()).show();
+    const anchor = V((1 - i) * 3.45, .38, i === 1 ? 4.85 : 4.2);
+    const memory = new Moment(stage, capture, anchor, (1 - i) * .22).show();
+    memory.o.updateMatrix();
+    const frame = memory.o.matrix.clone();
     try {
       const geo = memory.o.geometry, points = geo.attributes.position;
-      if (points.count < 700 || !points.array.every(Number.isFinite)) throw Error('Empty light mural ' + key);
+      if (points.count < 700 || points.count > 3000 || !points.array.every(Number.isFinite)) throw Error('Invalid firefly density ' + key);
       // Ignore stray points at either extreme. The figures themselves must have depth.
       const z = Array.from({ length: points.count }, (_, i) => points.getZ(i)).sort((a, b) => a - b);
       const { x, y } = geo.boundingBox.getSize(V());
@@ -31,12 +34,22 @@ function checkMurals() {
       if (!motion?.every(Number.isFinite) || !motion.some((v, i) => Math.abs(v - start[i]) > .0001)) {
         throw Error('Missing movement in light mural ' + key);
       }
-      const side = V(4.2, .68, 4.85);
-      if (i < 2) memory.aside(side, memory.s0 * .83, .46);
+      if (i < 2) {
+        memory.dim();
+        memory.update(.75);
+        memory.o.updateMatrix();
+        if (!frame.equals(memory.o.matrix) || !(memory.u.uOp.value < 1)) throw Error('Memory moved during the pan ' + key);
+      }
       const pose = motion.slice();
       memory.settle();
-      if (memory.u.uK.value !== 1 || (i < 2 && memory.o.position.distanceTo(side) > 1e-6) ||
+      memory.o.updateMatrix();
+      if (memory.u.uK.value !== 1 || !frame.equals(memory.o.matrix) ||
           motion.some((v, j) => v !== pose[j])) throw Error('Seek moved the recorded pose in ' + key);
+      memory.dim(false);
+      if (i === 0) memory.update(3.2);
+      else memory.settle();
+      memory.o.updateMatrix();
+      if (memory.u.uOp.value !== 1 || !frame.equals(memory.o.matrix)) throw Error('Wide shot lost a memory ' + key);
       // Normal release, skip during a delayed release, skip at its start.
       let disposals = 0;
       geo.addEventListener('dispose', () => disposals++);
