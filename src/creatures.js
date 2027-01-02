@@ -4,7 +4,7 @@ import { toon, tex, paint, merge, mesh, place, tube, ball, cyl, box, glowSprite,
 import { V, TAU, clamp, damp, lerp, smooth, rng, col, hyp } from './util.js';
 import { lotus } from './flora.js';
 const R = rng(23), rr = (a, b) => a + (b - a) * R();
-import { EYE, eyeU, leafGeo } from './osk.js';
+import { leafGeo } from './osk.js';
 import { buildCabin, backRing } from './cabin.js';
 import { ink } from './people.js';
 export { Osk } from './osk.js';
@@ -12,8 +12,45 @@ export { Osk } from './osk.js';
 // How big she is. Everything about her is drawn at full size and then brought down to this
 export const NK = .36;
 // Morrow's eyes are lamps: a bulging lens cut in rings, dim amber glass when they are out, and a warm blaze when they are lit
-const LAMPEYE = EYE + `uniform float uHl; float lidIn(vec3 q,out vec2 p){ p=vec2(atan(q.x,-q.z),asin(clamp(q.y,-1.,1.))); float aa=.02,w=.98,t=clamp(p.x/w,-1.,1.),a=sqrt(max(0.,1.-t*t)),op=uE.x; float cl=mix(-.16-.26*a,.34*a-.24,uE.y),up=mix(cl,.86*pow(a,.75),op),lo=mix(cl,-.74*pow(a,.85)+uE.y*.34*a,op); return smoothstep(-aa,aa,up-p.y)*smoothstep(-aa,aa,p.y-lo)*step(abs(p.x),w); }
-vec3 lampCol(vec3 q,vec3 c){ vec2 p; float k=lidIn(q,p); if(k<=0.) return c; vec2 g=p-uG.xy*vec2(.12,.09); float d=length(g/vec2(1.,1.04)),aa=fwidth(d)+.002; float rg=.5+.5*cos(d*44.); vec3 gl=mix(vec3(.34,.17,.07),vec3(.86,.50,.18),smoothstep(-.6,.6,g.y))*(.80+.28*rg*smoothstep(.9,.2,d)); gl=mix(gl,vec3(.10,.05,.03),smoothstep(.62,.74,d)*.8); float pu=.27+.06*uG.z; gl=mix(gl,vec3(.05,.025,.02),smoothstep(pu+aa*2.,pu-aa*2.,d)); vec3 li=vec3(1.02,.66,.24)*(.80+.30*rg)+vec3(.62,.58,.44)*exp(-d*d*9.); li=mix(li,vec3(.86,.34,.10),smoothstep(.56,.76,d)*.85); li=mix(li,vec3(.80,.36,.10),smoothstep(.05,.0,abs(d-pu-.02))*.75); vec3 y=mix(gl,li,uHl); y=mix(y,vec3(1.9),smoothstep(.17+aa,.17-aa,length((g-vec2(-.26,.33))/vec2(1.,1.15)))*(1.-.5*uHl)); y=mix(y,vec3(1.4),smoothstep(.075+aa,.075-aa,length(g-vec2(.27,-.29)))*(1.-.6*uHl)); return mix(c,y,k); }`;
+const LAMPEYE = `
+varying vec3 vHP;
+uniform vec4 uE,uG;
+uniform float uSide,uHl;
+float lampMask;
+vec3 lampCol(vec3 q) {
+  vec2 p=vec2(atan(q.x,-q.z),asin(clamp(q.y,-1.,1.)));
+  float aa=max(fwidth(p.x),fwidth(p.y))+.002;
+  float t=clamp(p.x/.98,-1.,1.),a=sqrt(max(0.,1.-t*t)),op=uE.x;
+  float cl=mix(-.16-.26*a,.34*a-.24,uE.y);
+  float up=mix(cl,.86*pow(a,.75),op),lo=mix(cl,-.74*pow(a,.85)+uE.y*.34*a,op);
+  float border=1.-smoothstep(.98-aa,.98+aa,abs(p.x));
+  lampMask=border*smoothstep(.0,.10,op)*smoothstep(-aa,aa,min(up-p.y,p.y-lo));
+  vec3 lid=mix(vec3(.02,.125,.17),vec3(.015,.052,.155),smoothstep(-.95,.9,p.y));
+  lid+=vec3(.014,.045,.04)*(1.-smoothstep(.0,.14+aa,abs(lo-p.y-.10)))*a;
+  float lash=1.-smoothstep(.035*a,.05*a+aa,abs(up-p.y));
+  lid=mix(lid,vec3(.009,.018,.055),lash*border);
+  if(lampMask<=0.)return lid;
+  // The centre of each Fresnel lens follows the gaze. A dark amber
+  // pupil is visible through the lamp even with the beams up.
+  vec2 g=p-uG.xy*vec2(.22,.19)+vec2(uSide*(.075+.10*uG.w),.015);
+  float d=length(g/vec2(1.,1.045)),pu=.32*uG.z;
+  float ring=cos(d*44.)*(1.-smoothstep(.032,.092,aa));
+  float fibre=sin(atan(g.y,g.x)*23.+d*3.)*(1.-smoothstep(.023,.085,aa));
+  vec3 glass=mix(vec3(.99,.50,.095),vec3(.32,.10,.035),smoothstep(-.61,.55,g.y));
+  glass*=1.+.14*ring+.15*fibre;
+  vec3 fire=vec3(1.21,.67,.17)*(1.+.19*ring+.065*fibre);
+  vec3 iris=mix(glass,fire,uHl);
+  iris=mix(iris,vec3(.115,.045,.025),smoothstep(.55,.76,d)*(.89-.48*uHl));
+  iris+=vec3(.52,.35,.14)*(1.-smoothstep(.01,.07+aa,abs(d-pu-.06)));
+  vec3 pupil=mix(vec3(.014,.009,.026),vec3(.46,.115,.021),uHl);
+  vec3 y=mix(pupil,iris,smoothstep(pu-aa,pu+aa,d));
+  y*=.48+.52*smoothstep(.0,.24,up-p.y);
+  vec2 reflection=mix(g,p,.56);
+  y+=vec3(.08,.095,.14)*(1.-smoothstep(.0,.47,length((reflection-vec2(-.05,.42))*vec2(1.,1.8))));
+  y=mix(y,vec3(1.85),1.-smoothstep(.156-aa,.156+aa,length((reflection-vec2(-.23,.29))*vec2(1.,.88))));
+  y=mix(y,vec3(1.4),1.-smoothstep(.064-aa,.064+aa,length(reflection-vec2(.25,-.26))));
+  return mix(lid,y,lampMask);
+}`;
 // Skin of the ferry: night blue over the back, teal flanks, a coral belly with a soft wavy edge, and lamps that glow under the skin
 const MSKIN = `varying vec3 vHP;varying float vUp;uniform float uGl; vec4 morrowCol(vec3 q,float u){ float wv=.10*sin(q.z*1.5+sin(q.z*.6)*2.)+.05*sin(q.z*3.7+1.); vec3 c=mix(vec3(.030,.255,.300),vec3(.022,.060,.190),smoothstep(.05,.75,u+wv*.6)); c=mix(c,vec3(.075,.47,.47),smoothstep(.22,-.18,u+wv)*.85); c=mix(c,vec3(.93,.30,.15),smoothstep(-.20,-.30,u+wv)); c=mix(c,vec3(1.,.60,.33),smoothstep(-.34,-.85,u)); vec2 g=vec2(q.z*.95,u*2.3+step(0.,q.x)*7.); vec2 id=floor(g),f=fract(g)-.5; float h=h21(id+11.); float d=length((f-(vec2(h,h21(id+5.))-.5)*.5)*vec2(1.,.85)); float dp=smoothstep(.10+.16*h+.02,.10+.16*h-.02,d)*step(.42,h)*smoothstep(-.05,.12,u)*(q.z>20.?smoothstep(31.3,32.1,q.z):1.); float rg=smoothstep(.035,.0,abs(d-(.13+.16*h)))*step(.42,h)*smoothstep(-.05,.12,u)*(q.z>20.?smoothstep(31.3,32.1,q.z):1.); c=mix(c,vec3(.13,.55,.56),dp*.75); c=mix(c,vec3(.012,.035,.13),rg*.55); vec2 sk=q.z>20.?vec2(atan(q.x,31.-q.z)*2.6,u*2.):vec2(q.z,u*2.3+step(0.,q.x)*3.); for(int k=0;k<2;k++){ float sc=k==0?5.2:11.; vec2 sp=sk*sc+float(k)*7.3,si=floor(sp),sf=fract(sp)-.5; float sh=h21(si+3.); float sd=length(sf+(vec2(sh,h21(si+9.))-.5)*.55),sr=.10+.16*sh,sa=fwidth(sp.x)+fwidth(sp.y); float sm=smoothstep(sr+sa,sr-sa*.5,sd)*step(.40,sh)*clamp(1.4-sa*1.6,0.,1.); c=mix(c,u>-.12?c*1.55+vec3(.0,.045,.06):c*vec3(.74,.50,.42),sm*(k==0?.55:.38)); } c*=.93+.13*vn(sk*vec2(2.,5.)+q.xx*.6); if(u>1.08&&q.z<8.){ float m=vn(q.xz*3.1)*.6+vn(q.xz*9.)*.4; vec3 fl=mix(vec3(.05,.20,.27),vec3(.13,.36,.32),m); fl=mix(fl,vec3(.20,.42,.16),smoothstep(.56,.78,m)*smoothstep(.55,1.3,abs(q.x))); fl*=.86+.20*vn(q.xz*vec2(34.,30.)); c=mix(c,fl,smoothstep(1.08,1.4,u)); } return vec4(c,0.); }`;
 // Morrow's flank fins. Swimming, they lie pleated along her sides like a frill; when she leaps they fan out from the front backwards,
@@ -21,23 +58,47 @@ const MSKIN = `varying vec3 vHP;varying float vUp;uniform float uGl; vec4 morrow
 const RL = [8.7, 9.0, 8.3, 7.1, 5.8, 4.6, 3.5], NR = 7, SEG = 4, NV = 12, RS6 = 6, RN = 10;
 class Fins {
   constructor(f) {
-    this.f = f; this.o = 0; this.t = 0; this.fl = 0; this.tw = 0; this.S = []; const NU = (NR - 1) * SEG + 1;
-    const skin = toon({ key: 'finskin', vc: true, side: THREE.DoubleSide, rim: .55, uniforms: { uGl: f.uGl }, vhead: 'attribute vec2 aP;varying vec2 vP;', vert: 'vP=aP;', fhead: 'varying vec2 vP;uniform float uGl;',
+    this.f = f; this.o = 0; this.ov = 0; this.t = 0; this.fl = 0; this.tw = 0; this.S = []; const NU = (NR - 1) * SEG + 1;
+    // One trailing wave for the pleats and their ribs. They share the
+    // same coordinates so folded fins can breathe without rebuilding
+    // two dynamic meshes every frame while swimming.
+    const flex = {
+      uniforms: { swim: f.swim, sway: f.sway },
+      vhead: 'attribute vec2 aP; uniform float swim,sway;',
+      vert: `{
+        float w=smoothstep(.0,.95,aP.y)*(.032+.057*sway);
+        float phase=swim-aP.x*.53-aP.y*2.25;
+        transformed.y+=w*sin(phase);
+        transformed.x+=sign(transformed.x)*w*.34*cos(phase);
+      }`
+    };
+    const skin = toon({ key: 'finskin', vc: true, side: THREE.DoubleSide, rim: .55, uniforms: { ...flex.uniforms, uGl: f.uGl }, vhead: flex.vhead + 'varying vec2 vP;', vert: flex.vert + 'vP=aP;', fhead: 'varying vec2 vP;uniform float uGl;',
       frag: `{ float v=vP.y,f=fract(vP.x),e=min(f,1.-f),w=fwidth(vP.x)+.004; float br=abs(f-.5-.13*sign(f-.5)*smoothstep(.35,.9,v))*smoothstep(.30,.5,v); diffuseColor.rgb*=.86+.22*vn(vec2(vP.x*7.,v*9.)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.02,.80),smoothstep(.05+w,.02,abs(f-.5+.10*(v-.5)))*smoothstep(.2,.5,v)*.55); diffuseColor.rgb*=1.-.28*smoothstep(.16,.0,e); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.80,.56),smoothstep(.90,.96,v)*.8); }`,
       post: `{ float f=fract(vP.x)-.5,v=vP.y,i=floor(vP.x); float g=0.; for(int k=0;k<3;k++){ float c=.40+float(k)*.17,r=.030-.006*float(k); vec2 d=vec2(f*.34,v-c-.02*sin(i*2.)); g+=smoothstep(r+.008,r-.010,length(d))+exp(-length(d)*30.)*.30; } outgoingLight+=diffuseColor.rgb*(uSunCol*.10+uAmb*.16)+vec3(1.45,.72,.26)*g*uGl*(.75+.25*sin(uTime*1.6+i+v*5.)); }` });
-    skin.userData.fin = 1; const bone = toon({ key: 'person', vc: true, rim: .6 });
+    skin.userData.fin = 1; const bone = toon({ key: 'finray', vc: true, rim: .6, ...flex });
     for (const s of [-1, 1]) {
       const P = [], C = [], A = [], ix = [], a = col('#1b6f83'), b = col('#2f9fa3'), c = col('#f58a5c'), d = col('#ffc08c'), q = new THREE.Color(); for (let i = 0; i < NU; i++) for (let j = 0; j <= NV; j++) { const u = i / SEG, v = j / NV; P.push(0, 0, 0); A.push(u, v); q.copy(a).lerp(b, smooth(0, .42, v)).lerp(c, smooth(.38, .80, v)).lerp(d, smooth(.78, 1, v)); C.push(q.r, q.g, q.b); if (i < NU - 1 && j < NV) { const k = i * (NV + 1) + j; s > 0 ? ix.push(k, k + 1, k + NV + 1, k + 1, k + NV + 2, k + NV + 1) : ix.push(k, k + NV + 1, k + 1, k + 1, k + NV + 1, k + NV + 2); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.slice(), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aP', new THREE.Float32BufferAttribute(A, 2)); g.setIndex(ix); const m = mesh(g, skin);
-      const p2 = [], c2 = [], i2 = []; for (let r = 0; r < NR; r++) for (let j = 0; j <= RN; j++) for (let k = 0; k < RS6; k++) { p2.push(0, 0, 0); q.copy(c).lerp(col('#c9583a'), 1 - smooth(0, .3, j / RN)).lerp(col('#ffd9a6'), smooth(.55, 1, j / RN)); c2.push(q.r, q.g, q.b); if (j < RN) { const o = (r * (RN + 1) + j) * RS6, n = (k + 1) % RS6; i2.push(o + k, o + n, o + k + RS6, o + n, o + n + RS6, o + k + RS6); } } const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); h.setAttribute('normal', new THREE.Float32BufferAttribute(p2.slice(), 3)); h.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3)); h.setIndex(i2); const b2 = mesh(h, bone);
+      const p2 = [], c2 = [], i2 = [], fold = []; for (let r = 0; r < NR; r++) for (let j = 0; j <= RN; j++) for (let k = 0; k < RS6; k++) { p2.push(0, 0, 0); fold.push(r, j / RN * 1.03); q.copy(c).lerp(col('#c9583a'), 1 - smooth(0, .3, j / RN)).lerp(col('#ffd9a6'), smooth(.55, 1, j / RN)); c2.push(q.r, q.g, q.b); if (j < RN) { const o = (r * (RN + 1) + j) * RS6, n = (k + 1) % RS6; i2.push(o + k, o + n, o + k + RS6, o + n, o + n + RS6, o + k + RS6); } } const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); h.setAttribute('normal', new THREE.Float32BufferAttribute(p2.slice(), 3)); h.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3)); h.setAttribute('aP', new THREE.Float32BufferAttribute(fold, 2)); h.setIndex(i2); const b2 = mesh(h, bone);
       m.frustumCulled = b2.frustumCulled = false; f.root.add(m, b2); this.S.push({ s, g, h });
     } this.shape();
   }
   // Where a point of the fin is: u along her side from front to back, v from her flank out to the rim
   at(u, v, s, o) {
-    const k = u / (NR - 1), i = Math.min(NR - 2, u | 0), f = u - i, L = lerp(RL[i], RL[i + 1], f), e0 = clamp(this.o * 1.4 - .4 * k), e = e0 * e0 * (3 - 2 * e0), dip = Math.sin(Math.PI * f), w = v * (1 - .12 * dip * v * v * e), th = lerp(1.545, lerp(-.06, 1.04, Math.pow(k, 1.1)), e), l = L * lerp(.60, 1, e) * w, z0 = lerp(-3.75, 4.3, k), W = this.f.wide(z0) * .97; let x = W + Math.cos(th) * l, z = z0 + Math.sin(th) * l + e * 1.1 * v * v;
-    if (e < 1) x = Math.max(x, lerp(this.f.wide(Math.min(z, 12)) + .07 + (1 - k) * .10 + .05 * dip * v, -9, e)); const t = this.t;
-    const y = 1.58 + (1 - e) * (v * (.62 - 1.02 * k) + .03 * Math.sin(t * 1.5 + u * 2) * v) + e * (1.15 * v + .55 * Math.sin(Math.PI * Math.min(1, v * 1.05)) - .35 * v * v + this.fl * Math.pow(v, 1.6) * (1.25 - .3 * k) + .34 * dip * Math.sin(Math.PI * v * .92) + .20 * v * v * (.25 + k) * Math.sin(t * 8.5 - u * 1.25 - v * 2.6) + this.tw * s * v * 1.5);
+    const k = u / (NR - 1), i = Math.min(NR - 2, u | 0), f = u - i, L = lerp(RL[i], RL[i + 1], f), e0 = clamp(this.o * 1.4 - .4 * k), e = e0 * e0 * (3 - 2 * e0), dip = Math.sin(Math.PI * f), w = v * (1 - .12 * dip * v * v * e), th = lerp(1.545, lerp(-.06, 1.04, Math.pow(k, 1.1)), e), l = L * lerp(.60, 1, e) * w, z0 = lerp(-3.75, 4.3, k), W = this.f.wide(z0);
+    // Sweep the rear pleats up and over the hip. The seam runs inward
+    // with the curve of her back, so the rising fin stays rooted.
+    const z = z0 + Math.sin(th) * l + e * 1.1 * v * v;
+    const hip = smooth(1.1, 3.48, z) * (1 - smooth(5.45, 7.5, z));
+    let x = W * (.97 - .13 * smooth(1.1, 3.48, z0)) + Math.cos(th) * l;
+    // Pin the seam under the flank even when folded. Only the loose
+    // membrane needs room to slide over the skin.
+    if (e < .21) {
+      const over = this.f.wide(Math.min(z, 12)) + .07 + (1 - k) * .10 + .05 * dip * v;
+      x += Math.max(0, over - x) * smooth(0, .21, v) * (1 - smooth(0, .21, e));
+    }
+    const t = this.t;
+    const y = 1.58 + hip * (.67 + .42 * v * k * (1 - e)) + (1 - e) * (v * (.62 - 1.02 * k)) + e * (1.15 * v + .55 * Math.sin(Math.PI * Math.min(1, v * 1.05)) - .35 * v * v + this.fl * Math.pow(v, 1.6) * (1.25 - .3 * k) + .34 * dip * Math.sin(Math.PI * v * .92) + .20 * v * v * (.25 + k) * Math.sin(t * 8.5 - u * 1.25 - v * 2.6) + this.tw * s * v * 1.5);
     return o.set(s * x, y, z);
   }
   shape() {
@@ -46,8 +107,21 @@ class Fins {
   }
   // Opening: a snap and a settle. In the air they lift with her on the way up and press down hard as she sinks
   update(dt, st) {
-    this.t += dt; const w = st.wing || 0, h = Math.min(dt, .033); this.ov = (this.ov || 0) + ((w - this.o) * (w > this.o ? 120 : 70) - (this.ov || 0) * (w > this.o ? 14 : 17)) * h; const o = this.o; this.o = clamp(this.o + this.ov * h, 0, 1.12); if (this.o <= 0) this.ov = Math.max(0, this.ov); const beat = st.flap || 0; this.bt = Math.max(0, (this.bt || 0) - dt * 1.9, beat); if (beat) st.flap = 0;
-    this.fl = damp(this.fl, clamp(-(st.vy || 0) * .10, -.55, .75) + Math.sin(this.t * 2.6) * .16 - Math.sin(this.bt * Math.PI * 2) * .9 * this.bt, 9, dt); this.tw = damp(this.tw, clamp((st.bank || 0) * .9, -.7, .7), 6, dt); if (this.o > .004 || o > .004 || !this.set) { this.set = 1; this.shape(); }
+    this.t += dt;
+    const w = st.wing || 0, o = this.o;
+    // Integrate all of a long frame. Capping dt made the fan visibly
+    // lag behind takeoff below 30 fps.
+    const steps = Math.min(6, Math.max(1, Math.ceil(dt * 60))), h = Math.min(dt, .1) / steps;
+    for (let i = 0; i < steps; i++) {
+      const opening = w > this.o;
+      this.ov += ((w - this.o) * (opening ? 120 : 70) - this.ov * (opening ? 14 : 17)) * h;
+      this.o = clamp(this.o + this.ov * h, 0, 1.12);
+      if (this.o <= 0) this.ov = Math.max(0, this.ov);
+    }
+    const beat = st.flap || 0;
+    this.bt = Math.max(0, (this.bt || 0) - dt * 1.9, beat);
+    if (beat) st.flap = 0;
+    this.fl = damp(this.fl, clamp(-(st.vy || 0) * .10, -.55, .75) + Math.sin(this.t * 2.6) * .16 - Math.sin(this.bt * Math.PI * 2) * .9 * this.bt, 9, dt); this.tw = damp(this.tw, clamp((st.bank || 0) * .9, -.7, .7), 6, dt); if (this.o > .004 || o > .004) this.shape();
   }
 }
 // A wet sheen that slides over the skin as the light moves
@@ -63,23 +137,121 @@ export class Ferry {
   }
   buildHead() {
     const h = this.head = new THREE.Group(); h.position.set(0, 1.55, -6.6); this.root.add(h); const g = new THREE.SphereGeometry(1, 72, 52), p = g.attributes.position, up = []; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const f = smooth(.25, -1, z), ax = Math.abs(x), G = (a, w) => Math.exp(-(a * a) / (w * w)); up.push(y * .9 + .02); const ck = G(ax - .72, .26) * G(y + .16, .30) * smooth(.2, -.4, z), br = G(ax - .60, .22) * G(y - .55, .28) * G(z + .42, .4), sn = G(x, .5) * G(y + .02, .22) * f; let X = x * (2.30 - f * .20) * (1 + .11 * ck), Y = y * (1.30 - f * .20) + .16 * br - f * .05, Z = z * 2.45 - .20 * ck - .16 * sn; const jaw = smooth(-.12, -.5, y) * f; Z += jaw * .16; Y -= jaw * .06; p.setXYZ(i, X, Y, Z); } g.setAttribute('up', new THREE.Float32BufferAttribute(up, 1)); g.computeVertexNormals();
-    this.uMo = { value: new THREE.Vector4(.5, 0, .5, 0) }; const m = toon({ key: 'morrowhead', rim: .7, uniforms: { uGl: this.uGl, uMo: this.uMo }, vhead: 'attribute float up;varying vec3 vHP;varying float vUp;', vert: 'vHP=position;vUp=up;', fhead: MSKIN + `uniform vec4 uMo; vec3 headCol(vec3 q,float u){ vec3 c=morrowCol(q*vec3(1.,1.,.9)+vec3(0.,0.,31.),u+.10).rgb; float a=atan(q.x,-q.z),aa=max(fwidth(a),fwidth(q.y))+.002,ax=abs(a); if(q.z<.6){ float k=ax/.98; float my=-.36-uMo.x*.16+uMo.x*.52*k*k*k; float open=uMo.y*.34*sqrt(max(0.,1.-k*k)); float dy=q.y-my; c=mix(c,vec3(1.,.70,.45),smoothstep(.05,-.5,dy)*step(k,1.3)*.35); if(open>.004){ vec3 mc=mix(vec3(.33,.05,.06),vec3(.95,.40,.36),smoothstep(-open*.45,-open*1.02,dy)); c=mix(c,mc,smoothstep(aa,-aa,dy)*smoothstep(-open-aa,-open+aa,dy)*step(k,1.)); } float w=.034*smoothstep(1.02,.8,k)+.004; c=mix(c,vec3(.03,.035,.10),smoothstep(w+aa,w-aa,abs(dy))*step(k,1.02)); vec2 dm=vec2(ax-1.0,q.y+.0-uMo.x*0.); c=mix(c,vec3(.03,.035,.10),smoothstep(.055+aa,.055-aa,length(vec2(ax-.985,(q.y-(-.36+uMo.x*.36))*.9)))*.9); vec2 bl=(vec2(ax,q.y)-vec2(.93,.16))/vec2(.22,.17); c=mix(c,vec3(1.,.36,.24),exp(-dot(bl,bl))*(.30+.35*uMo.z)); vec2 ns=(vec2(ax,q.y)-vec2(.135,.30))/vec2(.038,.052); c=mix(c,vec3(.02,.03,.09),smoothstep(1.1,.8,length(ns))); } return c; }`, frag: 'diffuseColor.rgb=headCol(vHP,vUp)*(.92+.12*vn(vHP.xz*5.+vHP.y*4.));', post: '{ float mx=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)); if(mx>.66) outgoingLight*=(.66+(mx-.66)/(1.+(mx-.66)*2.6))/mx; }' + WET }); const hm = this.faceM = mesh(g, m); h.add(hm); outline(hm, .035, 0x14203a);
+    this.uMo = { value: new THREE.Vector4(.5, 0, .5, 0) }; const m = toon({ key: 'morrowhead', rim: .7, uniforms: { uGl: this.uGl, uMo: this.uMo }, vhead: 'attribute float up;varying vec3 vHP;varying float vUp;', vert: 'vHP=position;vUp=up;', fhead: MSKIN + `uniform vec4 uMo; vec3 headCol(vec3 q,float u){ vec3 c=morrowCol(q*vec3(1.,1.,.9)+vec3(0.,0.,31.),u+.10).rgb; float a=atan(q.x,-q.z),aa=max(fwidth(a),fwidth(q.y))+.002,ax=abs(a); if(q.z<.6){ float k=ax/.98; float my=-.36-uMo.x*.16+uMo.x*.52*k*k*k; float open=uMo.y*.34*sqrt(max(0.,1.-k*k)); float dy=q.y-my; c=mix(c,vec3(1.,.70,.45),smoothstep(.05,-.5,dy)*step(k,1.3)*.35); if(open>.004){ vec3 mc=mix(vec3(.33,.05,.06),vec3(.95,.40,.36),smoothstep(-open*.45,-open*1.02,dy)); c=mix(c,mc,smoothstep(aa,-aa,dy)*smoothstep(-open-aa,-open+aa,dy)*step(k,1.)); } float w=.034*smoothstep(1.02,.8,k)+.004; c=mix(c,vec3(.03,.035,.10),smoothstep(w+aa,w-aa,abs(dy))*step(k,1.02)); vec2 dm=vec2(ax-1.0,q.y+.0-uMo.x*0.); c=mix(c,vec3(.03,.035,.10),smoothstep(.055+aa,.055-aa,length(vec2(ax-.985,(q.y-(-.36+uMo.x*.36))*.9)))*.9); vec2 bl=(vec2(ax,q.y)-vec2(.93,.16))/vec2(.22,.17); c=mix(c,vec3(1.,.36,.24),exp(-dot(bl,bl))*(.30+.35*uMo.z));
+    // Shallow crescent nostrils and three pale marks each side of the nose.
+    vec2 ns=vec2((ax-.135)*1.7,q.y-.30);
+    ns.y+=ns.x*.22;
+    float r=length(ns);
+    c=mix(c,vec3(.14,.64,.58),.56*(1.-smoothstep(.003,.018+aa,abs(r-.075)))*smoothstep(-.064,.06,ns.y));
+    c=mix(c,vec3(.009,.023,.063),1.-smoothstep(.055-aa,.055+aa,r));
+    vec2 d=vec2(ax-.35,q.y-.17);
+    float spots=min(length(d),min(1.35*length(d-vec2(.059,.044)),1.6*length(d-vec2(.049,-.057))));
+    c=mix(c,vec3(.53,.93,.72),.84*(1.-smoothstep(.022-aa,.022+aa,spots)));
+   } return c; }`, frag: 'diffuseColor.rgb=headCol(vHP,vUp)*(.92+.12*vn(vHP.xz*5.+vHP.y*4.));', post: '{ float mx=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)); if(mx>.66) outgoingLight*=(.66+(mx-.66)/(1.+(mx-.66)*2.6))/mx; }' + WET }); const hm = this.faceM = mesh(g, m); h.add(hm); outline(hm, .035, 0x14203a);
     // Big round lamps on soft mounds, each in a collar of warm skin
-    this.uE = { value: new THREE.Vector4(.9, .1, 0, 0) }; this.uG = { value: new THREE.Vector4(0, 0, 1.05, .15) }; this.eyes = [-1, 1].map(s => { const e = new THREE.Group(); e.position.set(s * 1.38, 1.00, -1.42); e.rotation.set(-.04, s * -.40, 0); const q = mesh(new THREE.SphereGeometry(1, 44, 32), toon({ key: 'lampeye', rim: .15, uniforms: { uE: this.uE, uG: this.uG, uHl: this.hl, ...eyeU('#1d5c72', '#23446e', '#ffd36a', '#c0581f'), uSide: { value: s } }, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: LAMPEYE, frag: 'diffuseColor.rgb=lampCol(vHP,eyeCol(vHP));', post: '{ vec2 lp; float lk=lidIn(vHP,lp); outgoingLight=mix(mix(outgoingLight,diffuseColor.rgb*(uAmb*.5+uSunCol*.25+.22),.5),diffuseColor.rgb*1.06,lk*uHl); }' })); q.scale.set(.90, .90, .74); e.add(q); outline(q, .03, 0x14203a);
-      { const P = [], n = 40; for (let i = 0; i < n; i++) { const a = i / n * TAU; P.push(V(Math.cos(a) * .86, Math.sin(a) * .86, -.12 + .05 * Math.cos(a * 2))); } const cl = tube(P.concat([P[0].clone()]), .17, '#f58a5c', 80, 12, t => 1 + .10 * Math.cos(t * TAU * 9)); e.add(mesh(paint(cl, '#1f7480', (c, x, y, z) => { const o = smooth(.80, 1.04, Math.hypot(x, y)); c.lerp(col('#f58a5c'), smooth(.02, -.22, z)); c.lerp(col('#ffc08c'), smooth(-.20, -.30, z) * .7 * (1 - o)); }), this.skin)); }
+    this.uE = { value: new THREE.Vector4(.9, .1, 0, 0) }; this.uG = { value: new THREE.Vector4(0, 0, 1.05, .15) }; this.eyes = [-1, 1].map(s => { const e = new THREE.Group(); e.position.set(s * 1.38, 1.00, -1.42); e.rotation.set(-.04, s * -.40, 0); const q = mesh(new THREE.SphereGeometry(1, 44, 32), toon({ key: 'lampeye', rim: .15, uniforms: { uE: this.uE, uG: this.uG, uHl: this.hl, uSide: { value: s } }, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: LAMPEYE, frag: 'diffuseColor.rgb=lampCol(vHP);', post: '{ outgoingLight=mix(mix(outgoingLight,diffuseColor.rgb*(uAmb*.5+uSunCol*.25+.22),.5),diffuseColor.rgb*1.06,lampMask*uHl); }' })); q.scale.set(.90, .90, .74); e.add(q); outline(q, .03, 0x14203a);
+      { const P = [], n = 40; for (let i = 0; i < n; i++) { const a = i / n * TAU; P.push(V(Math.cos(a) * .86, Math.sin(a) * .86, -.12 + .05 * Math.cos(a * 2))); } const cl = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P, true), 80, .17, 12, true); e.add(mesh(paint(cl, '#1f7480', (c, x, y, z) => { const o = smooth(.80, 1.04, Math.hypot(x, y)); c.lerp(col('#f58a5c'), smooth(.02, -.22, z)); c.lerp(col('#ffc08c'), smooth(-.20, -.30, z) * .7 * (1 - o)); }), this.skin)); }
       const gs = glowSprite('#ffd27e', 4.6, 0); gs.position.set(0, .02, -1.0); e.add(gs); (this.eyeGlow ||= []).push(gs); h.add(e); return e; });
     // Feathered lantern gills, three a side: a curling stem fringed with fine filaments
-    this.gillMat = toon({ key: 'gill', vc: true, emissive: '#ff6a2c', ei: .2, side: THREE.DoubleSide, rim: .3, post: '{ float mx=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)); if(mx>.66) outgoingLight*=(.66+(mx-.66)/(1.+(mx-.66)*2.6))/mx; }' }); this.gills = []; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const f = new THREE.Group(); f.position.set(s * 1.98, .22 + i * .34, .35 + i * .34); const L = 2.15 - Math.abs(i - 1) * .3, C = new THREE.CatmullRomCurve3([V(-s * .25, -.05, 0), V(s * L * .30, .16 + i * .10, .25), V(s * L * .70, .52 + i * .22, .62), V(s * L * .98, 1.12 + i * .26, .86), V(s * L * .96, 1.62 + i * .22, .92)]), l = [paint(tube(C.getPoints(14), .125, '#ff8a5c', 20, 8, t => 1.25 - .95 * t), '#c9482f', (c, x) => c.lerp(col('#f08a4a'), smooth(L * .4, L, Math.abs(x))))], a = V(), d = V(), n = V(); for (let k = 0; k < 17; k++) { const t = .16 + k / 17 * .82, ln = (.62 * Math.sin(Math.PI * (.22 + t * .70)) + .10); C.getPointAt(t, a); C.getTangentAt(t, d); for (const w of [-1, 1]) { n.set(-d.y * s, d.x * s, 0).normalize().multiplyScalar(w); const e = a.clone().addScaledVector(n, ln).addScaledVector(d, ln * .55), md = a.clone().addScaledVector(n, ln * .62).addScaledVector(d, ln * .16); md.z += .06; const q = tube([a.clone(), md, e], .042, '#ff9a5c', 5, 5, u => 1.25 - .95 * u); l.push(paint(q, '#d9573a', (c, x, y, z) => c.lerp(col('#f7a65a'), clamp(Math.hypot(x - a.x, y - a.y) / ln)))); } } f.add(mesh(merge(l), this.gillMat)); const gs = glowSprite('#ff9d4a', 2.1, .4); gs.position.set(s * L * .8, 1.0 + i * .2, .6); f.add(gs); h.add(f); this.gills.push([f, s, i, gs]); }
+    // A small trailing bend in the outer filaments, anchored along
+    // the stalk. The lower edge darkens from peach to coral.
+    this.gillMat = toon({ key: 'gill', vc: true,
+      uniforms: { swim: this.swim, sway: this.sway },
+      vhead: 'uniform float swim,sway;',
+      vert: `{
+        float l=smoothstep(.55,2.6,position.y);
+        transformed.z+=l*(.053+.071*sway)*sin(swim-position.y*1.7-abs(position.x)*.95);
+      }`, emissive: '#ff6a2c', ei: .2, side: THREE.DoubleSide, rim: .3, post: '{ float mx=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)); if(mx>.66) outgoingLight*=(.66+(mx-.66)/(1.+(mx-.66)*2.6))/mx; }' });
+    const stem = col('#f08a4a'), coral = col('#f99852'), gold = col('#ffdc94');
+    this.gills = [];
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const f = new THREE.Group();
+      f.position.set(s * 1.98, .22 + i * .34, .35 + i * .34);
+      const L = 2.15 - Math.abs(i - 1) * .3;
+      const C = new THREE.CatmullRomCurve3([
+        V(-s * .25, -.05, 0), V(s * L * .30, .16 + i * .10, .25), V(s * L * .70, .52 + i * .22, .62),
+        V(s * L * .98, 1.12 + i * .26, .86), V(s * L * .96, 1.62 + i * .22, .92)
+      ]);
+      const l = [paint(tube(C.getPoints(14), .125, '#ff8a5c', 20, 8, t => 1.25 - .95 * t),
+        '#c9482f', (c, x) => c.lerp(stem, smooth(L * .4, L, Math.abs(x))))];
+      const a = V(), d = V(), n = V();
+      for (let k = 0; k < 17; k++) {
+        const t = .16 + k / 17 * .82;
+        const ln = (.62 * Math.sin(Math.PI * (.22 + t * .70)) + .10) * (.94 + .12 * Math.sin(k * 2.4 + i));
+        C.getPointAt(t, a);
+        C.getTangentAt(t, d);
+        for (const w of [-1, 1]) {
+          n.set(-d.y * s, d.x * s, 0).normalize().multiplyScalar(w);
+          const e = a.clone().addScaledVector(n, ln).addScaledVector(d, ln * .55);
+          const md = a.clone().addScaledVector(n, ln * .62).addScaledVector(d, ln * .16);
+          md.z += .06;
+          const q = tube([a.clone(), md, e], .042, '#ff9a5c', 5, 5, u => 1.25 - .95 * u);
+          l.push(paint(q, '#d9573a', (c, x, y) => {
+            const reach = Math.hypot(x - a.x, y - a.y) / ln;
+            return c.lerp(coral, clamp(reach)).lerp(gold, smooth(.78, 1.1, reach) * .83);
+          }));
+        }
+      }
+      f.add(mesh(merge(l), this.gillMat));
+      const gs = glowSprite('#ff9d4a', 2.1, .4);
+      gs.position.set(s * L * .8, 1.0 + i * .2, .6);
+      f.add(gs);
+      h.add(f);
+      this.gills.push([f, s, i, gs]);
+    }
     this.light = new Lamp(0, 0xffbe7c, 24, 34, 1.7); this.light.position.set(0, 2.6, -4.6); h.add(this.light);
     // What the lamps throw: two soft beams, wide apart where they leave her and laid over one another far ahead
     { const L = 30 / NK, g = new THREE.CylinderGeometry(.62, 3.1 / NK, L, 48, 14, true); g.translate(0, -L / 2, 0); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI); this.beamU = { op: { value: 0 }, uL: { value: L }, uLv: { value: 0 } }; const bm = new THREE.ShaderMaterial({ uniforms: this.beamU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'uniform float uL;varying float d,vY;varying vec3 vN,vE,vA;void main(){vY=(modelMatrix*vec4(position,1.)).y;d=clamp(-position.z/uL,0.,1.);vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalMatrix*normal;vA=normalMatrix*vec3(0.,0.,1.);vE=-mv.xyz;gl_Position=projectionMatrix*mv;}', fragmentShader: 'varying float d,vY;varying vec3 vN,vE,vA;uniform float op,uLv;void main(){vec3 E=normalize(vE);float ax=dot(E,normalize(vA)),sn=sqrt(max(1.-ax*ax,0.));float e=pow(clamp(abs(dot(normalize(vN),E))/max(sn,.2),0.,1.),2.2)*mix(.25,1.,sn);gl_FragColor=vec4(vec3(1.,.78,.44)*op*pow(1.-d,2.1)*e*smoothstep(.0,.03,d)*smoothstep(.0,.75,vY-uLv)*.46,1.);}' }); this.beams = [-1, 1].map(s => { const m = new THREE.Mesh(g, bm); m.position.set(s * 1.55, 1.0, -2.1); m.rotation.set(-.045, s * -.035, 0); m.frustumCulled = false; m.renderOrder = 6; m.visible = false; h.add(m); return m; }); }
   }
   update(dt, st = {}) {
     this.fins.update(dt, st); this.t += dt; const t = this.t; this.speed = st.speed ?? this.speed; const mv = clamp(this.speed / 5); const air = this.air = damp(this.air || 0, st.air || 0, 7, dt), fast = smooth(7, 15, this.speed); this.squash = damp(this.squash, 0, 5, dt); const lash = this.lash = damp(this.lash || 0, st.lash || 0, 6, dt); this.swim.value += dt * (1.1 + mv * 2.7 + fast * 4.4 + lash * 3) * (1 - air * .35); this.sway.value = damp(this.sway.value, (.35 + mv * .62 - fast * .10 + lash * .35) * (1 - air * .35), 4, dt); this.uGl.value = this.gl;
-    { const nk = this.uNk.value; nk.x = damp(nk.x, st.nx || 0, 7, dt); nk.y = damp(nk.y, st.ny || 0, 7, dt); this.head.position.set(nk.x * .592, 1.55 + nk.y * .592, -6.6); } this.head.rotation.y = damp(this.head.rotation.y, st.turn || 0, st.lash == null ? 2 : 7, dt); this.nod = damp(this.nod || 0, st.nod || 0, st.vy == null ? 60 : 6, dt); this.head.rotation.x = Math.sin(t * .9) * .03 + this.nod; this.head.rotation.z = damp(this.head.rotation.z, (st.tilt || 0) + Math.sin(t * .47) * .02, 2, dt); // Paddling when slow; folded along her sides when fast; trailing as she leaps and reaching out as she comes down
-    { const up = clamp((st.vy || 0) / 4, -1, 1), pad = mv * (1 - fast) * (1 - air); this.legs.forEach((l, i) => { const s = i % 2 ? 1 : -1, fr = i < 2, a = this.swim.value * 1.15 + i * Math.PI * .5 * (i > 1 ? 3 : 2), back = Math.max(fast * (1 - air) * (fr ? 1.0 : 1.15), air * lerp(fr ? -.45 : .35, 1.05, smooth(-.7, .5, up))) + pad * Math.sin(a) * .62; l.rotation.y = damp(l.rotation.y, -s * (back + lash * (fr ? .5 : .3) * clamp(s * (st.turn || 0) * 3, -1, 1)), 13, dt); l.rotation.x = damp(l.rotation.x, pad * Math.cos(a) * .55 + this.squash * .2, 9, dt); l.rotation.z = damp(l.rotation.z, s * (pad * Math.max(0, Math.cos(a)) * .34 + air * lerp(.52, .10, smooth(-.6, .5, up)) - this.squash * .3 + fast * (1 - air) * .10), 9, dt); }); }
-    this.gP = (this.gP || 0) + dt * (1.6 + fast * 3); for (const [f, s, i, g] of this.gills) { f.rotation.z = Math.sin(this.gP + i * .8) * (.09 + fast * .05) * s + s * (air * clamp(-(st.vy || 0) * .06, -.1, .4) + this.squash * .22); f.rotation.y = Math.sin(t * 1.2 + i) * .12 - s * (mv * .35 + fast * .38); g.material.opacity = (.20 + .07 * Math.sin(t * 2 + i)) * this.gl; } this.gillMat.emissiveIntensity = (.16 + .05 * Math.sin(t * 2)) * this.gl; this.light.intensity = 9 * this.gl * (1 - .55 * (st.near || 0)) * (st.soft ?? 1);
-    if ((this.blT -= dt) < 0) { this.bl += dt / .34; if (this.bl >= 1) { this.bl = 0; this.blT = 2.5 + Math.random() * 4.5; } } const joy = st.joy || 0; this.op = damp(this.op, st.sleepy ? 0 : lerp(st.vy == null ? .92 : 1, 0, smooth(.35, .8, st.shut ?? joy)), 7, dt); this.sm = damp(this.sm, lerp(.15, .95, joy), 5, dt); this.uE.value.set(this.op * (1 - Math.pow(Math.sin(this.bl * Math.PI), .7)), this.sm, 0, 0); this.uG.value.x = damp(this.uG.value.x, clamp(-(st.turn || 0) * 1.6 + Math.sin(t * .31) * .35, -1, 1), 4, dt); this.uG.value.y = damp(this.uG.value.y, Math.sin(t * .23) * .25, 4, dt); this.uMo.value.x = damp(this.uMo.value.x, lerp(.62, 1.05, joy), 4, dt); this.uMo.value.y = damp(this.uMo.value.y, joy > .6 ? .55 : 0, 5, dt); this.uMo.value.z = damp(this.uMo.value.z, joy, 4, dt);
+    { const nk = this.uNk.value; nk.x = damp(nk.x, st.nx || 0, 7, dt); nk.y = damp(nk.y, st.ny || 0, 7, dt); this.head.position.set(nk.x * .592, 1.55 + nk.y * .592, -6.6); } this.head.rotation.y = damp(this.head.rotation.y, st.turn || 0, st.lash == null ? 2 : 7, dt); this.nod = damp(this.nod || 0, st.nod || 0, st.vy == null ? 60 : 6, dt); this.head.rotation.x = Math.sin(t * .9) * .03 + this.nod; this.head.rotation.z = damp(this.head.rotation.z, (st.tilt || 0) + Math.sin(t * .47) * .02, 2, dt);
+    // Swim in diagonal pairs with a slight delay at the hips. As the
+    // body descends, both front feet reach forward before the splash.
+    const up = clamp((st.vy || 0) / 4, -1, 1);
+    const pad = this.paddle = damp(this.paddle || 0, mv * (1 - fast) * (1 - air), 9, dt);
+    this.legs.forEach((l, i) => {
+      const s = i % 2 ? 1 : -1, fr = i < 2;
+      const a = this.swim.value * 1.15 + (i === 1 || i === 2 ? Math.PI : 0) - (fr ? 0 : .31);
+      const reach = lerp(fr ? -.37 : .35, 1.05, smooth(-.7, .5, up));
+      const back = lerp(fast * (fr ? 1 : 1.15), reach, air) + pad * Math.sin(a) * .62;
+      const turn = lash * (fr ? .5 : .3) * clamp(s * (st.turn || 0) * 3, -1, 1);
+      l.rotation.y = damp(l.rotation.y, -s * (back + turn), 11, dt);
+      l.rotation.x = damp(l.rotation.x, pad * Math.cos(a) * .55 + this.squash * .2, 9, dt);
+      const recover = smooth(-.16, .96, Math.cos(a - .17));
+      l.rotation.z = damp(l.rotation.z, s * (pad * recover * .32 + air * lerp(.47, .10, smooth(-.6, .5, up))
+        - this.squash * .3 + fast * (1 - air) * .10), 9, dt);
+    });
+    // Let the three gills fold back in sequence as water pressure builds.
+    // A sudden change in speed used to snap the whole fan at the dock.
+    this.gP = (this.gP || 0) + dt * (1.6 + fast * 3);
+    for (const [f, s, i, g] of this.gills) {
+      const pulse = Math.sin(this.gP - i * .49 + s * .16), lag = 8 - i * 1.25;
+      const spread = pulse * (.076 + fast * .042) + air * clamp(-(st.vy || 0) * .06, -.1, .4) + this.squash * .22;
+      f.rotation.z = damp(f.rotation.z, s * spread, lag, dt);
+      f.rotation.y = damp(f.rotation.y, .075 * Math.sin(t * 1.2 - i * .46) - s * (mv * .35 + fast * .38), lag, dt);
+      g.material.opacity = (.20 + .058 * pulse) * this.gl;
+    }
+    this.gillMat.emissiveIntensity = (.16 + .05 * Math.sin(t * 2)) * this.gl; this.light.intensity = 9 * this.gl * (1 - .55 * (st.near || 0)) * (st.soft ?? 1);
+    if ((this.blT -= dt) < 0) {
+      this.bl = -this.blT / .34;
+      if (this.bl >= 1) { this.bl = 0; this.blT = 2.5 + Math.random() * 4.5; }
+    }
+    const joy = st.joy || 0, near = clamp(Math.max(st.near || 0, st.greeting || 0));
+    const blink = smooth(0, .33, this.bl) * (1 - smooth(.46, 1, this.bl));
+    this.op = damp(this.op, st.sleepy ? 0 : lerp(st.vy == null ? .92 : 1, 0, smooth(.35, .8, st.shut ?? joy)), 7, dt);
+    this.sm = damp(this.sm, lerp(.15, .95, joy), 5, dt);
+    this.uE.value.set(this.op * (1 - blink), this.sm, 0, 0);
+    // Look into the turn before the heavy neck follows. At the dock,
+    // settle the gaze just above the snout as Tansy comes close.
+    const eye = this.uG.value;
+    eye.x = damp(eye.x, clamp((-(st.turn || 0) * 1.6 + Math.sin(t * .31) * .35) * (1 - near), -1, 1), 8, dt);
+    eye.y = damp(eye.y, lerp(Math.sin(t * .23) * .25, -.32, near) - .18 * air, 7, dt);
+    eye.z = damp(eye.z, 1.14 + .08 * joy - .20 * this.hl.value - .09 * near, 4, dt);
+    eye.w = damp(eye.w, near, 7, dt);
+    this.uMo.value.x = damp(this.uMo.value.x, lerp(.62, 1.05, joy), 4, dt);
+    this.uMo.value.y = damp(this.uMo.value.y, .55 * smooth(.48, .89, joy), 5, dt);
+    this.uMo.value.z = damp(this.uMo.value.z, joy, 4, dt);
     { // Lit, they brighten in the dark, flutter when she is knocked, and go out with a blink
       const dk = this.dark ?? 1, v = this.hl.value = damp(this.hl.value, this.hlT * this.hlK, this.hlT > this.hl.value ? 2.6 : 7, dt), lid = clamp(this.uE.value.x * 1.4), on = v * lid; for (const s of this.eyeGlow) s.material.opacity = on * lerp(.05, .26, dk); this.beamU.op.value = on * lerp(.05, 1, dk); this.beamU.uLv.value = this.lv ?? this.root.position.y; for (const m of this.beams) m.visible = on > .02; if (this.root.visible) { const p = this.hp ||= V(), q = this.hq ||= V(); this.head.updateWorldMatrix(true, false); p.set(0, 1.0, -2.4).applyMatrix4(this.head.matrixWorld); q.set(0, .86, -12).applyMatrix4(this.head.matrixWorld).sub(p).normalize(); U.uHead.value.set(p.x, p.y, p.z, on * lerp(.12, 1, dk)); const l = hyp(q.x, q.z) || 1; U.uHdir.value.set(q.x / l, q.z / l); this.hd = q; this.hon = on * dk; } else if (U.uHead.value.w) U.uHead.value.w = 0; }
     // Keep the empty hook below the passengers' hands. The rescue lantern only rides with the driver.

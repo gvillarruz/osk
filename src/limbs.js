@@ -23,9 +23,15 @@ function handSamples(points) {
       if (!samples.some(p => p.distanceToSquared(best) < .006 ** 2)) samples.push(best);
     }
   }
+  const length = points.reduce((m, p) => Math.max(m, -p.y), 0);
+  // The thumb can catch the hem as the arm passes beside the thigh.
+  // Sample its inside edge between the web and the tip.
+  let thumb = null;
+  for (const p of points) if (p.z < 0 && Math.abs(-p.y / length - .41) < .022 &&
+    (!thumb || Math.abs(p.x) > Math.abs(thumb.x))) thumb = p;
+  if (thumb && !samples.includes(thumb)) samples.push(thumb);
   // The narrow lip of the shorts can touch the outside of the palm
   // between its knuckles and wrist, particularly when settling into a seat.
-  const length = points.reduce((m, p) => Math.max(m, -p.y), 0);
   for (const f of [.24, .40]) {
     let best = null;
     for (const p of points) if (Math.abs(-p.y / length - f) < .055 && (!best || p.z > best.z)) best = p;

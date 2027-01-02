@@ -9,12 +9,14 @@ export async function testExpressions() {
     p.root.visible = false; // no cloth or IK needed for these checks
     p.sT = p.blinkT = 100;
     const pos = face.geometry.attributes.position;
-    let chin = 0, nose = 0, lip = 0;
+    let chin = 0, nose = 0, lip = 0, corner = 0;
     const lipDistance = i => Math.hypot(pos.getX(i), pos.getY(i) + .54, pos.getZ(i) + .90);
+    const cornerDistance = i => Math.hypot(pos.getX(i) - .21, pos.getY(i) + .52, pos.getZ(i) + .88);
     for (let i = 0; i < pos.count; i++) {
       if (pos.getY(i) < pos.getY(chin)) chin = i;
       if (pos.getZ(i) < pos.getZ(nose)) nose = i;
       if (lipDistance(i) < lipDistance(lip)) lip = i;
+      if (cornerDistance(i) < cornerDistance(corner)) corner = i;
     }
     const tip = V().fromBufferAttribute(pos, nose), point = V(), mouth = V(), outline = V();
     for (const fps of [20, 30, 60]) {
@@ -56,6 +58,14 @@ export async function testExpressions() {
       check(say('Osk, I can see the lighthouse!', true).round > .25, 'skipped line lost its onset');
       check(say('Osk, I can see the lighthouse!').open > .2, 'line did not restart');
       p.talk = 0;
+      // Reproduce an idle blink already in progress when a shot or test
+      // resets the blink timer. Neither lid may retain its old phase.
+      p.blinkT = 0;
+      for (let i = 0; i < .075 * fps; i++) tick();
+      check(p.u.uEy.value.x < .01 && p.u.uEy.value.y < .01, 'idle blink did not close');
+      p.blinkT = 100;
+      tick();
+      check(p.u.uEy.value.x > .9 && p.u.uEy.value.y > .9, 'rescheduled blink left eyes closed');
       p.setFace('blink');
       let shut = false;
       for (let i = 0; i < .26 * fps; i++) {
@@ -107,6 +117,19 @@ export async function testExpressions() {
       p.talk = 0;
       p.setFace('blink');
       check(p.expr === 'wow', 'explicit blink erased the expression');
+
+      // The lifted cheek should draw the mouth corner up and back. Round
+      // vowels release it even if the speaker is still smiling.
+      p.setFace('happy');
+      for (let i = 0; i < fps; i++) tick();
+      const lifted = face.getVertexPosition(corner, V()), smile = p.u.uMo.value.x;
+      check(lifted.x > pos.getX(corner) + .007 && lifted.y > pos.getY(corner) + .008 &&
+        lifted.z > pos.getZ(corner) + .003, 'smile failed to lift the mouth corner');
+      check(ink.getVertexPosition(corner, outline).distanceToSquared(lifted) < 1e-10, 'smile detached from ink');
+      for (let i = 0; i < fps / 3; i++) { p.speak('Oh!', 1); tick(); }
+      check(p.u.uMo.value.x < .55 * smile && face.getVertexPosition(corner, outline).x < lifted.x - .006,
+        'rounded vowel preserved a stretched smile');
+      p.talk = 0;
       p.setFace('calm');
       for (let i = 0; i < fps; i++) tick();
       p.blinkT = 100;

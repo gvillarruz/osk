@@ -6,12 +6,12 @@ import { V } from '../src/util.js';
 // The hair shader multiplies every wind, flutter and soak displacement by
 // a function of lk.y that vanishes at zero. Check only anchored triangles
 // so passing never depends on a loose lock temporarily hiding a gap.
-function fixedHair(person) {
+function fixedHair(person, maxSway = 0) {
   const { index, attributes: { position, lk } } = person.hairM.geometry;
   const faces = [];
   for (let i = 0; i < index.count; i += 3) {
     const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
-    if (lk.getY(a) === 0 && lk.getY(b) === 0 && lk.getY(c) === 0) faces.push(a, b, c);
+    if (Math.max(lk.getY(a), lk.getY(b), lk.getY(c)) <= maxSway) faces.push(a, b, c);
   }
   return new Mesh(new BufferGeometry().setAttribute('position', position).setIndex(faces), person.mHair);
 }
@@ -47,6 +47,17 @@ export function testHair() {
     }
     for (const a of [-12, 0, 12]) {
       if (clearance(who === 'gran' ? 55 : 68, a) > 0) throw Error(who + ' hair covers forehead');
+    }
+    if (who === 'tansy') {
+      // With the long ends swept up, the shorter curls should cover
+      // the back of the head all the way down to the nape.
+      const inner = fixedHair(p, .35);
+      for (let i = -6; i <= 6; i++) {
+        ray.set(V(.1 * i * radius, p.HY - .68 * radius, 2 * radius), V(0, 0, -1));
+        const hit = ray.intersectObject(inner, false)[0];
+        if (!hit || hit.point.z < radius) throw Error('Exposed nape at ' + i);
+        probes++;
+      }
     }
     return { who, frames: 1, probes, minCrownMm: crown * radius * 1000 };
   });

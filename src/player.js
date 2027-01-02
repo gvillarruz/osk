@@ -37,7 +37,7 @@ function riderHands(osk, rear) {
 }
 
 export class Actor {
-  constructor(g, person, r = .28, h = 1.15) { this.g = g; this.p = person; this.pos = person.root.position; this.vel = V(); this.yaw = 0; this.r = r; this.h = h; this.grounded = true; this.stepD = 0; this.goal = null; this.pose = 'idle'; this.st = {}; }
+  constructor(g, person, r = .28, h = 1.15) { this.g = g; this.p = person; this.pos = person.root.position; this.vel = V(); this.yaw = 0; this.r = r; this.h = h; this.grounded = true; this.footprint = V(); this.goal = null; this.pose = 'idle'; this.st = {}; }
   put(x, y, z, yaw = this.yaw) { this.pos.set(x, y ?? this.g.phys.floor(x, 200, z, 0).y, z); if (y == null) this.pos.y = this.g.phys.stand(x, z).y; this.yaw = yaw; this.vel.set(0, 0, 0); this.p.root.rotation.y = yaw; this.goal = null; this.grounded = true; return this; }
   face(t) { this.yawT = Math.atan2(-(t.x - this.pos.x), -(t.z - this.pos.z)); return this; }
   to(t, speed = 2.6) { this.goal = { t: t.clone(), speed }; return new Promise(r => { this.goal.done = r; if (this.g.skipping) { this.put(t.x, null, t.z); this.pos.y = this.g.phys.floor(t.x, t.y + 1, t.z).y; r(); } }); }
@@ -54,13 +54,31 @@ export class Actor {
     let sp = 0; if (this.held) { this.p.root.rotation.y = this.yaw; this.p.update(dt, { pose: this.pose, flat: this.flat(), held: true, ...this.st }); return; }
     if (this.goal) { const G = this.goal, dx = G.t.x - this.pos.x, dz = G.t.z - this.pos.z, d = hyp(dx, dz); if (d < .18 || (G.time = (G.time || 0) + dt) > 14 || this.g.skipping) { if (this.g.skipping || G.time > 14) { this.pos.x = G.t.x; this.pos.z = G.t.z; this.pos.y = this.g.phys.floor(G.t.x, Math.max(G.t.y, heightAt(G.t.x, G.t.z)) + 1, G.t.z).y; } this.goal = null; G.done?.(); this.vel.x = this.vel.z = 0; } else { const s = Math.min(G.speed, d * 5 + .4); this.vel.x = damp(this.vel.x, dx / d * s, 9, dt); this.vel.z = damp(this.vel.z, dz / d * s, 9, dt); this.yawT = Math.atan2(-dx, -dz); } } else { this.vel.x = damp(this.vel.x, 0, 12, dt); this.vel.z = damp(this.vel.z, 0, 12, dt); }
     const wl = this.g.water.level, wet = this.wet = wl - this.g.phys.floor(this.pos.x, this.pos.y, this.pos.z).y > this.h * .83 && this.pos.y < wl - this.h * .42; if (wet) { if (!this.wasWet) this.g.fx.splash(this.pos, 16); this.vel.y = 0; this.grounded = false; this.pos.y = damp(this.pos.y, wl - this.h * .68, 6, dt) + .01; const s = hyp(this.vel.x, this.vel.z); if (s > 3.4) { this.vel.x *= 3.4 / s; this.vel.z *= 3.4 / s; } } this.wasWet = wet;
-    if (!wet) this.vel.y -= 19 * dt; if (this.wallT > .25 && this.grounded) { this.vel.y = 6.5; this.grounded = false; this.wallT = 0; } this.g.phys.move(this, dt); this.wallT = this.wall?.push > .5 && this.goal ? (this.wallT || 0) + dt : 0; sp = hyp(this.vel.x, this.vel.z); if (this.yawT != null) this.turn(this.yawT, 7.5, 8, dt); else this.yv = 0; this.p.root.rotation.y = this.yaw; this.p.update(dt, { pose: wet ? 'swim' : this.grounded || this.pose !== 'idle' ? this.pose : 'jump', speed: sp, yawRate: this.yv || 0, wind: 1, flat: this.flat(), held: this.g.cut, ...this.st }); this.foot(dt, sp);
+    if (!wet) this.vel.y -= 19 * dt; if (this.wallT > .25 && this.grounded) { this.vel.y = 6.5; this.grounded = false; this.wallT = 0; } this.g.phys.move(this, dt); this.wallT = this.wall?.push > .5 && this.goal ? (this.wallT || 0) + dt : 0; sp = hyp(this.vel.x, this.vel.z); if (this.yawT != null) this.turn(this.yawT, 7.5, 8, dt); else this.yv = 0; this.p.root.rotation.y = this.yaw; this.p.update(dt, { pose: wet ? 'swim' : this.grounded || this.pose !== 'idle' ? this.pose : 'jump', speed: sp, yawRate: this.yv || 0, wind: 1, flat: this.flat(), held: this.g.cut, ...this.st }); this.foot(sp);
   }
   // Sitting on a ledge the legs hang down; sitting on level ground there is nowhere for them to hang
   flat() { if (this.pose !== 'sit') return false; const f = fwd(this.yaw); return this.g.phys.floor(this.pos.x + f.x * .34, this.pos.y + .1, this.pos.z + f.z * .34, .2, 0).y > this.pos.y - .22; }
   beside(t) { const P = this.g.phys; for (const r of [5, 3.4, 2, 1.2]) for (const a of [Math.PI, 2.2, -2.2, 1.4, -1.4]) { const f = fwd(this.g.cam.yaw + a), x = t.x + f.x * r, z = t.z + f.z * r, y = P.floor(x, t.y + .9, z, .45).y; if (Math.abs(y - t.y) < 1.3 && ![...P.near(x, z, .4)].some(c => !c.ghost && c.y + c.hy > y + .5 && c.y - c.hy < y + 1.4 && P.sd(c, x, z).d < .35)) { const g = this.goal; this.put(x, y, z); this.goal = g; return; } } }
   follow(t, dt, gap = 2.4) { const d = hyp(t.x - this.pos.x, t.z - this.pos.z); this.lostT = Math.abs(t.y - this.pos.y) > 7 ? (this.lostT || 0) + dt : 0; if (d > 34 || this.lostT > 2.5) { this.lostT = 0; this.beside(t); } if (d > gap + 1.2 && !this.goal) this.goal = { t: t.clone(), speed: 0 }; if (this.goal) { this.goal.t.copy(t); this.goal.time = 0; this.goal.speed = d > 7 ? 6.4 : d > 4 ? 4 : 2.6; if (d < gap) this.goal = null; } }
-  foot(dt, sp) { if (!this.grounded || sp < .5) return; this.stepD += sp * dt; if (this.stepD > (sp > 4 ? 1.35 : .85)) { this.stepD = 0; const w = this.pos.y < this.g.water.top(this.pos.x, this.pos.z) - .02; this.g.audio.s('step', { surf: w ? 'water' : this.floorC ? (this.floorC.surf || 'wood') : this.g.blight.at(this.pos.x, this.pos.z) > .5 ? 'dust' : 'grass', v: this === this.g.pl ? 1 : .35 }); if (w) void 0; /* wade.js sees to it */ else if (!this.floorC && sp > 1.5 && this.g.blight.at(this.pos.x, this.pos.z) > .5) this.g.fx.dust(this.pos, sp > 4 ? 4 : 2); else if (sp > 4 && !this.floorC) { const f = fwd(this.yaw), q = Object.values(PATHS).some(P => polyDist(this.pos.x, this.pos.z, P).d < 1.7); q ? this.g.fx.dust(this.pos, 2) : this.g.fx.kick(this.pos, f); } } }
+  // The same heel strike drives the sound, dust and shallow-water ring.
+  // A scripted seat, a cut or a free-swimming stroke has no planted foot.
+  foot(sp) {
+    const { p, g } = this;
+    if (!this.grounded || !p.strike) return;
+    this.footTime = p.t;
+    const at = p.J['foot' + p.strike].getWorldPosition(this.footprint);
+    at.y -= (p.o.hip - p.o.th - p.o.sh) * p.s;
+    const water = at.y < g.water.top(at.x, at.z) - .02;
+    const surf = water ? 'water' : this.floorC ? (this.floorC.surf || 'wood') : g.blight.at(at.x, at.z) > .5 ? 'dust' : 'grass';
+    const weight = lerp(.58, 1, smooth(.5, 4.5, sp));
+    g.audio.s('step', { surf, v: weight * (this === g.pl ? 1 : .35) });
+    if (water || this.floorC) return;
+    if (surf === 'dust' && sp > 1.5) g.fx.dust(at, sp > 4 ? 4 : 2);
+    else if (sp > 4) {
+      if (Object.values(PATHS).some(path => polyDist(at.x, at.z, path).d < 1.7)) g.fx.dust(at, 2);
+      else g.fx.kick(at, fwd(this.yaw));
+    }
+  }
 }
 export class Player extends Actor {
   constructor(g, person) { super(g, person); this.mode = 'foot'; this.state = 'ground'; this.coy = 0; this.buf = 0; this.safe = V(); this.safeT = 0; this.brolly = false; this.grab = null; this.fly = { pitch: 0, bank: 0, speed: 14, boost: 0 }; this.cab = { x: 0, z: 3.4 }; }
@@ -109,7 +127,10 @@ export class Player extends Actor {
     else this.state = this.grounded ? 'ground' : 'air';
     if (cr) pose = 'crouch'; else if (this.grounded) pose = 'idle'; else if (this.glide) pose = 'glide'; else pose = v.y > 0 ? 'jump' : this.airT > .28 ? 'fall' : 'idle';
     if (this.grounded && !this.floorC?.bounce && !this.floorC?.unsafe && p.y > wl - .4) { this.safeT += dt; if (this.safeT > .35) { this.safe.copy(p); this.safeT = 0; g.crumb(p, this.yaw, false); } } else this.safeT = 0; if (p.y < g.killY) this.respawn();
-    this.fidget(dt, pose, sp, mag); g.edge(p); this.finish(dt, pose, sp); this.foot(dt, sp);
+    this.fidget(dt, pose, sp, mag); g.edge(p); this.finish(dt, pose, sp, {
+      air: !this.grounded, vy: v.y, clearance: Math.max(0, p.y - bed)
+    });
+    this.foot(sp);
   }
   // Left alone she finds something to do, and what she does depends on where she is. Stopping short from a run makes her skid
   fidget(dt, pose, sp, mag) {
