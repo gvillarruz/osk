@@ -3,7 +3,7 @@ import { Group } from 'three';
 import { Person } from '../src/people.js';
 import { V } from '../src/util.js';
 import { cupDaisy, lastDaisy, SPOT, TREE } from '../src/barren.js';
-import { catchSunlight } from '../src/daybreak.js';
+import { catchSunlight, lookAtSunrise } from '../src/daybreak.js';
 
 export async function testValley() {
   const P = new Person('tansy'), dt = 1 / 30;
@@ -65,6 +65,28 @@ export async function testValley() {
     if (i === 72 && V(-1, 0, 0).transformDirection(P.J.handR.matrixWorld).y < .9) throw Error('Light misses open palm');
   }
   if (!(gap < .012 && wrist < 80 && clip < .006 && motion < .017)) throw Error('Catching light ' + [gap, wrist, clip, motion]);
+  // The quick dialogue path ends the gasp just as she resumes her knee
+  // hold. Measure upstream of the screen projection, as in collision review.
+  const gasp = { name: 'Seated gasp', frames: 0, motion: 0, clip: 0, gap: 0 };
+  for (const fps of [20, 60]) {
+    const arms = ['L', 'R'].map(side => P.limbs.arm[side]);
+    const previous = arms.map(arm => arm.W.clone().sub(arm.a));
+    const settle = lookAtSunrise(g, P);
+    for (let i = 0; i < 3 * fps; i++) {
+      g.t += 1 / fps;
+      if (i === 2.5 * fps) settle();
+      P.update(1 / fps, seat);
+      gasp.frames++;
+      arms.forEach((arm, j) => {
+        const w = arm.W.clone().sub(arm.a);
+        gasp.motion = Math.max(gasp.motion, w.distanceTo(previous[j]) * P.s);
+        previous[j].copy(w);
+      });
+      gasp.clip = Math.max(gasp.clip, ...Object.values(P.limbs.clipDepth()));
+      gasp.gap = Math.max(gasp.gap, P.hands.L?.gap || 0, P.hands.R?.gap || 0);
+    }
+  }
+  if (!(gasp.motion < .033 && gasp.clip < .002 && gasp.gap < .012)) throw Error(JSON.stringify(gasp));
   const updates = new Set(), scene = new Group();
   g.scene = scene; g.scope = { o: [] };
   g.at = (x, z) => V(x, .14 * (x - SPOT[0]) - .21 * (z - SPOT[1]), z);
@@ -82,5 +104,5 @@ export async function testValley() {
       if (!(dy > -.003 && dy < .021)) throw Error('Petal off slope ' + dy);
     }
   }
-  return [daisy, { name: 'Catch and release', frames: 225, gap, wrist, clip, motion }, { name: 'Petal landing', frames: 60 }];
+  return [daisy, { name: 'Catch and release', frames: 225, gap, wrist, clip, motion }, gasp, { name: 'Petal landing', frames: 60 }];
 }

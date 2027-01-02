@@ -69,6 +69,14 @@ embraces, bowls, rainwater and props. The lighthouse checks also compare
 the shared edges and grain on each landing, inspect the glow texture and
 render the new effects in an offline stereo mix.
 
+For a close look at the hands, watch [the twirl](http://localhost:8000/?scene=twirl)
+until Tansy stands. Her wrists should leave her knees before her legs extend.
+In [the hollow](http://localhost:8000/?scene=secret), follow the left hand
+from her knee to Osk’s nose. In [the rain dance](http://localhost:8000/?scene=rain-dance),
+check the joined hands before the splash and again after the dance. The
+contact tests run these movements at 20, 30 and 60 fps. The hair response
+test also covers 120 fps and sudden scene changes.
+
 For a quick visual check, pause on a dialogue line and watch the mouth
 settle when the text finishes. The timing follows the text reveal. Then try
 [the first thorn](http://localhost:8000/?scene=thorn-tail),

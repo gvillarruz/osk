@@ -83,16 +83,33 @@ export const TANSY = {
       g.ellipse(x + 3, T(t) + 6, 19, 17, 0, 0, TAU);
       g.fill();
     }
-    const yh = T(.612); g.fillStyle = 'rgba(100,46,4,.42)'; g.fillRect(-6, yh - 6, W + 12, 10); trim(p, yh, H + 6, R); },
+    const yh = T(.612); g.fillStyle = 'rgba(100,46,4,.42)'; g.fillRect(-6, yh - 6, W + 12, 10); trim(p, yh, H + 6, R);
+    // Topstitching follows the rolled edge, including the lifted front.
+    stitch(p, hl(p, yh + 10), '#e6bb86', 2.2, [8, 6]);
+    // A small pair of wheat sprigs worked in gold near the fastening.
+    for (const side of [-1, 1]) {
+      g.save();
+      g.translate(x + side * 90, yh - 20);
+      g.scale(side, 1);
+      stem(p, [[0, 0], [25, -4], [48, -14]], '#bd791f', 2.8);
+      leafS(p, 9, -2, 23, -.93, '#ffe098');
+      leafS(p, 25, -4, 21, .17, '#f8cc6d');
+      leafS(p, 31, -7, 26, -.49, '#ffe098');
+      g.restore();
+    }
+  },
   shirt: p => { const { g, W, H, X } = p; wash(p, '#fbe9d8', 'linen', ['#f3d9c0', '#fff4ea'], .3); for (const a of [-.62, -.5, .5, .62]) crease(p, vl(X(-PI / 2 + a), 0, H), .5); const x = X(-PI / 2); crease(p, vl(x - 20, 0, H), .5); for (let i = 0; i < 6; i++) button(p, x, H * (i + .4) / 6, 7, '#e8dcc0'); },
   sleeve: p => { const { g, W, H, T } = p, R = rng(8); wash(p, ['#f4ae26', '#f2a922', '#eea01c'], 'wool', ['#f6c95a', '#cf8a1a', '#eeb63c'], .30); fold(p, R, 4, 0, T(.52), 'rgba(120,58,4,.20)', 'rgba(54,23,1,.62)'); const y = T(.575); g.fillStyle = 'rgba(100,46,4,.42)'; g.fillRect(-6, y - 5, W + 12, 7); trim(p, y, H + 6, R); },
-  collar: p => { const { g, W, H } = p; wash(p, '#fdeede', 'linen'); g.fillStyle = 'rgba(150,104,60,.28)'; g.fillRect(-6, H * .92, W + 12, H * .1); },
+  collar: p => { const { g, W, H } = p; wash(p, '#fdeede', 'linen'); g.fillStyle = 'rgba(150,104,60,.28)'; g.fillRect(-6, H * .92, W + 12, H * .1);
+    stitch(p, hl(p, H * .61), '#f7ce9b', 1.9, [6, 5]);
+  },
   top: p => { const { g, W, H, X, Y } = p, F = X(-PI / 2), B = X(PI / 2), yb = Y(.6032), yt = Y(.6206); wash(p, '#3d5483', 'twill', ['#4c6596', '#30466f', '#455e90'], .3);
     g.fillStyle = '#7d3a26'; g.fillRect(-6, 0, W + 12, yb);  g.fillStyle = 'rgba(10,10,50,.45)'; g.fillRect(-6, yb, W + 12, 5); stitch(p, hl(p, yb + 12), '#6f8cc0', 2.2);
     crease(p, vl(F, yb, H)); crease(p, vl(B, yb, H)); stitch(p, vl(B - 7, yb, H), '#6f8cc0', 2.4); stitch(p, z => { z.moveTo(F - 26, yb + 6); z.lineTo(F - 26, yb + 74); z.quadraticCurveTo(F - 24, yb + 100, F, yb + 108); }, '#6f8cc0', 2.6);
     for (const s of [-1, 1]) { const a = -PI / 2 + s * .50, b = -PI / 2 + s * 1.18, f = z => { z.moveTo(X(a), yb + 4); z.quadraticCurveTo(X(a) + (X(b) - X(a)) * .25, yb + 62, X(b), yb + 78); }; g.save(); path(g, z => { f(z); z.lineTo(X(b), yb); z.closePath(); }); g.fillStyle = 'rgba(20,34,84,.24)'; g.fill(); g.restore(); crease(p, f); g.save(); g.translate(0, 8); stitch(p, f, '#6f8cc0', 2.4); g.restore(); for (const [x, y] of [[X(a), yb + 12], [X(b), yb + 80]]) berry(p, x, y, 4.6, '#5b77ab'); crease(p, vl(X(s > 0 ? 0 : PI), yb, H)); const bx = X(PI / 2 + s * .58); pocket(p, bx, yb + 30, 104, 112, '#3c5d98', '#6f8cc0'); for (const c of [-PI / 2 + s * .36, PI / 2 + s * .95]) { const lx = X(c); g.fillStyle = 'rgba(10,10,50,.4)'; g.fillRect(lx - 6, yt + 1, 16, yb - yt + 6); g.fillStyle = '#3f619d'; g.fillRect(lx - 8, yt - 2, 15, yb - yt + 6); stitch(p, vl(lx - 1, yt, yb), '#6f8cc0', 2, [5, 4]); } } },
   leg: s => p => { const { g, W, H, X, Y } = p, o = X(s > 0 ? .001 : PI), yc = Y(.4372), wrapX = (x, f) => { for (const d of [-W, 0, W]) { g.save(); g.translate(d, 0); f(x); g.restore(); } }; wash(p, '#3d5483', 'twill', ['#4c6596', '#30466f', '#455e90'], .3); wrapX(X(-PI / 2), x => { const q = g.createRadialGradient(x, yc * .66, 0, x, yc * .66, 96); q.addColorStop(0, 'rgba(196,224,255,.12)'); q.addColorStop(1, 'rgba(196,224,255,0)'); g.fillStyle = q; g.fillRect(x - 150, 0, 300, yc); }); wrapX(o, x => { crease(p, vl(x, 0, yc)); stitch(p, vl(x - 8, 0, yc), '#6f8cc0', 2.6); stitch(p, vl(x + 9, 0, yc), '#6f8cc0', 2.6); });
-    g.fillStyle = 'rgba(10,10,50,.42)'; g.fillRect(-6, yc - 7, W + 12, 9); g.save(); g.beginPath(); g.rect(-6, yc, W + 12, H); g.clip(); g.fillStyle = '#b9c0d8'; g.fillRect(-6, yc, W + 12, H); stitch(p, hl(p, yc + 14), '#7f95bf', 2.2); wrapX(o, x => { crease(p, vl(x, yc, H)); }); g.restore(); },
+    g.fillStyle = 'rgba(10,10,50,.42)'; g.fillRect(-6, yc - 7, W + 12, 9); g.save(); g.beginPath(); g.rect(-6, yc, W + 12, H); g.clip(); g.fillStyle = '#b9c0d8'; g.fillRect(-6, yc, W + 12, H); stitch(p, hl(p, yc + 14), '#7f95bf', 2.2);
+    stitch(p, hl(p, Y(.378)), '#e9ebf7', 2.1, [8, 5]); wrapX(o, x => { crease(p, vl(x, yc, H)); }); g.restore(); },
   sock: p => { const { g, W, H } = p; g.fillStyle = '#fbeedf'; g.fillRect(-6, -6, W + 12, H + 12); }
 };
 // Juniper -----------------------------------------------------------------
@@ -110,7 +127,9 @@ export const JUNIPER = {
         button(p, x, T(t) - 1, r, '#f0bd53');
       }
     } },
-  sleeve: p => { const { g, W, H, Y, X } = p, y1 = Y(p.yw + .056); wash(p, '#465a83', 'wool', NAVY, .28); crease(p, vl(X(PI / 2), 0, H)); fold(p, rng(14), 4, 0, y1, 'rgba(8,12,50,.20)', 'rgba(3,4,20,.62)'); g.fillStyle = 'rgba(8,8,40,.4)'; g.fillRect(-6, y1 - 20, W + 12, 5); g.fillStyle = GOLD2; g.fillRect(-6, y1 - 17, W + 12, 24); g.fillStyle = GOLD; g.fillRect(-6, y1 - 14, W + 12, 17); },
+  sleeve: p => { const { g, W, H, Y, X } = p, y1 = Y(p.yw + .056); wash(p, '#465a83', 'wool', NAVY, .28); crease(p, vl(X(PI / 2), 0, H)); fold(p, rng(14), 4, 0, y1, 'rgba(8,12,50,.20)', 'rgba(3,4,20,.62)'); g.fillStyle = 'rgba(8,8,40,.4)'; g.fillRect(-6, y1 - 20, W + 12, 5); g.fillStyle = GOLD2; g.fillRect(-6, y1 - 17, W + 12, 24); g.fillStyle = GOLD; g.fillRect(-6, y1 - 14, W + 12, 17);
+    stitch(p, hl(p, y1 - 7), '#ffdc81', 2.2, [7, 4]);
+  },
   legs: p => { const { W, H, X } = p; wash(p, '#efe3ca', 'linen', ['#fbf3e0', '#d9c6a0'], .34); fold(p, rng(15), 8, 0, H, 'rgba(120,86,50,.20)', 'rgba(54,34,20,.62)'); crease(p, vl(X(.001), 0, H), .6); },
   boot: p => { const { g, W, H, X, Y, T } = p, F = X(-PI / 2); wash(p, ['#94603c', '#7d4e30', '#6a4028'], 'hide', ['#b57a4c', '#5a3422'], .4); g.fillStyle = '#b98352'; g.fillRect(-6, -6, W + 12, Y(.2135) + 6); g.fillStyle = g.createPattern(THREADS.hide(), 'repeat'); g.fillRect(-6, -6, W + 12, Y(.2135) + 6); g.fillStyle = 'rgba(30,10,0,.45)'; g.fillRect(-6, Y(.2135), W + 12, 6); stitch(p, hl(p, Y(.2135) - 9), '#ffe0b0', 2.4); const y0 = Y(.20), y1 = Y(.06); g.fillStyle = 'rgba(40,16,8,.5)'; g.fillRect(F - 15, y0, 30, y1 - y0); for (const s of [-1, 1]) { crease(p, vl(F + s * 24, y0, y1)); stitch(p, vl(F + s * 31, y0, y1), '#e9c08a', 2, [6, 5]); } for (let i = 0; i < 8; i++) { const y = lerp(y0 + 12, y1 - 8, i / 7), y2 = lerp(y0 + 12, y1 - 8, (i + 1) / 7); for (const s of [-1, 1]) { if (i < 7) cordLine(p, [[F - s * 18, y], [F + s * 18, y2]], '#ffe6bd', 3.6); berry(p, F + s * 19, y, 4, '#ffd36b'); } } for (const x of [0, W]) { crease(p, vl(x, y0, H)); } },
   belt: p => { const { g, W, H } = p; wash(p, '#8a5636', 'hide', ['#b57a4c', '#5a3422'], .4); stitch(p, hl(p, H * .30), '#ffdca4', 2.2, [7, 5]); stitch(p, hl(p, H * .70), '#ffdca4', 2.2, [7, 5]); g.fillStyle = 'rgba(30,10,0,.65)'; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(p.X(-PI / 2) - 44 - i * 20, H * .5, 3.4, 0, TAU); g.fill(); } },

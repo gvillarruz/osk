@@ -153,10 +153,40 @@ vec3 eyeCol(vec3 q){
   c=mix(c,vec3(.30,.15,.09),ln(sb,.029,aa*1.5)*edge*min(1.,op));
   return c;
 }`;
-// A jaw. Everything below the line of his mouth swings down on a hinge by his ears; a narrow band of close-set rows along that line stretches between the
-// two lips and is drawn back into his head, and that is the inside of his mouth
-const JAW = `uniform float uJ;uniform vec4 uM;varying float vJw; vec3 jaw(vec3 p){ float u=(-p.z-.66)/.86,ym=-.345+.03*u+uM.x*.17*pow(1.-clamp(u,0.,1.),2.)-uM.x*.02; float L=smoothstep(-.006,.006,ym-p.y); vJw=L; if(uJ>.001){ float m=smoothstep(-.20,.34,u),a=uJ*.68*L*m,c=cos(a),s=sin(a),y=p.y+.26,z=p.z+.52,t=4.*L*(1.-L)*m*min(1.,uJ*2.2); p.y=y*c+z*s-.26; p.z=-y*s+z*c-.52; p.z+=t*.40*smoothstep(-.1,1.,u); p.x*=1.-t*.16; p.y+=uJ*.05*(1.-L)*m*smoothstep(.2,1.,u); } return p; }`;
-const JAW0 = .4, lipY = z => { const u = (-z - .66) / .86; return -.345 + .03 * u + JAW0 * .17 * (1 - clamp(u)) ** 2 - JAW0 * .02; };
+// Measure lip weights in the rest pose. The mesh has sixteen close rows at
+// this curve. Chasing the changing smile with the hinge made it skip across
+// sparse rows, especially when a call interrupted an expression.
+const GAPE = .63, JAW0 = .4;
+const LIP = `float lipY(float u) {
+  float corner = 1. - clamp(u,0.,1.);
+  return -.345 + .03*u + ${JAW0}*(.17*corner*corner - .02);
+}`;
+const JAW = LIP + `
+uniform float uJ;
+uniform vec4 uM;
+varying float vJw;
+vec3 jaw(vec3 p){
+  float u=(-p.z-.66)/.86, dy=lipY(u)-p.y;
+  float L=smoothstep(-.006,.006,dy);
+  vJw=L;
+  if(u<-.60) return p;
+  // Lift the corners along the cheeks, leaving the nose and eye sockets still.
+  float corner=1.-clamp(u,0.,1.);
+  p.y+=(uM.x-${JAW0})*.13*corner*corner*smoothstep(-.60,-.08,u)
+    *(1.-smoothstep(.01,.42,abs(dy)));
+  float m=smoothstep(-.04,.59,u);
+  // Round the underside of the lip instead of folding it into a sharp point.
+  float roll=smoothstep(.006,.060,dy)*(1.-smoothstep(.06,.19,dy));
+  p.z-=.048*roll*smoothstep(.32,.82,u);
+  float a=uJ*${GAPE}*L*m,c=cos(a),s=sin(a),y=p.y+.26,z=p.z+.52;
+  // Draw the lining inwards as the lips part.
+  float t=4.*L*(1.-L)*m*min(1.,uJ*2.2);
+  p.y=y*c+z*s-.26;
+  p.z=-y*s+z*c-.52+t*.40*smoothstep(-.1,1.,u);
+  p.x*=1.-t*.16;
+  return p;
+}`;
+const lipY = z => { const u = (-z - .66) / .86; return -.345 + .03 * u + JAW0 * .17 * (1 - clamp(u)) ** 2 - JAW0 * .02; };
 // The ball his head is modelled from, with its rows crowded together along the mouth
 function headBall() {
   const NC = 96, U1 = 34, NB = 16, D1 = 20, P = [], ix = [], rows = U1 + NB + D1, uv = []; for (let j = 0; j <= NC; j++) { const a = j / NC * TAU, sx = Math.sin(a), cz = Math.cos(a), at = y => { const r = Math.sqrt(Math.max(0, 1 - y * y)); return sculpt(sx * r, y, cz * r); }; const find = off => { let lo = -.85, hi = .1; for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2, q = at(m); if (q.y > lipY(q.z) + off) hi = m; else lo = m; } return (lo + hi) / 2; }, ya = Math.acos(find(.0075)), yb = Math.acos(find(-.0075)); for (let i = 0; i <= rows; i++) { const th = i <= U1 ? ya * i / U1 : i <= U1 + NB ? lerp(ya, yb, (i - U1) / NB) : lerp(yb, PI, (i - U1 - NB) / D1), q = at(Math.cos(th)); P[(i * (NC + 1) + j) * 3] = q.x; P[(i * (NC + 1) + j) * 3 + 1] = q.y; P[(i * (NC + 1) + j) * 3 + 2] = q.z; } }
@@ -165,19 +195,22 @@ function headBall() {
 }
 // Paint the nostril hollows and the two wet glints directly on the nose.
 // The old separate balls poked out in profile and through the palms.
-const NOSE = `varying vec3 vSnout;
+const NOSE = `varying vec3 vSnout; uniform vec4 uM;
 vec3 snout(vec3 p){
   float aa=max(.001,fwidth(p.x)+fwidth(p.y));
   float d=abs(p.x);
-  vec3 c=mix(vec3(.17,.018,.024),vec3(.63,.078,.067),smoothstep(-.13,.03,p.y));
-  c=mix(c,vec3(.97,.30,.22),smoothstep(.006,.15,p.y)*.86);
+  vec3 c=mix(vec3(.17,.018,.024),vec3(.48,.059,.052),smoothstep(-.13,.03,p.y));
+  c=mix(c,vec3(.97,.30,.22),smoothstep(.006,.15,p.y)*.62);
   c*=.92+.13*vn(p.xy*112.+p.z*41.);
   vec2 n=vec2(d-.094,p.y+.037);
   n.y+=n.x*(.34+n.x*6.);
-  float r=length(n*vec2(.70,1.));
+  // Flare the nostrils on the intake of breath, under the fixed bridge.
+  float r=length(n*vec2(.67,1.-.24*uM.w));
   float k=1.-smoothstep(-.09,-.045,p.z);
-  c=mix(c,vec3(.94,.29,.19),.36*k*(1.-smoothstep(.018,.047,r)));
-  c=mix(c,mix(vec3(.065,.007,.012),vec3(.24,.023,.028),smoothstep(-.016,.01,n.y)),
+  float rim=(1.-smoothstep(.0,.013+aa,abs(r-.030)))*k;
+  c=mix(c,vec3(.97,.36,.24),rim*(.26+.23*smoothstep(-.02,.013,n.y)));
+  c*=1.-.22*k*(1.-smoothstep(.024,.054,r));
+  c=mix(c,mix(vec3(.032,.004,.009),vec3(.16,.018,.02),1.-smoothstep(-.018,.011,n.y)),
     k*(1.-smoothstep(.021-aa,.021+aa,r)));
   c*=1.-.28*k*(1.-smoothstep(.001,.006+aa,d))*(1.-smoothstep(-.10,-.055,p.y));
   vec2 a=p.xy-vec2(-.056,.085);
@@ -211,9 +244,28 @@ const BELL = `{
   diffuseColor.rgb *= 1. + (.32*glint - .34*shade)*band*(1.-smoothstep(.28,1.2,aa));
 }`;
 // Head paint: blush, nose bridge and a mouth line that curls or opens
-const HEADF = TICK + `float almond(vec2 p,vec2 c,float a,vec2 r){ p-=c; p=vec2(cos(a)*p.x-sin(a)*p.y,sin(a)*p.x+cos(a)*p.y)/r; float w=1.-p.y*p.y; float aa=.12; return smoothstep(w+aa,w-aa,abs(p.x))*step(abs(p.y),1.); }
+const HEADF = TICK + LIP + `float almond(vec2 p,vec2 c,float a,vec2 r){ p-=c; p=vec2(cos(a)*p.x-sin(a)*p.y,sin(a)*p.x+cos(a)*p.y)/r; float w=1.-p.y*p.y; float aa=.12; return smoothstep(w+aa,w-aa,abs(p.x))*step(abs(p.y),1.); }
 varying vec3 vHP;uniform vec4 uM;uniform float uJ;varying float vJw;float ln(float d,float w,float a){return smoothstep(w+a,w-a,d);}
-vec3 headCol(vec3 q,vec3 b){ vec3 c=b; float ax=abs(q.x),aa=max(fwidth(q.y),fwidth(q.z))*1.2+.002; float f=vn(vec2(atan(q.x,q.y+.2)*22.,q.z*9.))*.6+vn(q.xy*24.+q.z*13.)*.4; c*=.90+.18*f; { float an=atan(ax,q.y+.25); float tk=tick(vec2(an*6.5,q.z*5.2+an*.6)); c=mix(c,c*vec3(.80,.62,.47),tk*.55*smoothstep(-1.5,-1.15,q.z)); vec2 m=(vec2(ax,q.y)-vec2(.52,.16))/vec2(.34,.36); c=mix(c,vec3(.86,.60,.38),exp(-dot(m,m)*1.6)*.42*step(q.z,-.1)); c=mix(c,vec3(.93,.70,.48),smoothstep(-.95,-1.5,q.z)*.45); if(q.y>.0){ vec2 p=vec2(q.x,q.z+.02); float lf=almond(p,vec2(0.,-.70),0.,vec2(.060,.20)); vec2 pa=vec2(ax,p.y); lf=max(lf,almond(pa,vec2(.150,-.60),.55,vec2(.050,.165))); lf=max(lf,almond(pa,vec2(.250,-.44),1.0,vec2(.038,.12))); c=mix(c,mix(vec3(.30,.47,.17),vec3(.62,.70,.24),smoothstep(-.95,-.35,q.z)),lf*.80); } float fk=step(.62,h21(floor(vec2(an*15.,q.z*15.))))*smoothstep(.30,.16,length(fract(vec2(an*15.,q.z*15.))-.5)); c=mix(c,vec3(.62,.36,.20),fk*.45*smoothstep(.16,.0,abs(q.z+1.02))*step(q.y,.08)*step(-.32,q.y)); } vec3 k=(vec3(ax,q.y,q.z)-vec3(.60,-.20,-.62))/vec3(.22,.17,.24); c=mix(c,vec3(.96,.38,.30),exp(-dot(k,k))*(.34+.34*uM.z)); ${CHEEK} float u=(-q.z-.66)/.86; float ym=-.345+.03*u+uM.x*.17*pow(1.-clamp(u,0.,1.),2.)-uM.x*.02; float o=uM.y*.20*sin(3.14159*clamp(u*.92+.06,0.,1.)); float r=step(0.,u)*step(u,1.12); float in2=smoothstep(-aa,aa,ym-q.y)*smoothstep(-aa,aa,q.y-(ym-o))*r*step(.02,uM.y); vec3 mo=mix(vec3(.33,.05,.06),vec3(.92,.42,.38),smoothstep(ym-o*.45,ym-o,q.y)); c=mix(c,mo,in2); c=mix(c,vec3(.26,.10,.07),ln(min(abs(q.y-ym),uM.y>.02?abs(q.y-ym+o):9.),.0135,aa)*r); vec2 cn=vec2(q.z+.66,q.y-(-.345+uM.x*.15)); c=mix(c,vec3(.72,.36,.24),exp(-dot(cn,cn)*340.)*.7); c=mix(c,vec3(.26,.10,.07),ln(ax,.011,aa)*step(q.z,-1.4)*step(ym-.01,q.y)*step(q.y,-.16)); if(uJ>.004&&u>-.2){ float w=vJw,e=fwidth(w)+.01,k=smoothstep(.02,.02+e,w)*smoothstep(.985,.985-e,w)*smoothstep(-.18,.02,u); vec3 pal=mix(vec3(.80,.36,.33),vec3(.20,.03,.05),smoothstep(.03,.40,w)),bed=mix(vec3(.24,.04,.06),vec3(.86,.38,.37),smoothstep(.55,.97,w)); c=mix(c,mix(pal,bed,smoothstep(.42,.58,w)),k*smoothstep(.004,.05,uJ)); } return c; }`;
+vec3 headCol(vec3 q,vec3 b){ vec3 c=b; float ax=abs(q.x),aa=max(fwidth(q.y),fwidth(q.z))*1.2+.002; float f=vn(vec2(atan(q.x,q.y+.2)*22.,q.z*9.))*.6+vn(q.xy*24.+q.z*13.)*.4; c*=.90+.18*f; { float an=atan(ax,q.y+.25); float tk=tick(vec2(an*6.5,q.z*5.2+an*.6)); c=mix(c,c*vec3(.80,.62,.47),tk*.55*smoothstep(-1.5,-1.15,q.z)); vec2 m=(vec2(ax,q.y)-vec2(.52,.16))/vec2(.34,.36); c=mix(c,vec3(.86,.60,.38),exp(-dot(m,m)*1.6)*.42*step(q.z,-.1)); c=mix(c,vec3(.93,.70,.48),smoothstep(-.95,-1.5,q.z)*.45); if(q.y>.0){ vec2 p=vec2(q.x,q.z+.02); float lf=almond(p,vec2(0.,-.70),0.,vec2(.060,.20)); vec2 pa=vec2(ax,p.y); lf=max(lf,almond(pa,vec2(.150,-.60),.55,vec2(.050,.165))); lf=max(lf,almond(pa,vec2(.250,-.44),1.0,vec2(.038,.12))); c=mix(c,mix(vec3(.30,.47,.17),vec3(.62,.70,.24),smoothstep(-.95,-.35,q.z)),lf*.80); } float fk=step(.62,h21(floor(vec2(an*15.,q.z*15.))))*smoothstep(.30,.16,length(fract(vec2(an*15.,q.z*15.))-.5)); c=mix(c,vec3(.62,.36,.20),fk*.45*smoothstep(.16,.0,abs(q.z+1.02))*step(q.y,.08)*step(-.32,q.y)); } vec3 k=(vec3(ax,q.y,q.z)-vec3(.60,-.20,-.62))/vec3(.22,.17,.24); c=mix(c,vec3(.96,.38,.30),exp(-dot(k,k))*(.34+.34*uM.z)); ${CHEEK}
+  float u=(-q.z-.66)/.86,dy=q.y-lipY(u);
+  float width=clamp(aa*.66,.003,.042);
+  float edge=smoothstep(-.03-width,.022+width,u);
+  vec2 corner=vec2(q.z+.66,dy);
+  c=mix(c,vec3(.72,.36,.24),exp(-dot(corner,corner)*290.)*.68);
+  // The soft lower roll and fine dark seam continue around the tip.
+  float lip=1.-smoothstep(.008-width,.015+width,abs(dy));
+  float chin=1.-smoothstep(.0,.038+width,abs(dy+.036));
+  c=mix(c,vec3(.98,.68,.45),chin*edge*.34);
+  c=mix(c,vec3(.19,.051,.045),lip*edge);
+  c=mix(c,vec3(.26,.10,.07),ln(ax,.009,width)*step(q.z,-1.4)*step(-.003,dy)*step(q.y,-.16));
+  // Shade the folds towards the throat. Keep the lip border when the jaw opens.
+  float w=vJw,e=clamp(fwidth(w),.015,.35);
+  float lining=smoothstep(.012,.045+e,w)*(1.-smoothstep(.91-e,.99,w));
+  vec3 palate=mix(vec3(.48,.11,.095),vec3(.12,.018,.026),smoothstep(.03,.35,w));
+  vec3 bed=mix(vec3(.12,.018,.026),vec3(.66,.19,.19),smoothstep(.53,.95,w));
+  return mix(c,mix(palate,bed,smoothstep(.42,.58,w)),
+    lining*smoothstep(.01,.075,uJ)*smoothstep(.0,.30,u));
+}`;
 const sculpt = (x, y, z) => { const f = Math.max(0, -z), k = smooth(.22, 1, f), ax = Math.abs(x), ck = Math.exp(-((ax - .72) ** 2) / .06 - ((y + .28) ** 2) / .08 - ((z + .45) ** 2) / .16); return V(x * .83 * (1 - .49 * k) + Math.sign(x) * ck * .10, y * .77 * (1 - .47 * k) - .17 * k + .05 * Math.exp(-((z + .9) ** 2) / .03), z * .82 - k * .80 - ck * .03); };
 // Moods: eye open, smile in the eyes, brow slant (+ worried), pupil, mouth curl, mouth open, blush, ears (+ up, - drooped), leaf ruffle, wet eyes
 const MOOD = { yawn: [0, .55, .5, 1, .4, 0, .7, -.55, .30, .15], ouch: [0, .25, 1.2, 1, -.6, .30, .2, -.8, .28, .3], calm: [1.0, .04, .08, 1.08, .5, 0, .2, 0, 0, 0], happy: [.0, 1, .1, 1, 1.15, .35, 1, .5, .32, 0], glad: [1.02, .20, .16, 1.18, 1, .25, .8, .4, .15, 0], wow: [1.1, 0, .35, 1.22, .3, .55, .4, .85, .4, 0], sad: [.62, .06, 1.1, 1.18, -.75, 0, .15, -1, -.02, .85], worry: [.94, 0, .95, 1.18, -.3, 0, .1, -.45, .1, .2], sleep: [0, 0, 0, 1, .55, 0, .45, -.25, 0, 0], brave: [.88, 0, -.7, .95, .3, 0, .2, .55, .3, 0], tender: [0, .95, .35, 1.1, .95, 0, .8, -.1, .08, .35] };
@@ -270,20 +322,39 @@ export class Osk {
     const u = this.u, g = headBall(), p = g.attributes.position; paint(g, '#fbeccd', (c, x, y, z) => { c.lerp(TMPC.set('#f2bd93'), smooth(-.18, -.62, y) * .45); c.lerp(TMPC.set('#f4c59c'), smooth(-1.05, -1.6, z) * .45); c.lerp(TMPC.set('#8a9a4a'), smooth(.42, .68, y) * smooth(-.75, -.2, z) * .8); c.lerp(TMPC.set('#4a6a32'), smooth(.0, .45, z) * smooth(-.3, .2, y)); });
     { const T = this.ridge = []; for (let z = -1.62; z < .1; z += .06) { let y = -9; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < .13 && Math.abs(p.getZ(i) - z) < .05 && p.getY(i) > y) y = p.getY(i); if (y > -9) T.push([z, y]); } }
     const hm = this.headM = mesh(g, skinned({ key: 'oskhead', soak: this.u.uSoak, wsc: 6, wdk: .20, wgl: .40, vc: true, rim: .45, uniforms: u, vhead: 'varying vec3 vHP;' + JAW, vert: 'vHP=position;transformed=jaw(transformed);', fhead: HEADF, frag: 'diffuseColor.rgb=headCol(vHP,diffuseColor.rgb);', post: lit })); J.head.add(hm); this.hideable.push(hm); ink(hm, .015, { key: 'oskh', uniforms: u, vhead: JAW, vert: 'transformed=jaw(transformed);' });
-    // Tongue: long, pink, and with a mind of its own
-    { const T = this.tongue = new THREE.Group(), q = new THREE.SphereGeometry(1, 20, 14), w = q.attributes.position; for (let i = 0; i < w.count; i++) { const x = w.getX(i), y = w.getY(i), z = w.getZ(i), t = (1 - z) / 2; w.setXYZ(i, x * (.150 - .035 * t), y * .036 + .34 * Math.pow(Math.max(0, t - .45), 2) * 1.5 - .012 * (1 - Math.min(1, Math.abs(x) * 3)) * (y > 0 ? 1 : 0), -t * .86); } q.computeVertexNormals(); T.add(mesh(paint(q, '#e8707a', (c, x, y, z) => c.lerp(TMPC.set('#f6a0a0'), smooth(-.4, -.8, z) * .6)), sc)); outline(T.children[0], .010, 0x5a1a22); T.position.set(0, -.36, -.62); T.visible = false; J.head.add(T); }
+    // A rounded tongue resting on the floor of the mouth. Rotate around
+    // the same hinge as the chin so the tip never shoots past the lower lip.
+    const T = this.tongue = new THREE.Group(), q = new THREE.SphereGeometry(1, 24, 16);
+    const w = q.attributes.position;
+    for (let i = 0; i < w.count; i++) {
+      const x = w.getX(i), y = w.getY(i), t = (1 - w.getZ(i)) / 2;
+      const groove = smooth(.27, 0, Math.abs(x)) * Math.max(0, y);
+      w.setXYZ(i, x * (.17 - .03 * t), -.047 + y * .070 + .027 * t * t - .014 * groove, -.39 - t * .46);
+    }
+    q.computeVertexNormals();
+    paint(q, '#a5374c', (c, x, y, z) => {
+      c.lerp(TMPC.set('#fc9990'), smooth(-.58, -.83, z));
+      c.lerp(TMPC.set('#922f49'), .45 * smooth(.025, 0, Math.abs(x)) * smooth(-.82, -.72, z));
+    });
+    T.add(mesh(q, sc));
+    T.position.set(0, -.26, -.52);
+    T.visible = false;
+    J.head.add(T);
     // Keep the snout surface shared with the two hand targets in First Touch.
-    const ns = new THREE.SphereGeometry(1, 24, 18), np = ns.attributes.position;
+    const ns = new THREE.SphereGeometry(1, 36, 24), np = ns.attributes.position;
     for (let i = 0; i < np.count; i++) {
       const x = np.getX(i), y = np.getY(i), z = np.getZ(i);
-      np.setXYZ(i, x * .215 * (1 + .22 * y), y * .15 + .02 * Math.abs(x), z * .15);
+      const sx = x * .215 * (1 + .22 * y), sy = y * .15 + .02 * Math.abs(x);
+      const dx = Math.abs(sx) - .094, dy = sy + .037 + dx * (.34 + dx * 6);
+      const bowl = smooth(.049, .009, Math.hypot(dx * .67, dy)) * smooth(-.32, -.66, z);
+      np.setXYZ(i, sx, sy, z * .15 + bowl * .014);
     }
     ns.computeVertexNormals();
     this.nose = new THREE.Group();
     this.nose.position.set(0, -.115, -1.6);
     const nose = mesh(ns, skinned({
       key: 'oskNose', rim: .22, soak: this.u.uSoak, wsc: 6, wgl: .35, wdk: .14,
-      vhead: 'varying vec3 vSnout;', vert: 'vSnout=position;', fhead: NOSE,
+      uniforms: u, vhead: 'varying vec3 vSnout;', vert: 'vSnout=position;', fhead: NOSE,
       frag: 'diffuseColor.rgb=snout(vSnout);', post: lit
     }));
     this.nose.add(nose);
@@ -329,7 +400,14 @@ export class Osk {
       return e;
     });
     // Cheek, chin and chest fluff
-    const hm2 = skinned({ key: 'oskfluff', soak: this.u.uSoak, wsc: 8, wdk: .38, wgl: .45, vc: true, soft: true, uniforms: u, vhead: 'attribute vec3 lk;uniform vec3 uSwH;uniform float uFl;varying vec3 vLk;varying vec3 vHq;', vert: HAIRV, fhead: 'varying vec3 vLk;varying vec3 vHq;', frag: '{ float st=vn(vec2(vLk.z*7.+vLk.x*61.,vLk.y*3.)); diffuseColor.rgb*=mix(.86,1.06,st); }', post: HAIRF.replace('*ring*', '*ring*.35*') + lit, rim: .4, back: .35 }); const tuft = (P, D, l, w, o) => lock([P, P.clone().addScaledVector(D, l * .45).add(V(0, l * .06, 0)), P.clone().addScaledVector(D, l).add(V(0, -l * .22, 0))], w, w * .5, { c1: '#efcfa2', c2: '#fffaec', o, s: 5, sw: .7, st: .1, nb: .6 }); const fl = []; for (const s of [-1, 1]) for (let i = 0; i < 16; i++) { const a = i / 15, P = sculpt(s * Math.cos(-.55 + a * .75) * .93, Math.sin(-.95 + a * 1.2) * .72, -.26 + .34 * rr(0, 1)); fl.push(tuft(P.multiplyScalar(.95), V(s * .75, -.38 + .5 * a, .72).normalize(), rr(.26, .40), .085, V(0, 0, 0))); } for (let i = 0; i < 9; i++) { const x = (i - 4) / 4; fl.push(tuft(V(x * .30, -.50 + .06 * Math.abs(x), -.55 + rr(-.12, .16)), V(x * .3, -.75, .6).normalize(), rr(.2, .32), .075, V(0, 0, 0))); }
+    const hm2 = skinned({ key: 'oskfluff', soak: this.u.uSoak, wsc: 8, wdk: .38, wgl: .45, vc: true, soft: true, uniforms: u, vhead: 'attribute vec3 lk;uniform vec3 uSwH;uniform float uFl;varying vec3 vLk;varying vec3 vHq;', vert: HAIRV, fhead: 'varying vec3 vLk;varying vec3 vHq;', frag: '{ float st=vn(vec2(vLk.z*7.+vLk.x*61.,vLk.y*3.)); diffuseColor.rgb*=mix(.86,1.06,st); }', post: HAIRF.replace('*ring*', '*ring*.35*') + lit, rim: .4, back: .35 }); const tuft = (P, D, l, w, o) => lock([P, P.clone().addScaledVector(D, l * .45).add(V(0, l * .06, 0)), P.clone().addScaledVector(D, l).add(V(0, -l * .22, 0))], w, w * .5, { c1: '#efcfa2', c2: '#fffaec', o, s: 5, sw: .7, st: .1, nb: .6 }); const fl = []; for (const s of [-1, 1]) for (let i = 0; i < 16; i++) { const a = i / 15, P = sculpt(s * Math.cos(-.55 + a * .75) * .93, Math.sin(-.95 + a * 1.2) * .72, -.26 + .34 * rr(0, 1)); fl.push(tuft(P.multiplyScalar(.95), V(s * .75, -.38 + .5 * a, .72).normalize(), rr(.26, .40), .085, V(0, 0, 0))); }
+    // Root the short tufts under the stationary part of the chin so none
+    // appear as detached slivers when the jaw opens.
+    for (let i = 0; i < 9; i++) {
+      const x = (i - 4) / 4;
+      const root = V(x * .31, -.555 + .04 * Math.abs(x), -.37 + rr(-.045, .045));
+      fl.push(tuft(root, V(x * .46, -.80, .6).normalize(), rr(.31, .36), .085, V()));
+    }
     // Stagger the soft cheek fringe and blend the underside into the ruff.
     for (const s of [-1, 1]) {
       for (let i = 0; i < 4; i++) {
@@ -337,7 +415,7 @@ export class Osk {
         const root = sculpt(s * Math.cos(phi) * .915, Math.sin(phi), -.31);
         fl.push(tuft(root, V(s * .38, phi * .55, 1).normalize(), .34 - .028 * (i % 3), .064, V()));
       }
-      fl.push(tuft(V(s * .235, -.58, -.78), V(s * .46, -.32, .83), .255, .068, V()));
+      fl.push(tuft(V(s * .325, -.542, -.45), V(s * .59, -.54, .83), .285, .066, V()));
     }
     this.fluffs = []; const fm = mesh(mergeLk(fl), hm2); J.head.add(fm); const ch = []; for (let i = 0; i < 74; i++) { const a = rr(-1.25, 1.25), z = rr(-.72, 1.02), wz = -2.35 + z, q = prof(wz); const P = V(Math.sin(a) * q[0] * .96, q[2] - 1.97 - Math.cos(a) * q[1] * .96, z); ch.push(tuft(P, V(Math.sin(a) * .75, -Math.cos(a) * .8, .25 + .35 * R()).normalize(), rr(.30, .52), .115, V(0, 0, z))); } J.neck.add(mesh(mergeLk(ch), hm2));
   }
@@ -420,11 +498,38 @@ export class Osk {
     // Head with a small spring of its own
     const h = J.head, root = this.root; h.rotation.set(K.hx, K.hy, K.hz); const vx = (root.position.x - this.lp.x) / Math.max(dt, .004), vy = (root.position.y - this.lp.y) / Math.max(dt, .004), vz = (root.position.z - this.lp.z) / Math.max(dt, .004); this.lp.copy(root.position); const ry = root.rotation.y, fw = clamp(-vx * Math.sin(ry) - vz * Math.cos(ry), -30, 30), W = U.uWind.value; this.hv.x += ((W * .03 - this.hp.x) * 60 - this.hv.x * 7) * dt; this.hv.z += ((clamp(fw * .012, -.05, .22) + W * .015 - this.hp.z) * 60 - this.hv.z * 7) * dt; this.hv.y += ((clamp(-vy * .012, -.1, .12) - this.hp.y) * 60 - this.hv.y * 7) * dt; this.hp.addScaledVector(this.hv, dt); const u = this.u; u.uSwH.value.copy(this.hp); u.uFl.value = clamp(.6 + W * .5 + asp * .06 + (pose === 'fly' ? 1.4 : 0), 0, 3); u.uRf.value = damp(u.uRf.value, e[8] * .32 + (pose === 'fly' ? .05 : 0), 8, dt);
     this.animateFace(dt, s.look, e, a, pose === 'stand' ? (.08 + .105 * run) * mv : 0, pose === 'fly' ? .35 : 0);
-    { const x = this.vox; let j = 0; if (x) { x.t += dt; j = curve(VOX[x.k].o, x.t / x.len) * (x.j ?? 1); if (x.t > VOX[x.k].d * x.len) this.vox = null; } const Jw = u.uJ.value = damp(u.uJ.value, j, 20, dt), q = smooth(0, .12, Jw), T = this.tongue; u.uM.value.set(lerp(e[4], JAW0, q), e[5] * (1 - q), e[6], 0); T.visible = Jw > .22; if (T.visible) { const s = smooth(.22, .9, Jw); T.scale.set(.75 + .25 * s, 1, .45 + .62 * s); T.rotation.x = -Jw * .50 + Math.sin(t * 5) * .03 * s; T.position.y = -.35 - Jw * .055; } }
-    this.nose.scale.setScalar(1 + Math.max(0, Math.sin(t * 3.1)) * .03 + (Math.sin(t * .9) > .9 ? Math.sin(t * 22) * .035 : 0));
+    this.animateMuzzle(dt, e, K.br);
     this.bell.rotation.x = -K.nx - K.bx + Math.sin(a * 2) * .16 * mv + this.hv.z * .3; this.bell.rotation.z = Math.sin(a * 2 + 1) * .12 * mv - K.bz + (this.happy > 0 ? Math.sin(t * 15) * .25 : 0);
     if (this.umb.visible) { const q = J.shinFR.localToWorld(V(0, -.4, -.3)); this.root.worldToLocal(q); this.umb.position.set(q.x + .88, q.y + 3.16, q.z - .06); // the stem runs through his right paw
       this.umb.rotation.set(-.06 + Math.sin(t) * .02, 0, -.13 + Math.sin(t * .8 + 1) * .02); }
+  }
+  animateMuzzle(dt, e, breath) {
+    const x = this.vox;
+    let call = 0;
+    if (x) {
+      x.t += dt;
+      call = curve(VOX[x.k].o, x.t / x.len) * (x.j ?? 1);
+      if (x.t > VOX[x.k].d * x.len) this.vox = null;
+    }
+    // Keep the smile through a call. Even a quiet expression parts the
+    // actual lips, then the voice opens them further without a painted gap.
+    const { uJ, uM } = this.u;
+    const rest = e[5] * .245;
+    const gape = uJ.value = damp(uJ.value, rest + (1 - rest) * clamp(call), 20, dt);
+    const sniff = (this.scent || 0) * (this.snf || 0);
+    const inhale = damp(uM.value.w, clamp(.32 + breath * 16 + sniff * .76), 9, dt);
+    uM.value.set(e[4], e[5], e[6], inhale);
+    // A small lateral swell follows the chest. Keep the nose tip planted.
+    this.nose.scale.set(1 + .024 * inhale, 1 + .010 * inhale, 1);
+    const T = this.tongue;
+    T.visible = gape > .24;
+    if (T.visible) {
+      // Retract just before the lips meet. At half-gape the tongue still
+      // covers the floor of the mouth while its root stays inside.
+      const rise = smooth(.24, .54, gape);
+      T.scale.set(.85 + .15 * rise, 1, .70 + .30 * rise);
+      T.rotation.x = -gape * GAPE;
+    }
   }
   // Measure from between the eyes after the complete neck, roll and body
   // pose. Positive yaw turns his -Z snout to -X, opposite iris texture X.

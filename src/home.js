@@ -7,6 +7,30 @@ import { fwd } from './player.js';
 import { Frogs } from './pond.js';
 import { limber, clamber, shuffle, sink, scoot, curl } from './settle.js';
 const yawTo = (a, b) => Math.atan2(-(b.x - a.x), -(b.z - a.z));
+// Scene 14. Release the hands while her knees are still bent, then let
+// the hips come forward over the planted feet. Going straight to idle made
+// both wrists chase the shins as the legs unfolded underneath them.
+export async function riseFromTwirl(g, pl) {
+  const rise = limber(g, pl, 'seat');
+  const start = pl.st.over;
+  for (const key in start) start[key] = pl.p.cur[key] ?? start[key];
+  // The ankles trace an arc under bent knees. Compensate in the hips so
+  // interpolating the joint angles doesn't drive the soles into the floor.
+  await rise.go('squat', .42, { add(u) {
+    const k = ease.io(u);
+    return { off: .032 * 4 * k * (1 - k) };
+  } });
+  const from = pl.pos.clone(), forward = fwd(pl.yaw);
+  await rise.go('stand', .60, { add(u) {
+    const k = ease.io(u);
+    pl.pos.copy(from).addScaledVector(forward, .17 * smooth(.48, 1, u));
+    return { off: (.038 + .09 * k) * 4 * k * (1 - k) };
+  } });
+  pl.held = false;
+  pl.pose = 'idle';
+  pl.st = {};
+}
+
 // One big daisy with a pink blush, long enough in the stem to hold
 export function flower() {
   const stalk = tube([V(0, 0, 0), V(.012, .16, 0), V(0, .30, .01)], .006, '#527d32', 8, 5);
@@ -282,7 +306,11 @@ export async function cheer(g, Y) {
     await g.say('Tansy', 'Did it work?', 'happy'); jc(6, -1); await g.wait(.4); await g.say('Juniper', 'It worked.', 'mask'); g.spark.to(.80, 3); await g.wait(1.3); g.shot(V(o.x - .55, 12.62, o.z - 1.55), V(o.x, 12.56, o.z), V(o.x - .5, 12.6, o.z - 1.4), V(o.x, 12.56, o.z), 6, ease.io, 38, 34);
     if (g.skipping) J.clearReach();
     else J.letGo();
-    P.setFace('worry'); await g.wait(1.6); pl.held = false; pl.pose = 'idle'; pl.st = {}; g.shot(g.gfx.cam.position.clone(), V(o.x, 12.56, o.z), V(o.x - .66, 13.02, o.z - 2.1), V(o.x, 12.84, o.z), 1.15, ease.io, 36, 40); await g.wait(.5); await g.say('Tansy', 'I’ll find something BETTER. You wait there!', 'brave'); smile(0); P.gaze = null;
+    P.setFace('worry');
+    await g.wait(1.08);
+    g.shot(g.gfx.cam.position.clone(), V(o.x, 12.56, o.z), V(o.x - .66, 13.02, o.z - 2.1), V(o.x, 12.84, o.z), 1.15, ease.io, 36, 40);
+    await riseFromTwirl(g, pl);
+    await g.say('Tansy', 'I’ll find something BETTER. You wait there!', 'brave'); smile(0); P.gaze = null;
   }, 'twirl');
   g.cam.behind(0, .2);
 }

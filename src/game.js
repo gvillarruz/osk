@@ -197,6 +197,7 @@ export class Game {
       p.root.rotation.set(0, actor.yaw, 0, 'XYZ');
       p.clip = null;
       p.clipW = 0;
+      p.at0 = null;
       p.armDrive = p.fromGesture = p.actE = null;
       p.actW = p.actT = p.actN = 0;
       p.wasTalk = false;
