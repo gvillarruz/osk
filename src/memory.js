@@ -14,7 +14,7 @@ const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 4096) s += S
   for (let i = 0; i < bytes.length; i++) data[i] = bytes.charCodeAt(i);
   return data;
 };
-export const TINT = { tansy: '#ffb648', juniper: '#7fa2ff', osk: '#b6e07a', spider: '#c79bff', frog: '#8ff08a', hare: '#ffe2bd', flower: '#ff9cc4', newt: '#ff9a72', gran: '#ffd9e6' };
+export const TINT = { tansy: '#ffb648', juniper: '#7fa2ff', osk: '#b6e07a', spider: '#c79bff', hare: '#ffe2bd', flower: '#ff9cc4', newt: '#ff9a72', gran: '#ffd9e6' };
 export function recall(g) { const o = {}; try { const r = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k in r) if (r[k]?.p) o[k] = r[k]; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(KEY + ':')) { const m = JSON.parse(localStorage.getItem(k)); if (m?.d) o[k.slice(KEY.length + 1)] = m; } } } catch {} g.memo = o; }
 const store = (g, name) => { if (g.review) return; const m = g.memo[name]; if (!m || m.tmp) return; try { localStorage.setItem(KEY + ':' + name, JSON.stringify(m)); } catch { try { localStorage.setItem(KEY + ':' + name, JSON.stringify({ ...m, mv: undefined, f: 0 })); } catch {} } };
 // How much skin each triangle has, so that the dust falls evenly over somebody and does not all gather on her eyelashes

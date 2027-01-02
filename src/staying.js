@@ -67,10 +67,35 @@ export async function tooBig(g, lc) {
   g.camFn((p, l, k, tt) => { const m = hd().lerp(nose(), .5), e = ease.io(clamp(tt / 6)); p.copy(mt(lerp(.75, .45, e) * (tall ? .3 : 1), lerp(2.05, 1.85, e) + (tall ? .55 : 0), lerp(-3.1, -2.7, e) * (tall ? 1.55 : 1))); l.copy(m).add(V(0, .10, 0)); if (tall) l.lerp(osk.J.head.getWorldPosition(V()), .30); }, 60, tall ? 60 : 48, tall ? 56 : 44); g.cam.shot.low = 1; await g.wait(1.3); await g.say('Tansy', 'Somebody’s got to mind the lamp. If it stays lit, I can find my way back.', 'brave'); osk.mood = 'tender'; await g.wait(.7); g.oskV('purr', { v: .9 }); await g.say('Osk', 'Ohhhsk.', 'calm'); await g.wait(.5); P.setFace('soft'); await g.say('Tansy', 'I’ll bring her home, Osk. You’ll see.', 'tender'); await g.wait(.8);
   P.letGo(); P.gaze = null; pl.st = {}; P.setFace('brave'); S.look = 0; S.pose = 'stand'; S.x = -9.5; S.z = 2; S.y = -1.3; g.oskV('hm', { v: .7 }); await g.wait(.75); delete auto.boarding; nw.r.rotation.z = 0;
 }
-// He takes it very seriously. Curled right round the post with one sail over the top, so that not a drop gets in
+// Watch the lamp from the same grassy shoulder of the path as the arrival.
+// Use the bank itself for support, never the deck, a post or a nearby prop.
+export function ferryBank(b) {
+  const p = b.landG.localToWorld(V(-2.6, 0, 6.9));
+  p.y = heightAt(p.x, p.z);
+  return p;
+}
+
 export async function minding(g, b) {
-  const { osk } = g, o = g.oskA, lamp = b.landLamp, [px, pz] = [lamp.x, lamp.z], u = V(b.landEnd.x - px, 0, b.landEnd.z - pz).normalize(), s = V(-u.z, 0, u.x), q = V(px, 0, pz).addScaledVector(u, -3.4).addScaledVector(s, 1.3); g.oskScript = false; g.putOsk(q.x, Math.max(heightAt(q.x, q.z), g.phys.floor(q.x, lamp.y + 1, q.z, 1).y), q.z, Math.atan2(-u.x, -u.z) - .25, 'shelter'); osk.lookAt = false; osk.mood = 'tender'; const tall = g.gfx.cam.aspect < .8, m = V(px, lamp.y, pz), far = g.ferry.root.position;
-  g.camFn((p, l, k, tt) => { const e = ease.io(clamp(tt / 6)); if (tall) { p.copy(m).addScaledVector(u, lerp(-10.8, -9.8, e)).addScaledVector(s, lerp(2.6, 2.2, e)).add(V(0, lerp(4.4, 3.8, e), 0)); l.copy(m).addScaledVector(u, -1.6).addScaledVector(s, .5).add(V(0, -.2, 0)); } else { p.copy(m).addScaledVector(u, lerp(-9.5, -8.3, e)).addScaledVector(s, lerp(-4.6, -3.7, e)).add(V(0, lerp(3.2, 2.5, e), 0)); l.copy(m).addScaledVector(u, 1).lerp(V(far.x, m.y + 1, far.z), .16).add(V(0, .2, 0)); } }, 60, tall ? 66 : 50, tall ? 62 : 46); g.cam.shot.low = 1; await g.wait(2.6); g.oskV('low', { v: .7 }); g.audio.s('ferry', { v: .5, pan: .2 }); await g.wait(2.4);
+  const q = ferryBank(b), lamp = b.landLamp, tall = g.gfx.cam.aspect < 1.35;
+  g.oskScript = false;
+  g.putOsk(q.x, q.y, q.z, Math.atan2(q.x - lamp.x, q.z - lamp.z) - .32, 'sit');
+  g.osk.lookAt = false;
+  g.osk.mood = 'tender';
+  // Keep the departure on one side of the frame and the bank on the other.
+  // Anchor to the dock so the camera doesn't bob with Morrow.
+  const at = (x, h, z) => b.landG.localToWorld(V(x, h, z));
+  const a = tall ? at(-18.7, 6.5, .4) : at(-10.5, 4.8, -9.6);
+  const z = tall ? at(-17, 6.1, .6) : at(-9.4, 4.25, -8.8);
+  const start = tall ? at(.8, 1.9, 4.3) : at(3.7, 1.55, 1.45);
+  const end = tall ? at(.6, 1.7, 4.5) : at(3.1, 1.38, 1.1);
+  g.camFn((p, l, k, tt) => {
+    const e = ease.io(clamp(tt / 6));
+    p.lerpVectors(a, z, e); l.lerpVectors(start, end, e);
+  }, 60, tall ? 66 : 50, tall ? 62 : 46);
+  g.cam.shot.low = 1;
+  await g.wait(2.6);
+  g.oskV('low', { v: .7 }); g.audio.s('ferry', { v: .5, pan: .2 });
+  await g.wait(2.4);
 }
 // …and after the storm, when everything has dried: over their heads, very high up and very pleased with himself, and on ahead to the light
 export function flyover(g, from, to, y) {

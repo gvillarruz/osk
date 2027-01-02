@@ -300,8 +300,15 @@ const lathe2 = (pts, n = 20) => new THREE.LatheGeometry(pts.map(p => new THREE.V
 export class Moths {
   constructor(scene, n = 2600, river = false) {
     // Two wings a side with a real outline: a broad forewing swept to a point, a round hindwing tucked under it, and a furry body between
-    const g = new THREE.InstancedBufferGeometry(), p = [], s = [], uv = [], fan = (pts, k, side) => { for (let i = 1; i < pts.length - 1; i++) for (const q of [pts[0], pts[i], pts[i + 1]]) { p.push(q[0] * k, 0, q[1]); s.push(side * k); uv.push(q[0], q[1]); } };
+    const g = new THREE.InstancedBufferGeometry(), p = [], s = [], uv = [], indices = [];
+    // Share the expensive flight and wing transforms within each fan.
+    const fan = (pts, k, side) => {
+      const base = s.length;
+      for (const [x, z] of pts) { p.push(x * k, 0, z); s.push(side * k); uv.push(x, z); }
+      for (let i = 1; i < pts.length - 1; i++) indices.push(base, base + i, base + i + 1);
+    };
     for (const k of [-1, 1]) { fan([[.04, -.12], [.22, -.46], [.62, -.66], [.98, -.62], [1.0, -.44], [.84, -.10], [.52, .10], [.10, .12]], k, 1); fan([[.04, .02], [.44, .04], [.68, .20], [.66, .44], [.44, .60], [.20, .52], [.05, .26]], k, .82); } fan([[0, -.40], [.075, -.24], [.09, 0], [.06, .34], [0, .48]], 1, 0); fan([[0, -.40], [.075, -.24], [.09, 0], [.06, .34], [0, .48]], -1, 0);
+    g.setIndex(indices);
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('sd', new THREE.Float32BufferAttribute(s, 1)); g.setAttribute('wv', new THREE.Float32BufferAttribute(uv, 2)); const a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = R(); g.setAttribute('aO', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n; this.u = { ...U, c: { value: V() }, rad: { value: 12 }, amt: { value: 0 }, op: { value: 1 }, sz: { value: .22 }, up: { value: 1 }, tail: { value: V() }, uW: { value: Array.from({ length: 40 }, () => V()) } };
     this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, defines: river ? { RIVER: 1 } : {}, vertexShader: GLSL + `uniform vec3 uW[40];attribute vec4 aO;attribute float sd;attribute vec2 wv;uniform vec3 c,tail;uniform float rad,amt,sz,up;varying float v,e;varying vec2 q2;
       // Each one keeps its own slow, tilted, wandering loop round the middle of the cloud, and the cloud itself breathes and leans

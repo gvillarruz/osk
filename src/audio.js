@@ -16,7 +16,8 @@ export class Audio {
     const room = (sec, dark, early) => { const len = sec * c.sampleRate | 0, ir = c.createBuffer(2, len, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k), pre = early ? .018 * c.sampleRate | 0 : 0; let lp = 0, hp = 0, e2 = 0; for (let i = pre; i < len; i++) { const x = (i - pre) / (len - pre), e = (1 - x) ** 1.4 * Math.exp(-4.6 * x); lp += ((Math.random() * 2 - 1) - lp) * lerp(.62, dark, Math.sqrt(x)); hp += (lp - hp) * .012; d[i] = (lp - hp) * e; e2 += d[i] * d[i]; } if (early) for (let j = 0; j < 9; j++) { const at = (.011 + j * .0083 + Math.random() * .006) * c.sampleRate | 0; d[at] += (j % 2 ? -1 : 1) * .5 * (1 - j / 11) * Math.sqrt(e2 / 26); } const g = 1 / Math.sqrt(e2); for (let i = 0; i < len; i++) d[i] *= g; } return ir; };
     this.rev = c.createConvolver(); this.rev.normalize = false; this.rev.buffer = room(3.6, .09, true); const rg = c.createGain(); rg.gain.value = .34; this.rev.connect(rg); rg.connect(this.mus); this.rs = c.createConvolver(); this.rs.normalize = false; this.rs.buffer = this.rev.buffer; /* the very room the orchestra is in */ const r2 = c.createGain(); r2.gain.value = .19; this.rs.connect(r2); r2.connect(this.sfx); this.under = c.createGain(); this.under.connect(this.sfx); this.seats = new Map();
     const n = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0); let b0 = 0, b1 = 0, b2 = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = .997 * b0 + .029 * w; b1 = .985 * b1 + .032 * w; b2 = .95 * b2 + .048 * w; d[i] = (b0 + b1 + b2 + w * .05) * 1.8; } this.noise = n; const wn = this.white = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), q = wn.getChannelData(0); for (let i = 0; i < q.length; i++) q[i] = Math.random() * 2 - 1; this.m.open(c, this.mus, this.rev); this.m.white = this.white;
-    this.mkAmb('wind', 'lowpass', 420, .6); this.mkAmb('rain', 'highpass', 1400, .3, this.white); this.mkAmb('rainlow', 'bandpass', 500, .5); this.mkAmb('stream', 'bandpass', 900, .8); this.mkAmb('sea', 'lowpass', 600, .4); this.mkAmb('fly', 'bandpass', 520, .7); this.mkDread(); for (const k in this.wantAmb) this.ambient(k, this.wantAmb[k]); if (this.song) { const s = this.song; this.song = null; this.play(s); }
+    this.mkAmb('wind', 'lowpass', 420, .6); this.mkAmb('rain', 'highpass', 1400, .3, this.white); this.mkAmb('rainlow', 'bandpass', 500, .5); this.mkAmb('stream', 'bandpass', 900, .8); this.mkAmb('sea', 'lowpass', 600, .4); this.mkAmb('fly', 'bandpass', 520, .7); this.mkDread(); for (const k in this.wantAmb) this.ambient(k, this.wantAmb[k]); this.duck.gain.value = this.own ? 0 : (this.lv ?? 1);
+    if (this.song) this.m.play(this.song, this.section);
     if (!ctx) this.timer = setInterval(() => { if (!this.own && c.state === 'running') this.m.tick(document.hidden ? 1.4 : .5); }, 90);
   }
   setVol(k, v) { this.vol[k] = v; if (this.ok) (k === 'music' ? this.mus : this.sfx).gain.setTargetAtTime(v * (k === 'music' ? .75 : 1), this.c.currentTime, .1); if (k === 'music' && this.own && !this.ownG) this.own.volume = v; }
@@ -26,8 +27,25 @@ export class Audio {
   ambient(k, v, f) { this.wantAmb[k] = v; const a = this.amb[k]; if (a) { a.g.gain.setTargetAtTime(v, this.c.currentTime, .6); if (f) a.fl.frequency.setTargetAtTime(a.f * f, this.c.currentTime, .3); } }
   // Player-chosen local track: stays on their device
   useOwn(file) { this.clearOwn(); const el = this.own = new window.Audio(URL.createObjectURL(file)); el.loop = true; el.volume = this.vol.music; if (this.ok) try { const s = this.c.createMediaElementSource(el), g = this.ownG = this.c.createGain(); g.gain.value = .2; s.connect(g); g.connect(this.master); el.volume = 1; } catch { this.ownG = null; } el.play().catch(() => {}); if (this.ok) this.duck.gain.setTargetAtTime(0, this.c.currentTime, .3); }
-  clearOwn() { if (this.own) { this.own.pause(); this.ownG?.disconnect(); this.ownG = null; URL.revokeObjectURL(this.own.src); this.own = null; if (this.ok) this.duck.gain.setTargetAtTime(1, this.c.currentTime, .5); } }
-  play(name, section) { if (this.song === name && !section) return; this.song = name; if (name) this.piece = name; if (this.ok) this.m.play(name, section); }
+  clearOwn() { if (this.own) { this.own.pause(); this.ownG?.disconnect(); this.ownG = null; URL.revokeObjectURL(this.own.src); this.own = null; if (this.ok) this.duck.gain.setTargetAtTime(this.lv ?? 1, this.c.currentTime, .5); } }
+  play(name, section) {
+    if (this.song === name && !section) return;
+    this.song = this.piece = name;
+    this.section = section;
+    if (this.ok) this.m.play(name, section);
+  }
+  // A new chapter or a review jump has no musical continuity with the old
+  // timeline. Leave the volume controls, local file and effects alone.
+  resetScore() {
+    this.m.stop();
+    this.song = this.piece = null;
+    this.section = undefined;
+    this.m.live = 0;
+    this.m.full = this.m.dens = 1;
+    this.q = null;
+    this.dpD = this.dpH = 0;
+    this.level(1, .1);
+  }
   // How lively things are right now (0 to 1): running, galloping and fast flight bring the drums in
   energy(v, dt) { const m = this.m; m.live += (v - m.live) * (1 - Math.exp(-dt * (v > m.live ? .9 : .5))); }
   // How many of the players are still playing, 0 to 1
@@ -37,7 +55,7 @@ export class Audio {
   // Where the music sits, frame by frame: every piece has a loudness that suits its scene, and it makes room for people talking (mix.js)
   // The music makes room for something: it leans back by so many decibels, waits, and comes in again
   dip(db = 6, hold = .5) { this.dpD = Math.max(this.dpD || 0, db); this.dpH = Math.max(this.dpH || 0, hold); }
-  sit(dt, st) { const q = this.q ||= { k: .2, d: .6, low: 0 }, w = bed(this, st); if (this.dpD > .05) { w.k *= 10 ** (-this.dpD / 20); if ((this.dpH -= dt) < 0) this.dpD *= Math.exp(-dt * 2.4); } else this.dpD = this.dpH = 0; q.k += (w.k - q.k) * (1 - Math.exp(-dt / (w.k < q.k ? .16 : .75))); q.d += (w.d - q.d) * (1 - Math.exp(-dt * .5)); this.m.dens = q.d; q.low = !this.own && this.lv < .25 ? q.low + dt : 0; if (q.low > (this.lv < .02 ? 10 : 6)) { q.low = 0; this.level(.34, 4); } if (this.ok && (this.sT = (this.sT || 0) - dt) < 0) { this.sT = .05; this.bed.gain.setTargetAtTime(q.k, this.c.currentTime, .06); this.under.gain.setTargetAtTime(st.talk ? .72 : 1, this.c.currentTime, st.talk ? .10 : .35); if (this.ownG) this.ownG.gain.setTargetAtTime(this.vol.music * q.k * 1.5, this.c.currentTime, .06); } }
+  sit(dt, st) { const q = this.q ||= { k: .2, d: .6 }, w = bed(this, st); if (this.dpD > .05) { w.k *= 10 ** (-this.dpD / 20); if ((this.dpH -= dt) < 0) this.dpD *= Math.exp(-dt * 2.4); } else this.dpD = this.dpH = 0; q.k += (w.k - q.k) * (1 - Math.exp(-dt / (w.k < q.k ? .16 : .75))); q.d += (w.d - q.d) * (1 - Math.exp(-dt * .5)); this.m.dens = q.d; if (this.ok && (this.sT = (this.sT || 0) - dt) < 0) { this.sT = .05; this.bed.gain.setTargetAtTime(q.k, this.c.currentTime, .06); this.under.gain.setTargetAtTime(st.talk ? .72 : 1, this.c.currentTime, st.talk ? .10 : .35); if (this.ownG) this.ownG.gain.setTargetAtTime(this.vol.music * q.k * 1.5, this.c.currentTime, .06); } }
   // Sound effects ---------------------------------------------------------------
   // Where a sound sits: its own level, how much of the room is on it, and whether it keeps its voice down while somebody is speaking
   sit1(k) { let q = this.seats.get(k); if (!q) { const s = seat(k), c = this.c; q = { ...s, d: c.createGain(), w: c.createGain() }; q.d.gain.value = q.w.gain.value = this.raw ? 1 : s.g; q.d.connect(s.talk ? this.sfx : this.under); q.w.connect(this.rs); this.seats.set(k, q); } return q; }
@@ -79,8 +97,6 @@ export class Audio {
       // A duckling's peep, or a small creature's squeak: one or two quick rising chirps
       case 'peep': { const f = 2500 * (o.f || 1), v = .05 * (o.v ?? 1); this.tone(f, .10, v, 'sine', f * 1.42, p, .35); this.tone(f * 2.02, .06, v * .22, 'sine', f * 2.7, p, .3); if (r() < .6) this.tone(f * 1.08, .09, v * .8, 'sine', f * 1.5, p, .35, .13); break; }
       case 'spring': this.puff(1100, .5, .5, .26, 'bandpass', 380); this.tone(150, .55, .24, 'sine', 520, 0, .35); this.tone(300, .4, .07, 'triangle', 940, 0, .4, .04); this.ring('harp', this.m.tone(2, 60), .5, 0, .06); this.ring('harp', this.m.tone(0, 60), .4, 0, .17); break;
-      // Ribbit: two buzzy pulses through a throat. Small frogs are higher
-      case 'frog': { const c = this.c, G = this.out(p, .35), v = (o.v ?? 1) * .5, F0 = 96 * (o.f || 1); [[0, .13, .92, 1.10], [.19, .20, 1.0, 1.42]].forEach(([dl, d, a, b], i) => { const t = c.currentTime + .02 + dl, q = c.createOscillator(), am = c.createOscillator(), ag = c.createGain(), e = c.createGain(), mix = c.createGain(); q.type = 'sawtooth'; q.frequency.setValueAtTime(F0 * a, t); q.frequency.linearRampToValueAtTime(F0 * b, t + d); am.type = 'square'; am.frequency.value = 33 + r() * 5; ag.gain.value = .42; e.gain.value = .58; am.connect(ag); ag.connect(e.gain); for (const [f, Q, w] of [[430, 5, 1], [980, 7, .8], [2050, 8, .30]]) { const B = c.createBiquadFilter(), bg = c.createGain(); B.type = 'bandpass'; B.frequency.setValueAtTime(f * (o.f || 1) * .9, t); B.frequency.linearRampToValueAtTime(f * (o.f || 1) * 1.15, t + d); B.Q.value = Q; bg.gain.value = w; q.connect(B); B.connect(bg); bg.connect(e); } e.connect(mix); mix.connect(G); mix.gain.setValueAtTime(0, t); mix.gain.linearRampToValueAtTime(v * (i ? 1 : .7), t + .02); mix.gain.setValueAtTime(v * (i ? 1 : .7), t + d * .6); mix.gain.linearRampToValueAtTime(0, t + d); q.start(t); am.start(t); q.stop(t + d + .02); am.stop(t + d + .02); }); break; }
       case 'chime': {
         const f = hz(o.beat == null ? [74, 78, 81][o.n] : FAMILY[o.beat]), v = o.v ?? 1;
         this.tone(f, 2.6, .24 * v, 'sine', 0, p, .9);

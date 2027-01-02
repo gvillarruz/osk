@@ -142,8 +142,79 @@ export class Hair {
   build() { const g = mergeGeometries(this.L), k = new THREE.BufferGeometry(); for (const n of ['position', 'color', 'lk']) k.setAttribute(n, g.attributes[n]); k.setAttribute('normal', g.attributes.nI); k.setIndex(g.index); g.deleteAttribute('nI'); return [g, k]; }
 }
 
+// A flattened band fitted to the crown. Two folded loops are pinched
+// under the centre wrap. Only their free ends move in the slipstream.
+function ribbon(h) {
+  const p = V(), n = V(), side = V(), c = col('#c32d27');
+  function sweep(rows, count, shape) {
+    const points = [], colors = [], locks = [], indices = [];
+    for (let i = 0; i <= rows; i++) {
+      const u = i / rows, section = shape(u);
+      for (let j = 0; j < count; j++) {
+        const a = j * TAU / count, weight = section(Math.cos(a), Math.sin(a));
+        points.push(p.x, p.y, p.z);
+        colors.push(c.r, c.g, c.b);
+        locks.push(-1, weight, 0, u);
+        if (i === rows) continue;
+        const x = i * count + j, y = i * count + (j + 1) % count;
+        indices.push(x, y, x + count, y, y + count, x + count);
+      }
+    }
+    const end = rows * count;
+    for (let j = 1; j < count - 1; j++) {
+      indices.push(0, j + 1, j, end, end + j, end + j + 1);
+    }
+    h.push(points, colors, locks, indices, 0);
+  }
+  const fit = angle => {
+    const e = Math.abs(angle), az = 1.24 + .20 * smooth(.86, 1.32, e);
+    const r = 1.212 + .19 * smooth(.125, .5, e) + .17 * smooth(.42, .95, e)
+      - .39 * smooth(1.08, 1.25, e);
+    return h.at(Math.sign(angle) * az, e, r);
+  };
+  const band = new THREE.CatmullRomCurve3(Array.from({ length: 37 }, (_, i) => fit((i - 18) * .07)));
+  sweep(60, 10, u => {
+    const center = band.getPoint(u), tangent = band.getTangent(u);
+    h.away(center, n);
+    side.crossVectors(n, tangent).normalize();
+    n.crossVectors(tangent, side);
+    return (x, y) => {
+      p.copy(center).addScaledVector(side, .0083 * x).addScaledVector(n, .00465 * y);
+      c.set(x < -.72 ? '#e3533a' : '#b42a23').multiplyScalar(.84 + .16 * y);
+      return 0;
+    };
+  });
+  const seat = fit(1.09), out = h.away(seat, V());
+  const along = V(0, .28, 1);
+  along.addScaledVector(out, -along.dot(out)).normalize();
+  const up = V().crossVectors(along, out), knot = seat.clone().addScaledVector(out, .009);
+  for (const sign of [-1, 1]) sweep(13, 16, u => {
+    const arch = Math.sin(PI * u);
+    const width = (.006 + .011 * smooth(0, .72, u)) * Math.sqrt(1.006 - u ** 9);
+    const depth = .003 + .006 * arch;
+    return (x, y) => {
+      const crease = Math.exp(-16 * (x + .22 * u) ** 2) * arch;
+      p.copy(knot).addScaledVector(along, sign * (.002 + u * (.037 + .002 * sign)))
+        .addScaledVector(up, .003 * arch + x * width * sign)
+        .addScaledVector(out, .003 * arch - .002 * u - y * depth - .005 * crease);
+      c.set(y < 0 ? '#e03a2e' : '#a82928').multiplyScalar(1 + .38 * x * sign - .53 * crease);
+      return .135 * u * u;
+    };
+  });
+  sweep(8, 12, u => {
+    const k = .82 + .18 * Math.sin(PI * u);
+    return (x, y) => {
+      p.copy(knot).addScaledVector(along, (u - .5) * .015)
+        .addScaledVector(up, x * .0085 * k).addScaledVector(out, -y * .0096 * k);
+      c.set('#d33025').multiplyScalar(.96 + .34 * x - .25 * u);
+      return 0;
+    };
+  });
+}
+
 // Tansy: a big soft bob that sweeps back off her face, tucks behind the ears and flicks out at the ends
 export function tansyHair(h) {
+  ribbon(h);
   const A = (...p) => p.map(q => h.at(...q));
   h.skin((c, u) => { const s = c < .5 ? 1 : -1, d = Math.min(c, 1 - c) * 2, e = u * 2.42, az0 = lerp(1.05, 1.96, smooth(.55, 1.45, e)), az = lerp(az0, PI, d) * s; return h.at(az, .02 + e, lerp(1.16, 1.44, smooth(0, .95, e)) + .06 * smooth(.9, 1.6, e) * d - .26 * smooth(1.75, 2.42, e)); }, { w: 48, m: 17, sw: .42, v0: .04, v1: .10 });
   for (const s of [1, -1]) {

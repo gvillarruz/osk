@@ -161,6 +161,10 @@ vec3 faceCol(vec3 q){ vec2 p=vec2(atan(q.x,-q.z)*.94,q.y); vec3 c=uSk; float aa=
     // The softer lower curve keeps the jaw round as the mouth opens.
     float lip=sm*mix(.074,.035,openness)*edge*(1.-.48*turn)-sm*.020+tremble;
     lip+=grin*mt*(.004-.010*uFreck)*(1.-turn);
+    // A shallow dip at the centre of the resting lip, fading into the
+    // near cheek in profile. Keep the corners level with the centre.
+    float rest=(1.-smoothstep(.03,.35,abs(sm)))*(1.-openness)*(1.-turn);
+    lip+=rest*edge*(1.-edge)*(.024+mt*(.014-.028*uFreck));
     float tp=lip+uMo.z*mix(.036,.084,uMo.w)*arc;
     float depth=mix(.181+grin*(.012*uFreck-.024*uOld),.120,uMo.w);
     float bt=lip-uMo.z*depth*pow(arc,1.1-.22*grin-.10*turn)*(1.-.15*turn);
@@ -337,7 +341,6 @@ export const HAIRV = `{ float hk=pow(lk.y,1.5); transformed+=uSwH*hk; transforme
 export const HAIRC = `{ float a=vLk.z*9.+vLk.x*61.,b=vLk.z*23.+vLk.x*37.; float s1=vn(vec2(a,vLk.y*1.3+vLk.x*7.)),s2=vn(vec2(b,vLk.y*1.8+3.)); float w=clamp(1.4-length(fwidth(vec2(b,vLk.y)))*1.6,0.,1.); diffuseColor.rgb*=mix(.93,1.05,smoothstep(.2,.8,s1)); diffuseColor.rgb*=1.-.30*smoothstep(.40,.22,s2)*w*smoothstep(.02,.2,vLk.y+.1); diffuseColor.rgb*=1.+.16*smoothstep(.62,.80,s2)*w; float s3=vn(vec2(vLk.z*52.+vLk.x*19.,vLk.y*2.2)); diffuseColor.rgb*=1.+(s3-.5)*.20*clamp(1.3-fwidth(vLk.z*52.)*1.5,0.,1.); diffuseColor.rgb*=mix(vec3(.86,.80,.84),vec3(1.05,1.03,1.),smoothstep(-.9,.75,(vHq.y-uHr.x)/uHr.y)); }`;
 const HAIRP = `{ float a=vLk.z*3.+vLk.x*61.; float s1=vn(vec2(a,vLk.y*1.1+vLk.x*7.)); diffuseColor.rgb*=mix(.90,1.06,smoothstep(.30,.62,s1)); float fz=fwidth(vLk.z); for(int i=0;i<2;i++){ float fi=float(i),q=vLk.z*(1.6+fi*1.3)+vLk.x*17.+fi*.37; float d=abs(fract(q)-.5-.16*sin(vLk.y*4.+floor(q)*2.4)); float on=smoothstep(.55,.70,h21(vec2(floor(q),fi+floor(vLk.x*97.)))); diffuseColor.rgb*=1.-(.40+.12*smoothstep(.35,.8,diffuseColor.g))*on*(1.-smoothstep(0.,fz*2.2+.014,d))*smoothstep(1.2,.2,fz*9.); } { float qf=vLk.z*2.3+vLk.x*23.,id=floor(qf),u=fract(qf)-.5,yc=.20+.36*h21(vec2(id,floor(vLk.x*97.)+3.)),on=step(.42,h21(vec2(id+7.,floor(vLk.x*89.)))); float d=length(vec2(u*2.4,(vLk.y-yc)/.040)); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.5,1.75,1.9)+vec3(.05,.035,.03),on*(1.-smoothstep(.55,.85,d))*.85*(1.-smoothstep(.05,.12,fz))*(1.-smoothstep(.30,.60,diffuseColor.g))); } diffuseColor.rgb*=mix(vec3(.84,.76,.78),vec3(1.04,1.02,1.),smoothstep(-.95,.35,(vHq.y-uHr.x)/uHr.y)); }`;
 export const HAIRF = `{ vec3 sd=normalize((viewMatrix*vec4(uSunDir,0.)).xyz); vec3 hv=normalize(normalize(vViewPosition)+sd*.7+vec3(0.,.55,0.)); float hb=dot(normal,hv); float br=.05*sin(vLk.x*40.)+.10*(vn(vec2(vLk.z*13.+vLk.x*51.,1.))-.5); hb=normal.y*.86+dot(normal,sd)*.16; float tk=vn(vec2(vLk.z*30.+vLk.x*83.,2.)); br+=.09*(tk-.5); float ring=smoothstep(.47+br,.56+br,hb)*smoothstep(.80+br*1.8,.70+br*1.8,hb)*(.45+.55*smoothstep(-.2,.7,dot(normal,sd)))*(.6+.4*smoothstep(.3,.6,tk)); outgoingLight+=(diffuseColor.rgb*1.9+vec3(.24,.19,.14))*ring*(uSunCol*.40+uAmb*.32); float nl=dot(normal,sd); outgoingLight+=diffuseColor.rgb*uSunCol*vec3(.5,.2,.08)*exp(-nl*nl*9.)*.35; }`;
-// Expressions: eyes open, smile in the eyes, brow height, brow slant (+ worried, - fierce), mouth curve, width, open, round, blush, tears, pupil
 // Gestures: values are poses to blend toward (arms) or offsets to add (body and head)
 // Response order from the collarbone out. Free arms take a curved path;
 // props, hand targets and collision correction are applied on top of it.
@@ -469,9 +472,22 @@ const CLIPS = {
   blow: [1.5, (A, u, k) => { mix(A, { aR: 1.02, aRy: .30, aRz: .02, fR: 1.50, wR: -1.0, sx: -.12, nx: -.06, uL: .14, uR: .14 }, k * bell(u, 0, .22, .92, 1)); mix(A, { sx: .22, nx: .06, ro: 1.0 }, k * bell(u, .34, .46, .70, .84)); }],
   prize: [2.6, (A, u, k) => mix(A, { sx: -.06, nx: .10, nz: -.06, hy: .006 }, k * bell(u, 0, .16, .84, 1))]
 };
+// Expressions: eyes open, smile in the eyes, brow height, brow slant (+ worried, - fierce), mouth curve, width, open, round, blush, tears, pupil
 // mask: a smile that stops at the mouth. low: nobody is looking, so there isn't one. empty: the same, on a face that isn't used to it. soft: small, tired and real
-const EX = { mask: [.95, .16, .26, .66, .95, .205, .26, 0, .20, 0, .98], low: [.76, .02, -.06, .62, -.16, .100, 0, 0, .04, 0, .96], empty: [.86, 0, .10, .95, -.34, .090, 0, 0, 0, .16, 1.02], soft: [.80, .40, .22, .42, .62, .145, 0, 0, .55, .22, 1.06], silly: [1.16, 0, 1.5, -.9, 1.0, .24, 1.0, 0, .8, 0, .62], shout: [.62, .10, -.25, -1.2, -.80, .215, 1.18, 0, .8, .7, .92], hurt: [1.02, 0, .55, 1.35, -.40, .080, .16, .3, .10, .45, 1.10],
-  worry: [1.03, .02, .70, 1.10, -.50, .088, .10, .25, .3, .18, 1.08], laugh: [1.02, .14, .60, .10, 1.0, .275, 1.14, 0, .9, 0, 1.03], bliss: [0, 1, .30, .20, .95, .20, 0, 0, .8, 0, 1], calm: [.95, .12, 0, .05, .5, .125, 0, 0, .15, 0, 1], happy: [1.0, .30, .42, .04, 1.08, .205, .66, 0, .85, 0, 1.04], joy: [0, 1, .6, .1, 1.1, .215, .85, 0, .9, 0, 1], wow: [1.12, 0, 1.15, .15, .1, .10, .55, 1, .4, 0, 1.1], sad: [.90, .10, .30, 1.45, -.85, .098, 0, 0, .35, .62, 1.13], brave: [.84, .08, -.35, -1.05, .3, .135, 0, 0, .45, 0, .97], sleep: [0, 0, -.1, .2, .3, .08, 0, 0, .35, 0, 1], cry: [.80, .34, .50, 1.75, -.95, .135, .26, .35, 1, 1, 1.14], tender: [.80, .50, .35, .75, .85, .135, 0, 0, .7, .45, 1.1] };
+const EX = { mask: [.95, .16, .26, .66, .95, .205, .26, 0, .20, 0, .98], low: [.76, .02, -.06, .62, -.16, .100, 0, 0, .04, 0, .96], empty: [.86, 0, .10, .95, -.34, .090, 0, 0, 0, .16, 1.02], soft: [.83, .31, .22, .42, .17, .123, 0, 0, .55, .22, 1.06], silly: [1.16, 0, 1.5, -.9, 1.0, .24, 1.0, 0, .8, 0, .62], shout: [.62, .10, -.25, -1.2, -.80, .215, 1.18, 0, .8, .7, .92], hurt: [1.02, 0, .55, 1.35, -.40, .080, .16, .3, .10, .45, 1.10],
+  worry: [1.03, .02, .70, 1.10, -.50, .088, .10, .25, .3, .18, 1.08], laugh: [.91, .35, .60, .10, 1.0, .243, .99, 0, .9, 0, 1.03], bliss: [0, 1, .30, .20, .95, .20, 0, 0, .8, 0, 1], calm: [.95, .05, 0, .05, 0, .117, 0, 0, .15, 0, 1], happy: [1.0, .30, .42, .04, 1.0, .187, .49, 0, .85, 0, 1.04], joy: [0, 1, .6, .1, 1.1, .215, .85, 0, .9, 0, 1], wow: [1.12, 0, 1.15, .15, .1, .10, .55, 1, .4, 0, 1.1], sad: [.90, .10, .30, 1.45, -.85, .098, 0, 0, .35, .62, 1.13], brave: [.84, .02, -.35, -1.05, -.08, .122, 0, 0, .45, 0, .97], sleep: [0, 0, -.1, .2, 0, .087, 0, 0, .35, 0, 1], cry: [.80, .34, .50, 1.75, -.95, .135, .26, .35, 1, 1, 1.14], tender: [.82, .42, .35, .75, .31, .13, 0, 0, .7, .45, 1.1] };
+// A smile is a gesture within the mood. Let the lips meet first, then
+// soften the corners while the eyes and brows retain the emotion.
+const SMILE = {
+  happy:  { hold: .68, settle: 2.28, curve: .11 },
+  laugh:  { hold: .87, settle: 2.52, curve: .16 },
+  joy:    { hold: .89, settle: 2.65, curve: .17 },
+  soft:   { hold: .58, settle: 1.71, curve: .02 },
+  tender: { hold: .82, settle: 1.98, curve: .08 },
+  bliss:  { hold: 1.13, settle: 2.65, curve: .25 },
+  // Juniper puts on a smile for Tansy. Let it falter slowly.
+  mask:   { hold: 1.74, settle: 3.66, curve: .29 }
+};
 // Plan a few gestures from the words, once per line. Neighbouring short
 // phrases share a gesture, with a stronger beat on a stressed word.
 function speechBeats(text) {
@@ -617,11 +633,15 @@ class Strand {
     // On a rolling boat its world Y intercept can be far from the seat.
     const m = inv.elements, up = (this.up ||= V()).set(m[1], m[5], m[9]);
     const recline = smooth(.86, 1.46, Math.abs(o.hips.rotation.x)) * smooth(.38, .15, o.hips.position.y);
-    const scale = 1 / up.length(), floor = ((o.tail ? .052 : .065) - .020 * recline - m[13]) * scale;
+    // The plait is thickest at the nape. A flat constraint on the
+    // centreline leaves its roots inside the ground and the tip hovering.
+    const scale = 1 / up.length();
+    const base = ((o.tail ? .052 - .020 * recline : .065 - .003 * recline) - m[13]) * scale;
+    const taper = o.tail ? 0 : .028 * recline * scale;
     up.multiplyScalar(scale);
     // On her back, the hidden tie sinks just below the resting height of
     // the braid. Seat it on the same local plane as the first free link.
-    P[0].addScaledVector(up, Math.max(0, floor - P[0].dot(up)));
+    P[0].addScaledVector(up, Math.max(0, base - P[0].dot(up)));
     for (let i = 1; i <= n; i++) {
       const u = i / n, d = D[i], w = W[i], gu = .66 + .24 * Math.sin(t * 1.7 - u * 1.6 + ph) + .10 * Math.sin(t * 4.3 - u * 3 + ph), rp = Math.sin(t * 6.4 - i * .95 + ph * 2) * o.fl * (.10 + .26 * wm) * u; const F = SF.set((sx + bx * bp) * gu * o.wind - wd.y * rp, clamp(wind.y, -3, 5) * o.wind * .5 - Gv, (sz + bz * bp) * gu * o.wind + wd.x * rp).multiplyScalar(.35 + .65 * u).addScaledVector(this.aa, .55); F.y += (o.rip || 0) * Math.sin(t * 5.2 - i * 1.05 + ph) * (.6 + 1.5 * wm) * u; F.y -= Gv * .65 * (1 - u); F.divideScalar(9); F.addScaledVector(dir, (o.hold || 1.5) * Math.pow(1 - u, 1.6)).normalize();
       const om = lerp(13, o.slow || 6.2, u), z2 = (1.6 + .32 * wet) * om, mx = lerp(o.cone[0], o.cone[1], u) + .30 * go * (o.run ? 1 : 0), cm = Math.cos(mx); for (let k = 0; k < N; k++) { w.addScaledVector(SE.copy(F).sub(d), om * om * h).multiplyScalar(1 / (1 + z2 * h)).clampLength(0, 5); d.addScaledVector(w, h).normalize(); w.addScaledVector(d, -w.dot(d)); }
@@ -678,6 +698,7 @@ class Strand {
           p.copy(P[i - 1]).addScaledVector(d, L);
         }
       }
+      const floor = base - taper * u;
       if (p.dot(up) < floor) {
         const dy = clamp((floor - P[i - 1].dot(up)) / L, -1, 0);
         // The two sisters lie head-to-head in the field. Fan the fabric
@@ -723,7 +744,7 @@ export class Person {
     this.root.updateMatrixWorld(true); this.skel = new THREE.Skeleton(BN.map(n => J[n]));
     const v4 = (a, b, c, d) => ({ value: new THREE.Vector4(a, b, c, d) }), cl = c => ({ value: col(c) });
     this.hairTurn = new HairTurn();
-    const u = this.u = { uTurn: { value: V() }, uSwB: { value: V() }, uSwH: { value: V() }, uFl: { value: .4 }, uRn: { value: 0 }, uSoak: { value: 0 }, uEy: v4(1, 1, 0, 0), uGz: v4(0, 0, 1, 0), uBr: v4(0, 0, 0, 0), uMo: v4(.5, .12, 0, 0), uFx: v4(.2, 0, 0, 0), uTear: { value: 0 }, uSk: cl(o.skin), uI1: cl(o.i1), uI2: cl(o.i2), uBC: cl(o.brow), uLC: cl(o.lash), uOld: { value: o.old || 0 }, uEs: { value: o.es || .75 }, uFreck: { value: o.freck }, uFr: { value: who === 'gran' ? -3 : 1 }, uHr: { value: new THREE.Vector2(o.HR * .985, o.HR) }, uCgO: { value: null }, uCgN: { value: null }, uCgS: { value: new THREE.Vector2(1, 1) } }; const cape = true; /* all three of them have something that hangs: a cape, a shawl, the skirts of a coat */ this.cape = cape;
+    const u = this.u = { uTurn: { value: V() }, uSwB: { value: V() }, uSwH: { value: V() }, uFl: { value: .4 }, uRn: { value: 0 }, uSoak: { value: 0 }, uEy: v4(1, 1, 0, 0), uGz: v4(0, 0, 1, 0), uBr: v4(0, 0, 0, 0), uMo: v4(...EX.calm.slice(4, 8)), uFx: v4(.2, 0, 0, 0), uTear: { value: 0 }, uSk: cl(o.skin), uI1: cl(o.i1), uI2: cl(o.i2), uBC: cl(o.brow), uLC: cl(o.lash), uOld: { value: o.old || 0 }, uEs: { value: o.es || .75 }, uFreck: { value: o.freck }, uFr: { value: who === 'gran' ? -3 : 1 }, uHr: { value: new THREE.Vector2(o.HR * .985, o.HR) }, uCgO: { value: null }, uCgN: { value: null }, uCgS: { value: new THREE.Vector2(1, 1) } }; const cape = true; /* all three of them have something that hangs: a cape, a shawl, the skirts of a coat */ this.cape = cape;
     const SH = 'attribute float sway;uniform vec3 uSwB;uniform float uFl,uRn;varying vec3 vHP;', FH = 'varying vec3 vHP;';
     this.mSkin = toon({ key: 'skin', soak: u.uSoak, wsc: 26, wdk: .10, wgl: .72, vc: true, uniforms: u, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: FH, post: CEL(1, '1.,.90,.80', '.35'), rim: .5 });
     this.fab = FAB[who] ||= new Fabric(2048, { tansy: 2048, juniper: 2560, gran: 2560 }[who]); this.mCloth = toon({ key: cape ? 'clothC' : 'cloth', soak: u.uSoak, wsc: 17, wdk: .40, wgl: .62, vskin: cape ? CAPEV : '', vc: true, map: this.fab.tex, side: THREE.DoubleSide, uniforms: u, vhead: (cape ? '#define CAPEN\n' + CAPEH : '') + SH, vert: 'vHP=position;' + SWAY, fhead: FH, frag: 'diffuseColor.rgb*=.965+.07*vn(vHP.xy*vec2(26.,17.)+vHP.z*21.);', post: CEL(0, '1.,.93,.86', '.55'), back: .12 });
@@ -734,7 +755,7 @@ export class Person {
     this.hair(who, o); this.strands = []; if (who === 'juniper') this.trail(o);
     this.digits = { geometry: mS.geometry, poses: S.fingers };
     this.limbs = new Limbs(this, BN, mS.geometry, mK.geometry, cape ? { ...K.cape, BN } : null); if (cape) { const c = this.limbs.net; u.uCgO.value = c.tO; u.uCgN.value = c.tN; u.uCgS.value.set(1 / c.NA, c.NT); }
-    this.hands = { L: null, R: null }; this.hw = { L: 0, R: 0 }; this.hl = { L: null, R: null }; this.clip = null; this.cur = {}; this.expr = 'calm'; this.ex = EX.calm.slice(); this.ph = Math.random(); this.t = Math.random() * 20; this.talk = 0; this.blinkT = 1 + Math.random() * 2; this.pose = 'idle'; this.ik = 1; this.lp = V(); this.vel = V(); this.acc = V(); this.sq = 0; this.sqV = 0; this.hp = V(); this.hv = V(); this.bp = V(); this.bv = V(); this.lean = 0; this.look = null; this.gy = 0; this.gp = 0; this.ey = 0; this.ep = 0; this.sT = 0; this.sx = 0; this.sy = 0; this.settle = 1; this.wv = V(); this.air = 0; this.gd = { L: 0, R: 0 };
+    this.hands = { L: null, R: null }; this.hw = { L: 0, R: 0 }; this.hl = { L: null, R: null }; this.clip = null; this.cur = {}; this.expr = 'calm'; this.faceAge = 0; this.ex = EX.calm.slice(); this.ph = Math.random(); this.t = Math.random() * 20; this.talk = 0; this.blinkT = 1 + Math.random() * 2; this.pose = 'idle'; this.ik = 1; this.lp = V(); this.vel = V(); this.acc = V(); this.sq = 0; this.sqV = 0; this.hp = V(); this.hv = V(); this.bp = V(); this.bv = V(); this.lean = 0; this.look = null; this.gy = 0; this.gp = 0; this.ey = 0; this.ep = 0; this.sT = 0; this.sx = 0; this.sy = 0; this.settle = 1; this.wv = V(); this.air = 0; this.gd = { L: 0, R: 0 };
   }
   // Sitting on a seat. A long skirt can't just follow the bones: the front of it lies along her thighs and drops from the knee, and she sits on the rest
   lapOf(q, S) {
@@ -789,6 +810,12 @@ export class Person {
     if (e !== this.expr && (e === 'wow' || e === 'hurt' || e === 'worry' || e === 'brave')) {
       this.holdEyes(.56);
       this.reaction = 1;
+    }
+    // Riding and walking can reaffirm a mood every frame. Only a new
+    // reaction should lift the corners and open the jaw again.
+    if (e !== this.expr) {
+      this.faceAge = 0;
+      this.jawReleased = false;
     }
     this.expr = e;
     this.faceN = (this.faceN || 0) + 1;
@@ -997,15 +1024,6 @@ export class Person {
     L.push(cap);
     if (who === 'tansy') {
       tansyHair(this.hs = new Hair(HR, HY, c1, c2, { seed: 4021 }));
-      // The band runs from ear to ear over the crown, with the bow above her right ear
-      { const at = (az, el, r) => this.hs.at(az, el, r), pts = [];
-        for (let i = -18; i <= 18; i++) {
-          const e = Math.abs(i) * .070, az = 1.24 + .20 * smooth(.86, 1.32, e);
-          const r = 1.241 + .19 * smooth(.135, .495, e) + .14 * smooth(.47, .95, e) - .34 * smooth(1.09, 1.26, e);
-          pts.push(at(Math.sign(i) * az, e, r));
-        }
-        const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, .0056, 8); L.push(this.deco(g, '#b8322a'));
-        const c = at(1.31, 1.09, 1.607), ax = V(-.05, .30, .95).normalize(), out = V(.97, .16, -.16).normalize(); for (const q of [-1, 1]) { const g = new THREE.SphereGeometry(1, 16, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .34 + .66 * smooth(-1, .30, z); p.setXYZ(i, x * .0105 * k, y * .0175 * k, z * .0165); } g.computeVertexNormals(); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), ax.clone().multiplyScalar(q))); g.translate(c.x + ax.x * q * .0185 + out.x * .004, c.y + ax.y * q * .0185, c.z + ax.z * q * .0185); L.push(this.deco(g, '#dd3a30')); } L.push(this.deco(new THREE.SphereGeometry(.0088, 12, 10).translate(c.x + .006, c.y, c.z), '#c22c26')); }
     }
     if (who === 'juniper') {
       juniperHair(this.hs = new Hair(HR, HY, c1, c2, { seed: 977 }));
@@ -1037,10 +1055,65 @@ export class Person {
   trail(o) {
     const h1 = col(o.h1), h2 = col(o.h2), rope = (S, build, a, dir, io) => { for (const b of S.bones) this.g.add(b); this.root.updateMatrixWorld(true); const K = new Skin(this.fab); build(K, v => S.w(v)); const g = K.build(); g.setAttribute('cg', new THREE.Float32BufferAttribute(K.cg, 2)); const q = new THREE.SkinnedMesh(g, this.mCloth), sk = new THREE.Skeleton(S.bones); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; this.g.add(q); q.updateMatrixWorld(true); q.bind(sk, q.matrixWorld); ink(q, .0064, { cel: 1, key: 'sw', vhead: 'attribute float sway;uniform vec3 uSwB;uniform float uFl,uRn;', vert: SWAY, uniforms: this.u }); this.strands.push({ S, q, a, dir, ...io }); };
     const NB = 10, LB = .049, T = NB * LB; rope(new Strand(NB, LB, { soak: this.u.uSoak, hips: this.J.hips, wind: 1.5, run: 1.7, side: .30, fl: .6, hold: 1.7, slow: 6.8, cone: [.34, .98] }), (K, b) => {
-      const len = T * .86; for (let k = 0; k < 3; k++) { const keys = [], M = 60; for (let i = 0; i <= M; i++) { const u = i / M, r = lerp(.030, .015, u) * smooth(-.12, .06, u), th = u * 4.85 * TAU / 2 + k * TAU / 3; keys.push([-u * len, .0265 * lerp(1, .56, u), .0235 * lerp(1, .56, u), Math.sin(th) * r, Math.sin(th * 2) * r * .55]); } K.loft(keys, { n: 13, sub: M, dir: -1, lin: 1, b, mod: a => 1 + .05 * Math.sin(a * 6), col: (a, t, v, C) => C.copy(h1).lerp(h2, clamp(.50 + .16 * Math.sin(a * 2 + k) + .14 * Math.sin(t * 4.85 * TAU + k * 2) + .05 * Math.sin(a * 6 + 1.4) + t * .1)) }); }
-      K.loft([[-len + .012, .008, .008], [-len + .006, .021, .021], [-len - .01, .0215, .0215], [-len - .016, .009, .009]], { n: 14, sub: 9, dir: -1, b, col: '#c8452c' }); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; K.loft([[-len - .008, .006, .006, Math.cos(a) * .004, Math.sin(a) * .004], [-len - .032, .0110, .0110, Math.cos(a) * .018, Math.sin(a) * .018], [-T - .004, .0015, .0015, Math.cos(a) * .008, Math.sin(a) * .008]], { n: 6, sub: 6, dir: -1, b, col: (q, t, v, C) => C.copy(h1).lerp(h2, .3 + t * .5) }); }
+      // Gather all three plaits into the same ribbon before the free
+      // hairs fan out. This keeps their ends inside the tie in a turn.
+      const len = T * .86;
+      for (let k = 0; k < 3; k++) {
+        const keys = [], M = 60;
+        for (let i = 0; i <= M; i++) {
+          const u = i / M, gather = smooth(.909, 1, u);
+          const r = lerp(.030, .015, u) * smooth(-.12, .06, u) * (1 - .72 * gather);
+          const th = u * 4.85 * PI + k * TAU / 3;
+          const size = lerp(1, .56, u) * (1 - .23 * gather);
+          keys.push([-u * len, .0265 * size, .0235 * size, Math.sin(th) * r, Math.sin(th * 2) * r * .55]);
+        }
+        K.loft(keys, { n: 13, sub: M, dir: -1, lin: 1, b, mod: a => 1 + .05 * Math.sin(a * 6),
+          col: (a, t, v, C) => {
+            const edge = Math.sin(a * 2 + k);
+            const sheen = Math.max(0, Math.sin(4.85 * TAU * t + 2 * k + .38 * Math.cos(a))) ** 6;
+            return C.copy(h1).lerp(h2, clamp(.46 + .21 * edge + .22 * sheen + .1 * t))
+              .multiplyScalar(.93 + .21 * sheen + .08 * Math.sin(6 * a + 1.4));
+          } });
+      }
+      K.loft([[-len + .011, .009, .009], [-len + .007, .022, .022], [-len, .023, .023],
+        [-len - .002, .020, .020], [-len - .007, .022, .022], [-len - .014, .009, .009]], {
+        n: 14, sub: 12, dir: -1, b, dy: (a, t) => .003 * Math.cos(a + t),
+        col: (a, t, v, C) => C.set('#d34431').multiplyScalar(.99 + .24 * Math.sin(10 * t - 1)) });
+      for (let i = 0; i < 9; i++) {
+        const a = i * TAU / 9, x = Math.cos(a), z = Math.sin(a);
+        const end = T - .009 * (1 + Math.sin(a * 3 + .55));
+        K.loft([[-len - .006, .006, .006, x * .004, z * .004],
+          [-len - .027, .010, .009, x * .015, z * .014],
+          [-end + .014, .007, .006, x * .017 + .004, z * .016],
+          [-end, .0005, .0005, x * .022 + .011, z * .015]], {
+          n: 6, sub: 7, dir: -1, b, col: (q, t, v, C) => C.copy(h1).lerp(h2, .30 + .40 * t + .13 * x) });
+      }
     }, V(0, this.HY - o.HR * .74, o.HR * 1.0), V(0, -.75, .66), { bone: 'head', caps: 1 });
-    for (const s of [-1, 1]) { const n = 10, l = s < 0 ? .054 : .044; rope(new Strand(n, l, { soak: this.u.uSoak, hips: this.J.hips, braid: this.strands[0].S, tail: s, wind: 2.3, run: .8, fl: 1.45, rip: .68, g: 10.5, hold: 1.45, slow: 6, ph: s * .85, cone: [.75, 1.55] }), (K, b) => { const L = n * l * .985; K.loft([[.004, .018, .011], [-L * .12, .030, .010], [-L * .4, .044, .0066], [-L * .7, .053, .005], [-L * .97, .058, .004], [-L, .058, .003]], { n: 14, sub: 34, dir: -1, cap1: 1, b, mod: (a, t) => 1 + .3 * Math.sin(t * 9 + a * 2) * (Math.abs(Math.sin(a)) > .6 ? 1 : 0), tx: { n: 'tail', d: 1200, f: JUNIPER.tail }, col: (a, t, v, C) => C.set(WH).multiplyScalar(.90 + .10 * Math.sin(v.x * 190 + t * 4)) }); }, V(s * .058, o.neck - o.chest - .008, .082), V(s * .30, -.35, .90), { bone: 'chest', caps: 1, scarf: 1 }); }
+    for (const s of [-1, 1]) {
+      const n = 10, l = s < 0 ? .054 : .044;
+      const tail = new Strand(n, l, { soak: this.u.uSoak, hips: this.J.hips, braid: this.strands[0].S,
+        tail: s, wind: 2.3, run: .8, fl: 1.45, rip: .68, g: 10.5, hold: 1.45, slow: 6, ph: s * .85, cone: [.75, 1.55] });
+      rope(tail, (K, b) => {
+        const L = n * l * .985;
+        // Bias-cut ends, with a lengthwise fold easing out below the
+        // knot. Shape the cloth before weighting it to the trailing bones.
+        const start = K.p.length;
+        K.loft([[.004, .018, .011], [-L * .12, .030, .010], [-L * .4, .044, .0066],
+          [-L * .7, .053, .005], [-L * .92, .056, .004], [-L * .986, .055, .003], [-L, .055, 0]], {
+          n: 16, sub: 36, dir: -1, b, lin: 1,
+          dy: (a, t) => {
+            const x = s * Math.cos(a);
+            return smooth(.38, 1, t) * (.009 + .014 * x + .007 * x * x + .005 * Math.sin(x * 4.4));
+          },
+          tx: { n: 'tail', d: 1200, f: JUNIPER.tail },
+          col: (a, t, v, C) => C.set(WH).multiplyScalar(.91 + .09 * Math.sin(v.x * 158 + t * 4)) });
+        for (let i = start; i < K.p.length; i += 3) {
+          const t = -K.p[i + 1] / L, x = K.p[i] / .056;
+          K.p[i + 2] += (.007 * Math.sin(x * 4.4 + 3 * t + s)
+            + .008 * x * x * s) * smooth(0, .23, t);
+        }
+      }, V(s * .058, o.neck - o.chest - .008, .082), V(s * .30, -.35, .90), { bone: 'chest', caps: 1, scarf: 1 });
+    }
   }
   attachScarf() { return this; }
   updScarf(dt, wind) { this.wv.copy(wind); }
@@ -1132,6 +1205,7 @@ export class Person {
     let catchAir = 0;
     const liftHand = pose === 'sit' && !st.restKnees && !this.hands.R && !this.clip
       ? beat * (1 - smooth(.35, .65, this.cu || 0)) : 0;
+    const prop = J.handR.children.find(o => o.visible && o.userData.grip);
     if (calm) {
       const amp = lerp(.52, 1.06, smooth(1.7, 5.4, q0)) * mv, jog = smooth(1.8, 3.4, q0);
       // By sprint speed the knee is already forward in the last quarter
@@ -1160,9 +1234,9 @@ export class Person {
       if (pw > .01) { const f = Math.sin(t * 7) * .04; A.aLz = lerp(A.aLz, -1.52 + side * 1.7 + f, pw); A.aRz = lerp(A.aRz, 1.52 + side * 1.7 - f, pw); A.aL = lerp(A.aL, -.30 + ca * .20, pw); A.aR = lerp(A.aR, .22 - ca * .20, pw); A.aLy *= 1 - pw; A.aRy *= 1 - pw; A.fL = lerp(A.fL, .10, pw); A.fR = lerp(A.fR, .10, pw); A.wL = lerp(A.wL, 0, pw); A.wR = lerp(A.wR, 0, pw); A.sy *= 1 - .75 * pw; A.hz += side * .7 * pw; A.nx -= .08 * pw; A.m = Math.max(A.m || 0, .45 * pw); }
       // Standing about: weight drifts from foot to foot
       A.px += n1 * .02 * still; A.hz += -n1 * .035 * still; A.sz += n1 * .045 * still; A.sy += n2 * .05 * still; A.uL += br * .9; A.uR += br * .9;
-      // Save the idle flourishes for free play. Otherwise the hands
-      // can suddenly go behind the back or up to the face mid-sentence.
-      const idle = talk || this.listening || this.inScene || st.scene || this.clip ? 0 : still;
+      // Idle flourishes can take a prop behind the back or up to the face
+      // even when the carrying arm has a scripted elbow angle.
+      const idle = talk || this.listening || this.inScene || st.scene || this.clip || prop ? 0 : still;
       if (kid) { A.aLz -= .05 * still; A.aRz += .05 * still; A.hx += .02 * still; const b = this.fid(t, 9.5, 0); if (idle > .9 && b > 0 && lo < .35) { A.hy += .03 * Math.abs(Math.sin(b * 9)); A.aLz -= .3 * Math.sin(b * PI); A.aRz += .3 * Math.sin(b * PI); } const hb = this.fid(t, 23, 14, 6.5), hk = smooth(0, .14, hb) * smooth(1, .86, hb) * idle * (lo < .35 ? 1 : 0); if (hk > 0 && !talk) { const r = Math.sin(hb * 24) * hk; A.aL -= .58 * hk; A.aR -= .58 * hk; A.aLy += .75 * hk; A.aRy -= .75 * hk; A.fL -= .3 * hk; A.fR -= .3 * hk; A.uL += .07 * hk; A.uR += .07 * hk; A.sy += r * .30; A.sx -= .07 * hk; A.hy += .010 * r; A.nx -= .16 * hk; A.nz += r * .10; } } else if (old) { A.hx += .1; A.nx -= .06; A.aL += .42 * still; A.aR += .42 * still; A.aLy -= .55 * still; A.aRy += .55 * still; A.fL += .95 * still; A.fR += .95 * still; } else { const b = Math.sin(clamp(this.fid(t, 13, 3)) * PI) * idle; A.aR += .25 * b; A.fR += 1.9 * b; A.aRy += .75 * b; const c = Math.sin(clamp(this.fid(t, 17, 9)) * PI) ** .5 * idle; A.aLz -= .55 * c; A.fL += 1.35 * c; A.aL -= .35 * c; A.aLy -= .7 * c; }
       // Acting: each feeling has its own gesture. It lands with the line, eases, and comes back now and then for emphasis
       {
@@ -1210,7 +1284,6 @@ export class Person {
         }
       }
     }
-    const prop = J.handR.children.find(o => o.visible && o.userData.grip);
     const waveLeft = pose === 'wave' && !!prop && !this.hands.L;
     const hipG = o.hip - .08; // how far the hips drop to sit on the ground
     switch (pose) {
@@ -1375,6 +1448,17 @@ export class Person {
     }
     if (st.over) Object.assign(A, st.over);
     if (st.add) for (const n in st.add) A[n] = (A[n] || 0) + st.add[n];
+    // The gust from the lighthouse runs along the landing, in the same
+    // direction as its stream of petals. Brace without moving either foot.
+    const restored = clamp(this.restoredWind || 0);
+    if (restored) {
+      const brace = restored * (old ? .044 : .079);
+      const across = brace * (.93 * cy - .37 * sy);
+      const along = brace * (.93 * sy + .37 * cy);
+      A.sz += across;
+      A.sx += along;
+      A.nx -= .45 * along;
+    }
     const constrained = pose === 'ride' || pose === 'cling' || pose === 'climb' || pose === 'push' ||
       pose === 'hug' || pose === 'kneelhug' || pose === 'sit' && st.flat || pose === 'swim';
     const motion = constrained ? 1 : calm ? mv : 0;
@@ -1559,7 +1643,22 @@ export class Person {
     this.joints();
     // Face
     const X = EX[this.expr] || EX.calm, ek = 1 - Math.exp(-dt * 9), e = this.ex, u = this.u;
-    for (let i = 0; i < X.length; i++) e[i] += (X[i] - e[i]) * ek;
+    const smilePose = SMILE[this.expr];
+    const faceTime = this.faceAge += dt;
+    const rest = smilePose ? smooth(smilePose.hold, smilePose.settle, faceTime) : 0;
+    // Once speech takes over the jaw, don't reopen into the old grin
+    // when the reveal ends or the player advances the conversation.
+    if (phrase || this.listening) this.jawReleased = true;
+    for (let i = 0; i < X.length; i++) {
+      let target = X[i];
+      if (smilePose) {
+        if (i === 4) target = lerp(target, smilePose.curve, rest);
+        if (i === 5) target = lerp(target, EX.calm[5], rest);
+        if (i === 6) target *= this.jawReleased ? 0 : 1 - smooth(smilePose.hold * .69, smilePose.hold + .61, faceTime);
+        if (this.expr === 'joy' && i < 2) target = lerp(target, EX.happy[i], smooth(.66, 1.23, faceTime));
+      }
+      e[i] += (target - e[i]) * ek;
+    }
     this.eyeHold = Math.max(0, (this.eyeHold || 0) - dt);
     this.reaction = damp(this.reaction || 0, 0, 4.5, dt);
     this.blinkT -= dt;
@@ -1605,7 +1704,7 @@ export class Person {
     this.mw = damp(this.mw ?? e[5], mw, 16 + 6 * voice, dt);
     this.ro = damp(this.ro ?? e[7], ro, 16 + 8 * voice, dt);
     // A rounded vowel releases the smile before the next syllable.
-    const smile = e[4] * (1 - .79 * this.ro);
+    const smile = e[4] * (1 - .79 * this.ro) * (e[4] > 0 ? 1 - .55 * voice : 1);
     u.uMo.value.set(smile, this.mw, this.mo, this.ro);
     this.accent = damp(this.accent || 0, voice * (mo - .21), 8, dt);
     // Lower the upper lid on a close or downward look. Let the brows dip
@@ -1629,19 +1728,33 @@ export class Person {
     this.talk = Math.max(0, this.talk - dt);
     // Hair and cloth lag behind the body, then swing past it
     if (!R.visible) { this.hairTurn.ready = false; return; }
-    R.updateMatrixWorld(true); const wi = U.uWind.value, driven = this.wv.lengthSq() > 0, wx = driven ? this.wv.x : wi * .9, wz = driven ? this.wv.z : wi * .4, gust = .6 + .4 * Math.sin(t * 1.3) + .2 * Math.sin(t * 3.1); u.uFl.value = clamp(.25 + wi * .25 + sp * .07 + (st.wind || 0) * .09, 0, 1.6) * (1 - .62 * u.uSoak.value);
-    const spr = (P, Vv, kx, c, gA, gV, gW, cap) => { const tx = clamp(-this.vel.x * gV + wx * gW * gust, -cap, cap), ty = clamp(-this.vel.y * gV * 1.4, -cap, cap), tz = clamp(-this.vel.z * gV + wz * gW * gust, -cap, cap); const steps = Math.max(1, Math.ceil(dt * 90)), h = dt / steps;
+    R.updateMatrixWorld(true);
+    const wi = U.uWind.value, driven = this.wv.lengthSq() > 0;
+    const wx = driven ? this.wv.x : wi * .9, wz = driven ? this.wv.z : wi * .4;
+    const gust = .6 + .4 * Math.sin(t * 1.3) + .2 * Math.sin(t * 3.1);
+    // Keep the panel pulse separate from ambient wind. Otherwise it can
+    // disappear at a lull. The lighter locks respond before the heavier hem.
+    const updraft = restored * (1 - .38 * u.uSoak.value);
+    const sweep = updraft ? updraft * (7.2 + 1.1 * Math.sin(t * 6.2)) : 0;
+    u.uFl.value = clamp(.25 + wi * .25 + sp * .07 + (st.wind || 0) * .09 + .92 * restored, 0, 1.6) * (1 - .62 * u.uSoak.value);
+    const spr = (P, Vv, kx, c, gA, gV, gW, cap, rise) => {
+      const tx = clamp(-this.vel.x * gV + wx * gW * gust + sweep * gW * .93, -cap, cap);
+      const ty = clamp(-this.vel.y * gV * 1.4 + updraft * rise, -cap, cap);
+      const tz = clamp(-this.vel.z * gV + wz * gW * gust + sweep * gW * .37, -cap, cap);
+      const steps = Math.max(1, Math.ceil(dt * 90)), h = dt / steps;
       for (let i = 0; i < steps; i++) {
         Vv.x += ((tx - P.x) * kx - Vv.x * c - this.acc.x * gA) * h;
         Vv.y += ((ty - P.y) * kx - Vv.y * c - this.acc.y * gA) * h;
         Vv.z += ((tz - P.z) * kx - Vv.z * c - this.acc.z * gA) * h;
         P.addScaledVector(Vv, h).clampLength(0, cap * 1.25);
       } };
-    spr(this.hp, this.hv, 90, 9, .10, .014, .007, .11); spr(this.bp, this.bv, 70, 9, .08, .012, .006, .10); const Q = TQ; u.uSwB.value.copy(this.bp).applyQuaternion(J.hips.getWorldQuaternion(Q).invert()).divideScalar(S); if (w === 'juniper') { u.uSwB.value.multiplyScalar(1 + 2.3 * run); u.uRn.value += (run * mv - u.uRn.value) * (1 - Math.exp(-5 * dt)); } u.uSwB.value.y += Math.cos((ph - duty / 2 - .13) * TAU * 2) * lerp(.012, .034, run) * mv;
+    spr(this.hp, this.hv, 90, 9, .10, .014, .007, .11, old ? .015 : .038);
+    spr(this.bp, this.bv, 70, 9, .08, .012, .006, .10, kid ? .065 : .038);
+    const Q = TQ; u.uSwB.value.copy(this.bp).applyQuaternion(J.hips.getWorldQuaternion(Q).invert()).divideScalar(S); if (w === 'juniper') { u.uSwB.value.multiplyScalar(1 + 2.3 * run); u.uRn.value += (run * mv - u.uRn.value) * (1 - Math.exp(-5 * dt)); } u.uSwB.value.y += Math.cos((ph - duty / 2 - .13) * TAU * 2) * lerp(.012, .034, run) * mv;
     this.hairTurn.step(u.uTurn.value, J.head.getWorldQuaternion(Q), dt);
     u.uSwH.value.copy(this.hp).applyQuaternion(Q.invert()).divideScalar(S);
     if (!old) { u.uSwH.value.multiplyScalar(1 + (kid ? .70 : .45) * run); u.uSwH.value.y += ((kid ? .066 : .055) + .018 * Math.sin(t * 7.3)) * run; }
-    if (this.strands.length) { const inv = TM.copy(this.g.matrixWorld).invert(), c0 = J.chest.getWorldPosition(CP[0].a), h0 = J.hips.getWorldPosition(CP[0].b); CP[0].r = .098 * S; c0.y += .06 * S; CP[1].a.copy(h0); CP[1].b.copy(h0); CP[1].b.y -= .22 * S; CP[1].r = .15 * S; const wind = V(wx * 1.1, 0, wz * 1.1).addScaledVector(this.vel, -.95); wind.y = clamp(-this.vel.y * .6, -3, 6); for (const s of this.strands) { const vis = !(s.scarf && this.noScarf); s.q.visible = vis; if (!vis) { s.S.on = false; continue; } const b = J[s.bone], a = b.localToWorld(V().copy(s.a)), d = V().copy(s.dir).applyQuaternion(b.getWorldQuaternion(Q)).normalize();
+    if (this.strands.length) { const inv = TM.copy(this.g.matrixWorld).invert(), c0 = J.chest.getWorldPosition(CP[0].a), h0 = J.hips.getWorldPosition(CP[0].b); CP[0].r = .098 * S; c0.y += .06 * S; CP[1].a.copy(h0); CP[1].b.copy(h0); CP[1].b.y -= .22 * S; CP[1].r = .15 * S; const wind = V(wx * 1.1 + .93 * sweep, 0, wz * 1.1 + .37 * sweep).addScaledVector(this.vel, -.95); wind.y = clamp(-this.vel.y * .6 + 2.4 * updraft, -3, 6); for (const s of this.strands) { const vis = !(s.scarf && this.noScarf); s.q.visible = vis; if (!vis) { s.S.on = false; continue; } const b = J[s.bone], a = b.localToWorld(V().copy(s.a)), d = V().copy(s.dir).applyQuaternion(b.getWorldQuaternion(Q)).normalize();
       // Hung from where she is heading, not from every bob and twist of her walk: only the root of it feels those
       d.applyAxisAngle(UP, -yaw); if (!s.S.on || !s.dl) (s.dl ||= V()).copy(d); else s.dl.lerp(d, 1 - Math.exp(-6 * dt)).normalize(); d.copy(s.dl).applyAxisAngle(UP, yaw); s.S.step(dt, a, d, wind, t, CP, S, inv, this.vel, yaw); } }
   }

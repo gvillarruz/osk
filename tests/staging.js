@@ -5,7 +5,7 @@ import { Audio } from '../src/audio.js';
 import { mural } from '../src/murals.js';
 import { Moment } from '../src/memory.js';
 import { V } from '../src/util.js';
-import { testFrog } from './frog.js';
+import { testDoorstep } from './doorstep.js';
 
 // Exercise the actual playback decoder without a renderer or chapter clock.
 function checkMurals() {
@@ -121,6 +121,6 @@ export async function testStaging() {
     if (!(peak > .001 && peak < .99 && width > 0)) throw Error(k + ' silent, mono or clipped: ' + peak);
     peaks[k] = peak;
   }
-  const frog = await testFrog();
-  return { frames: frog.reduce((sum, run) => sum + run.frames, 0), frog, seams, murals: checkMurals(), neutralPixels: data.length / 4, peaks };
+  const doorstep = await testDoorstep();
+  return { frames: doorstep.reduce((sum, run) => sum + run.frames, 0), doorstep, seams, murals: checkMurals(), neutralPixels: data.length / 4, peaks };
 }

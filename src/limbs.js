@@ -231,7 +231,13 @@ class Cape {
     // Where each arm comes out
     if (this.open) swingCoat(this, dt); else for (const k of ['L', 'R']) {
       const A = L.arm[k], x = this.ex[k], a = T1.setFromMatrixPosition(L.M['arm' + k]).clone(), E = T2.setFromMatrixPosition(L.M['fore' + k]).clone(), W = T3.setFromMatrixPosition(L.M['hand' + k]).clone(), K = T4.set(0, -L.kn, 0).applyMatrix4(L.M['hand' + k]).clone(), pt = this.pt; x.a = a; x.E = E; x.W = W; x.K = K; void A;
-      if (riding) { x.k = 0; continue; }
+      if (riding) {
+        x.k = 0;
+        // Let a raised wrist clear the hem. The previous reach remains
+        // active while the arm eases back down to the saddle.
+        x.free = L.P.hl[k]?.overCape ? smooth(-.12, .015, W.y - a.y) * smooth(.02, .35, L.P.hw[k]) : 0;
+        continue;
+      }
       pt[0].lerpVectors(a, E, .55); pt[1].lerpVectors(a, E, .75); pt[2].lerpVectors(a, E, .90); pt[3].copy(E); for (let i = 1; i < 5; i++) pt[3 + i].lerpVectors(E, W, i * .22); pt[8].copy(W); pt[9].lerpVectors(W, K, .5); pt[10].copy(K);
       let hit = -1, pv = null; x.lo = null; for (let i = 10; i >= 0; i--) { const q = this.where(pt[i]); const inside = q.sd < (i < 3 ? this.rU * .5 : this.rF * .4) && !(q.r > NT - 1.35 && pt[i].y < q.y); if (inside) { hit = i; if (i === 10) { x.h = 1.01; break; } const f = clamp((q.sd - this.rF * .4) / Math.min(-1e-4, q.sd - pv.sd)); x.nt = lerp(q.r, pv.r, f) / (NT - 1); x.nX = (x.nX || V()).lerpVectors(pt[i], pt[i + 1], f); x.h = (i + f) / 10; break; } pv = { ...q }; }
       const on = hit >= 0 && hit < 10; if (hit < 0) { x.nt = pv.r / (NT - 1); x.nX = (x.nX || V()).copy(pt[0]); x.h = 0; } const go = on || hit < 0 && pv.r < NT - 1.6; const kT = go ? smooth(.97, .86, x.nt) : 0; if (go) { if (x.k < .02) { x.X.copy(x.nX); x.t = x.nt; } else { const f = this.first ? 1 : 1 - Math.exp(-dt * 16); x.X.lerp(x.nX, f); x.t += (x.nt - x.t) * f; } } x.k = this.first ? kT : damp(x.k, kT, 15, dt); x.o.set(x.X.x - cx, 0, x.X.z - cz); x.r = x.o.length(); x.o.multiplyScalar(1 / Math.max(1e-4, x.r));
@@ -299,8 +305,8 @@ class Cape {
     }
     this.first = false; if (big < 1e-5 && this.rest) return; this.rest = big < 1e-5; this.normals(P, O2); const h = THREE.DataUtils.toHalfFloat, a = this.tO.image.data, b = this.tN.image.data; for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { a[i * 4 + j] = h(Of[i * 3 + j]); b[i * 4 + j] = h(O2[i * 3 + j] - Nm[i * 3 + j]); } this.tO.needsUpdate = this.tN.needsUpdate = true; void moving;
   }
-  // On the saddle the arms are always under the cape, including the
-  // transition from holding a leaf to spreading both arms in flight.
+  // The cape rests on the riding arms. For an overhead gesture it
+  // gathers on the upper sleeve while the forearm swings clear.
   rideDrape() {
     const { S, B, P, NA, NT, ex } = this;
     const cx = (ex.L.a.x + ex.R.a.x) * .5, cz = (ex.L.a.z + ex.R.a.z) * .5;
@@ -316,7 +322,17 @@ class Cape {
       let top = P[j + 1] + .022 * front * smooth(0, -.12, B[hem + 2]) * smooth(2, 10, r);
       for (let side = 0; side < 2; side++) {
         const arm = side ? ex.R : ex.L;
+        const free = arm.free;
+        if (free) {
+          const sideWeight = smooth(.045, .19, (side ? 1 : -1) * B[hem]);
+          const gather = free * sideWeight * smooth(1, 10, r);
+          P[j] = lerp(P[j], arm.a.x + (side ? .043 : -.043), gather);
+          P[j + 2] = lerp(P[j + 2], arm.a.z + B[j + 2] * .6, gather);
+        }
         for (let part = 0; part < 3; part++) {
+          // Slide the last supporting point down the arm continuously.
+          const support = clamp(3 - free * 2.69 - part);
+          if (!support) break;
           const a = part === 0 ? arm.a : part === 1 ? arm.E : arm.W;
           const b = part === 0 ? arm.E : part === 1 ? arm.W : arm.K;
           const x = P[j] - a.x, z = P[j + 2] - a.z;
@@ -326,7 +342,7 @@ class Cape {
           // when support passes from elbow to wrist during a release.
           const R = part === 0 ? .066 : part === 1 ? .057 : .049;
           const ease = R * 1.21;
-          const t = clamp((x * dx + z * dz + dy * ease) / Math.max(1e-6, dx * dx + dz * dz));
+          const t = clamp((x * dx + z * dz + dy * ease) / Math.max(1e-6, dx * dx + dz * dz), 0, support);
           const u = x - t * dx, v = z - t * dz;
           top = Math.max(top, a.y + t * dy + R - (u * u + v * v) / (2 * ease));
         }

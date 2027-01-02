@@ -45,7 +45,7 @@ const F = .10, H = .16, A = .24, B = .30, SEATS = {
   // In her hands
   jump: [-51.9, -41, F], land: [-53.1, -42, F], open: [-41.7, -34, H], close: [-47.4, -37, H], latch: [-43.5, -38, H], push: [-46.8, -38, F], prick: [-38.9, -33, F], pop: [-32.2, -29, H], whoosh: [-40.2, -36, H], boing: [-38.1, -33, H], curl: [-35.1, -32, H], flutter: [-44.5, -37, F], squish: [-35.6, -31, F], sip: [-50.8, -42, F], shed: [-43.7, -37, H], stamp: [-35.3, -31, F], stampbig: [-31, -27, H], sprout: [-37.7, -34, A], bad: [-37.7, -32, H], ui: [-51.8, -46, 0], douse: [-34.2, -32, H],
   // Small creatures
-  peep: [-40.2, -37, A], frog: [-31.1, -32, H], bird: [-43.4, -42, A], lark: [-45.4, -43, A], cricket: [-50, -48, F], hiss: [-43.2, -35, H],
+  peep: [-40.2, -37, A], bird: [-43.4, -42, A], lark: [-45.4, -43, A], cricket: [-50, -48, F], hiss: [-43.2, -35, H],
   // Things that are nearly music
   collect: [-22.1, -26, A], ting: [-27.1, -27, A], seed: [-23.2, -26.5, A], pad: [-14.1, -23, A], bloom: [-28, -28, A], bounce: [-28.8, -29, H], spring: [-17, -24, A], clock: [-24, -28, A], chime: [-18.7, -22, B, 3, 1], bell: [-22.5, -25, B, 2, .8], ding: [-16.7, -17, B, 5, 1], tune: [-24.5, -25, B], ray: [-27.4, -28, B], cloud: [-30.0, -29, A], hum: [-18.1, -24, A, 3, 1],
   good: [-12.3, -21.5, B, 3, .6], big: [-10, -18, B, 5, 1], gong: [-17, -21, B, 3, 1.2], windback: [-17.4, -19.5, B, 10, 4.4], rainback: [-23, -22, B, 10, 5.5], skyback: [-14.7, -18.5, B, 10, 6],

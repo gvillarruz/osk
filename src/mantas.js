@@ -8,13 +8,13 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 // Where each of them likes to be: how far on, how far to the right of him, and how high
 const SLOT = [[-15, 25, 1.0], [14, 9.5, .7], [11, -12.5, .5], [-7, 17.5, 1.0], [-11, -24, 1.6], [-24, -13, 1.2], [19, -2.6, 2.0]];
 export async function mantas(g, c) {
-  const { pl, juni, osk, b } = g, { S, A, ORB, rays, near, put, tall, face, P1, L1 } = c, o = g.oskA, P = pl.p, Q = juni.p, R = rays.rays, BIG = R[4], UP = V(0, 1, 0), sunD = U.uSunDir.value, big = b.isles[1], W = big.pos;
+  const { pl, juni, osk, b } = g, { S, A, ORB, rays, near, put, tall, P1, L1 } = c, o = g.oskA, P = pl.p, Q = juni.p, R = rays.rays, BIG = R[4], sunD = U.uSunDir.value, big = b.isles[1], W = big.pos;
   const C = new CloudSea(g, 100), e = V(.909, 0, -.416), n = V(.416, 0, .909); C.u.isle.value.set(W.x, W.z, 0, 15); const say = (who, t, f) => g.say(who, t, f);
   // The way across: long lazy bends, past the island with the windmill on it, and on towards the sun. And how high the cloud stands, all along it, without the lumps
   const pts = [[-600, 0], [-510, 16], [-420, -15], [-330, 17], [-240, -16], [-150, 12], [-70, 0], [0, 0], [80, 0], [170, 12], [260, -14], [360, 10], [460, 0], [600, 0], [760, 0]].map(([a, d]) => V(W.x + e.x * a + n.x * d, 0, W.z + e.z * a + n.z * d)), cv = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); cv.arcLengthDivisions = 900; const LEN = cv.getLength(), M = 680, lev = new Float32Array(M + 1), tq = V(), tn = V();
   { const raw = new Float32Array(M + 1); for (let i = 0; i <= M; i++) { cv.getPointAt(i / M, tq); cv.getTangentAt(i / M, tn); let h = 0; for (const d of [-4, 0, 4]) h = Math.max(h, C.top(tq.x - tn.z * d, tq.z + tn.x * d)); raw[i] = h; } for (let i = 0; i <= M; i++) { let s = 0, w = 0; for (let j = -26; j <= 26; j++) { const k = Math.exp(-j * j / 190); s += raw[clamp(i + j, 0, M)] * k; w += k; } lev[i] = s / w; } }
   const level = s => { const q = clamp(s / LEN) * M, i = Math.min(M - 1, Math.floor(q)); return lerp(lev[i], lev[i + 1], q - i); }, mill = (() => { let best = 1e9, s = 0; for (let i = 0; i <= M; i++) { cv.getPointAt(i / M, tq); const d = hyp(tq.x - W.x, tq.z - W.z); if (d < best) { best = d; s = i / M * LEN; } } return s; })();
-  const way = (s, lat, up, out) => { const u = clamp(s / LEN, 0, 1); cv.getPointAt(u, out); cv.getTangentAt(u, tn); out.x -= tn.z * lat; out.z += tn.x * lat; out.y = level(s) + up; return out; };
+  const way = (s, lat, up, out) => { const u = clamp(s / LEN, 0, 1); cv.getPointAt(u, out); cv.getTangentAt(u, tn); if (s > LEN) out.addScaledVector(tn, s - LEN); out.x -= tn.z * lat; out.z += tn.x * lat; out.y = level(s) + up; return out; };
   // Every part of it says where anybody is, at any moment; which way they are pointing, and how they lean, follows from that
   const B = { t: 0, s: 0, me: null, ray: null, show: 7, slow: 1 }, K = R.map(() => ({ p: V(), yaw: 0, pitch: 0, bank: 0, ph: 0, amp: .3, lift: 0, v: 17, on: false, y0: 0, cool: 0, deep: 0, k: 0 })), me = { deep: 0, yaw: 0, k: 0, under: false, cool: 0, new: true }, p0 = V(), p1 = V(), vv = V();
   S.pv = 17; S.pb = 0; S.pf = .5; S.pl = null; let beatA = .3;
@@ -62,7 +62,6 @@ export async function mantas(g, c) {
   const form = (i, dT, out, k = 1) => { const [ds, lat, up] = SLOT[i], t = B.t + dT; return way(B.s + S.v * dT + ds + Math.sin(t * .43 + i * 1.7) * 1.3, lat * k + Math.sin(t * .37 + i * 2.3) * 1.0, up + .4 + R[i].s * .10 + Math.sin(t * .6 + i) * .35, out); };
   const jump = (s, a, L, h) => { const u = (s - a) / L; return u < -.28 || u > 1.3 ? 0 : u < 0 ? -2.4 * Math.sin(clamp((u + .28) / .28) * Math.PI) ** 2 : u > 1 ? -5 * Math.sin(clamp((u - 1) / .3) * Math.PI) ** 2 : h * 4 * u * (1 - u) * (1 - .12 * Math.sin(u * Math.PI)); };
   const stop = () => g.skipping;
-  let keep;
   await g.scene_(async () => {
     for (const a of [pl, juni]) { a.p.gaze = null; a.p.setFace('soft'); } S.armsT = 1; c.FM.root.visible = false; c.court.u.amt.value = 0; S.moth = 0; g.audio.play('glide', 'K'); g.audio.level(.9, 2); g.ui.bars(false); g.ui.solo(true); document.getElementById('skip').hidden = false;
     // Something between them and the sun ----------------------------------------------------------------------------------------------------------------
@@ -76,7 +75,9 @@ export async function mantas(g, c) {
       // A bank of it, just where they are going
       for (let i = 0; i < 46; i++) { const k = rnd(.15, 1); orb((34 + k * 34) / 15, bank, rnd(-26, 26), 9 + k * 22 + rnd(-7, 9)); C.puffs.add(bank, V(), rnd(13, 24), 9, .85, 1.1); } C.puffs.m.visible = true; const pf = g.each(dt => { if (!C.live) C.puffs.update(dt); }); await g.wait(1.5); vK = 3.2; vT = 1; await g.wait(1.0); g.off(pf); g.off(lk); S.pl = null; }
     // Out ----------------------------------------------------------------------------------------------------------------------------------------------
-    g.off(turn); P.gaze = Q.gaze = null; C.on(true); C.puffs.clear(); C.world(false); veil.material.opacity = 1; S.pv = S.v = 17; S.pf = .8; B.s = 96; U.uClear.value = .7; B.amp = null; P.setFace('shout'); Q.setFace('joy');
+    g.off(turn); P.gaze = Q.gaze = null; C.on(true); C.puffs.clear(); C.world(false, [
+      osk.root, P.root, Q.root, ...R.flatMap(r => [r.root, r.tipS, ...r.tails.map(t => t.m)])
+    ]); veil.material.opacity = 1; S.pv = S.v = 17; S.pf = .8; B.s = 96; U.uClear.value = .7; B.amp = null; P.setFace('shout'); Q.setFace('joy');
     const S0 = B.s + 36; cut(() => { B.ray = () => false; B.me = (dT, out) => { const t = B.t + dT, s = B.s + S.v * dT; way(s, 0, 0, out); out.y += lerp(-15, 1.8, smooth(.2, 2.2, t)) + 9.5 * Math.sin(clamp((t - .7) / 2.9) * Math.PI); }; });
     { const spot = way(S0 + 15, -8.5, 3.2, V()), aim = V(); cam((k, u, tt) => { P1.copy(spot); aim.copy(o.pos); aim.y = Math.max(aim.y, level(S0) + 1); L1.copy(aim).add(V(0, 1.5, 0)); }, 4, 56, 50); } vK = 2.2; vT = 0; g.audio.play('glide', 'X'); g.audio.level(1.1, .6); g.audio.s('whoosh'); g.later(1.1, () => g.oskV('joy', { v: 1.1 })); await g.wait(3.0);
     // Nobody has ever been here
@@ -139,16 +140,46 @@ export async function mantas(g, c) {
     // What they are saying ------------------------------------------------------------------------------------------------------------------------------------
     B.lean = undefined; B.far = null; B.s = mill + 262; S.pv = S.v = 15.5; S.pf = .5; S.armsT = 0; g.audio.play('glide', 'Z'); C.u.isle.value.w = 0; const eye = V(), ahead = () => way(B.s, 0, 2.6, eye), putA = (f, r, h, lf, lr, lh) => { ahead(); P1.copy(eye).addScaledVector(A.F, f).addScaledVector(A.R, r); P1.y += h; L1.copy(eye).addScaledVector(e, lf).addScaledVector(n, lr); L1.y += lh; }; cut(() => { B.ray = (i, dT, out) => form(i, dT, out, .84); B.me = (dT, out) => way(B.s + S.v * dT, 0, 2.6 + Math.sin((B.t + dT) * .6) * .4, out); }); P.setFace('soft'); Q.setFace('soft'); P.gaze = () => BIG.pos;
     cam((k, u) => { near(lerp(3.8, 3.3, k), lerp(1.9, 1.3, k), lerp(.40, .25, k), .06); L1.addScaledVector(A.R, tall() ? -.1 : -.55); }, 8, 46, 42); sing(4, 1); await g.wait(1.6); await say('Tansy', 'What d’you think they’re saying?', 'soft'); await g.wait(.4); await say('Juniper', 'I don’t think it’s words.', 'soft'); g.hush(); await g.wait(.3); g.oskV('song', { v: 1.2 }); await g.wait(.9);
-    cam((k, u) => tall() ? putA(lerp(-26, -46, k), lerp(3, -3, k), lerp(4, 13, k), 60, lerp(-1, 2, k), lerp(5, 5, k)) : putA(lerp(-21, -41, k), lerp(6, -5, k), lerp(2.8, 10.5, k), 60, lerp(-3, 3, k), lerp(3, 4, k)), 8.5, 58, 60); [[3, .6], [2, 1.2], [0, 1.9], [4, 2.8]].forEach(([i, t]) => g.later(t, () => sing(i, .9))); g.later(3.6, () => { const d = B.t, B0 = B.ray, M0 = B.me; B.ray = (i, dT, out) => { B0(i, dT, out); const t = B.t + dT - d - [1.6, .5, .8, 1.3, 2.1, 2.5, 0][i]; if (t > 0) out.y += 3.2 * Math.sin(Math.min(Math.PI, t * 2.0)) - Math.max(0, t - 1.0) ** 2 * 7; }; B.me = (dT, out) => { M0(dT, out); const t = B.t + dT - d - 3.3; if (t > 0) out.y += 3.6 * Math.sin(Math.min(Math.PI, t * 2.0)) - Math.max(0, t - 1.0) ** 2 * 7; }; }); await g.wait(8.4); vK = 3; vT = 1; await g.wait(.9);
-    // Home again, and they have come down with them ---------------------------------------------------------------------------------------------------------------
-    C.on(false); C.world(true); g.slo = null; S.pl = null; S.armsT = 1; P.letGo(); Q.letGo?.(); P.gaze = Q.gaze = null; P.setFace('joy'); Q.setFace('joy'); g.hush(); B.glow = B.amp = B.far = null; B.lean = undefined; B.t = 0; S.pilot = null; S.orb = 1; S.th = -.5; S.pv = 15; S.pf = .22; S.v = 15; me.new = true; c.FM.root.visible = true; S.moth = 1; S.mk = .6; vT = 0; vK = 1.1; veil.material.opacity = g.reviewSeeking ? 0 : 1; /* skipped or not, they come out of the white */
-    { const y = S.th; o.pos.set(ORB.x + Math.cos(y) * ORB.r, ORB.y, ORB.z + Math.sin(y) * ORB.r); o.yaw = Math.atan2(Math.sin(y), -Math.cos(y)); pl.fly.bank = 0; }
-    // Round the valley with him, for as long as he cares to go
-    g.off(lead); const home = (i, dT, out) => { const [ds, lat, up] = SLOT[i], t = S.t + dT, a = S.th + (S.v * dT + ds * 1.15 + Math.sin(t * .4 + i * 1.7) * 1.5) / ORB.r, r = ORB.r + lat * (lat > 0 ? 1.05 : 1.1) + Math.sin(t * .33 + i * 2.1) * 1.4; return out.set(ORB.x + Math.cos(a) * r, ORB.y + up + 1 + Math.sin(t * .55 + i) * 1.1, ORB.z + Math.sin(a) * r); }; void home;
-    K.forEach(q => { q.on = null; }); keep = g.each(dt => { const fl = osk.fl, th = fl ? fl.ph + .38 * Math.sin(fl.ph) : S.t * 3; beatA = damp(beatA, fl ? fl.amp : .3, 3, dt); R.forEach((r, i) => { const q = K[i]; home(i, 0, p0); home(i, .08, p1); vv.copy(p1).sub(p0).multiplyScalar(1 / .08); const sp = vv.length(), y = Math.atan2(-vv.x, -vv.z); if (q.on === null) { rays.show(r, true); r.tails.forEach(t => { t.on = false; }); q.bank = -.16; } q.yaw = y; q.pitch = Math.asin(clamp(vv.y / sp, -1, 1)); q.bank = damp(q.bank, -.16, 2, dt); q.ph = th - hyp(SLOT[i][0], SLOT[i][1]) * .035 + 6.3; q.amp = .10 + beatA * .78; q.lift = .12; q.v = sp; q.p.copy(p0); q.on = true; q.glow = 1; r.lead(dt, q, B.byTip === r);
-        if (B.byTip === r) p0.copy(q.p.copy(r.pos)); }); });
-    // Wait for the white of the dive to clear. The last line belongs to the sisters.
-    S.armsT = 0;
+    // The rays take their leave one by one. Osk stays on this side
+    // of the clouds, rising through the last ripples of their wakes.
+    g.sky.to('afterglow', 12);
+    cam(k => putA(lerp(tall() ? -32 : -22, -45, k), lerp(5, -3, k),
+      lerp(4, 15, k), 60, 0, lerp(4, 12, k)), 8.5, 58, 60);
+    const leave = B.t, delays = [1.6, .5, .8, 1.3, 2.1, 2.5, 0];
+    const formation = B.ray, skim = B.me;
+    B.ray = (i, dt, out) => {
+      const t = B.t + dt - leave - 3.3 - delays[i];
+      if (t > 2.6) return false;
+      formation(i, dt, out);
+      if (t > 0) out.y += 3.2 * Math.sin(Math.min(Math.PI, t * 2)) - Math.max(0, t - 1) ** 2 * 7;
+    };
+    B.me = (dt, out) => {
+      skim(dt, out);
+      out.y += 12 * smooth(3.6, 8.5, B.t + dt - leave);
+    };
+    for (const [i, delay] of [[3, .6], [2, .6], [0, .7], [4, .9]]) {
+      await g.wait(delay);
+      if (!g.skipping) sing(i, .9);
+    }
+    await g.wait(5.7);
+    // The sisters have the sky to themselves. Take a straight bearing
+    // from the sun so even a long pause on a line keeps them moving.
+    g.slo = null; S.pl = null; S.armsT = 0; S.pf = .25; S.pv = 14;
+    P.letGo(); Q.letGo(); P.gaze = Q.gaze = null;
+    P.setFace('joy'); Q.setFace('joy'); g.hush();
+    vT = 0; veil.visible = false; veil.material.opacity = 0;
+    g.off(vl); g.off(lead);
+    R.forEach((r, i) => { rays.show(r, false); C.u.bod.value[i].w = 0; });
+    C.u.bod.value[7].w = 0;
+    const course = V(sunD.x, 0, sunD.z).normalize();
+    const start = o.pos.clone(), cruise = Math.max(C.y0 + 68, start.y + 8);
+    if (g.skipping) { start.y = cruise; g.sky.set('afterglow'); }
+    B.s = B.t = 0;
+    B.me = (dt, out) => {
+      const t = B.t + dt;
+      out.copy(start).addScaledVector(course, B.s + dt * S.v);
+      out.y = lerp(start.y, cruise, smooth(0, 8, t)) + .36 * Math.sin(t * .8);
+    };
     cam(k => near(lerp(4.2, 3.25, k), lerp(2.1, 1.4, k), lerp(.5, .12, k), -.08), 9, 47, 40);
     await g.wait(2.4);
     await say('Juniper', 'Where to?', 'happy');
@@ -159,6 +190,24 @@ export async function mantas(g, c) {
     await say('Juniper', 'Oh, GOOD. I know the way.', 'laugh');
     P.setFace('laugh');
     await g.wait(1.1);
+    // One unbroken shot. The camera gradually loses ground, then holds
+    // the same horizon as the options fade in over the moving clouds.
+    g.hush(); S.armsT = .84; S.pf = .15;
+    const side = V(-course.z, 0, course.x), duration = 11;
+    g.camFn((p, l, k, tt) => {
+      const u = smooth(0, duration, tt), portrait = tall();
+      // Ease out of the pullback early and let the wide view linger.
+      const retreat = u + .5 * u * (1 - u);
+      const behind = lerp(portrait ? 23 : 15, portrait ? 75 : 53, retreat);
+      p.copy(o.pos).addScaledVector(course, -behind).addScaledVector(side, lerp(-5.5, 0, u));
+      p.y += lerp(5.2, -2.8, u);
+      l.copy(o.pos).addScaledVector(course, 10);
+      l.y += lerp(2.6, .65, u);
+    }, 1e6, 43, 43);
+    const closingShot = g.cam.shot;
+    closingShot.holdForMenu = true;
+    closingShot.low = 1;
+    if (g.skipping) closingShot.t = duration;
+    await g.wait(duration);
   }, 'rays');
-  void UP; void face; void vl; return { keep, off: () => { g.off(keep); rays.led = false; } };
 }

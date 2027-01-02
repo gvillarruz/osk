@@ -31,6 +31,10 @@ class Snout {
     return { p: p.addScaledVector(n, pad), n };
   }
 }
+// Stop short of the shelf with her head low. The last half metre
+// follows the lift of her chin, then reverses as she settles back.
+export const berthDistance = pitch => 3.46 + .59 * (1 - smooth(.11, .225, pitch));
+
 // Where the stones come down to the water
 export function landing(g) { const L = g.water.level, F = V(.91, 0, .41).normalize(), p = V(104, 0, -273); for (let i = 0; i < 90 && heightAt(p.x, p.z) < L + .20; i++) p.addScaledVector(F, .1); p.y = g.phys.stand(p.x, p.z).y; return { O: p, F }; }
 export async function thankMorrow(g) {
@@ -39,26 +43,31 @@ export async function thankMorrow(g) {
   // A flat shelf at the edge of the flood. Morrow's moving collision
   // volumes are above the bank, so the general floor query includes her.
   // Keep the knees on the same dry surface throughout the farewell.
-  const slab = at(-.27, 0, .125);
+  const slab = at(-.135, 0, .125);
   const stone = rockGeo(48, '#93858a', 1), pos = stone.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    pos.setXYZ(i, pos.getX(i) * .84, Math.min(0, pos.getY(i) - .30), pos.getZ(i) * .66);
+    pos.setXYZ(i, pos.getX(i) * .84, Math.min(0, pos.getY(i) - .30), Math.min(.39, pos.getZ(i) * .39));
   }
   stone.computeVertexNormals();
   const bank = g.add(mesh(stone, rockMat));
   bank.position.copy(slab);
   bank.rotation.y = Y;
-  g.col(g.phys.cyl(slab.x, slab.y - 1, slab.z, .48, 1, { surf: 'stone', cam: false }));
+  g.col(g.phys.cyl(slab.x, slab.y - 1, slab.z, .39, 1, { surf: 'stone', cam: false }));
   // How she holds herself: s is how far out she still is, up how high she lifts her chin over the stones
   const M = { s: 13, t: 0, go: true, up: .05, u: 0, v: 0, dim: 0, back: 0 }, st = g.ferrySt = nw.st = { speed: 4, joy: .3, shut: 0, soft: 1, nod: 0, turn: 0, tilt: 0, nx: 0, ny: 0 };
   nw.off(); nw.st = g.ferrySt = st; nw.yaw = Y; pl.setMode('newt'); pl.held = false; g.cam.behind(Y, .2); let wash = 0;
-  const pose = dt => { const s0 = M.s; M.d = damp(M.d || 0, M.dim, 2.6, dt); st.soft = 1 - .97 * M.d; st.near = M.d; fy.hlK = 1 - .93 * M.d; { const q = at(.1, 0, 1.9); U.uLamp.value.set(q.x, q.y, q.z, .25 + .30 * M.d); } if (M.go) { M.t = Math.min(1, M.t + dt / 4.3); M.s = 13 * Math.pow(1 - M.t, 2.1); if (M.t >= 1) { M.go = false; M.v = 1.5; fy.squash = .5; g.audio.s('splash', { v: .6 }); g.audio.s('stones', { v: .5 }); for (const r of [-.9, -.3, .4, 1]) g.fx.splash(at(-.9, r, 0).setY(L), 7); g.fx.ring(at(-1.6, 0, 0).setY(L), 3.2, 2); } } else M.s = damp(M.s, M.back, 1.6, dt);
-    const v = Math.abs(s0 - M.s) / Math.max(dt, .001); st.speed = nw.sp = damp(st.speed, Math.min(9, v * 1.4), 6, dt); M.v += ((M.up - M.u) * 42 - M.v * 8.5) * dt; M.u += M.v * dt * .35; M.u = damp(M.u, M.up, 1.2, dt); const c = at(-3.46 - M.s, 0, 0); R.position.set(c.x, L - DRAFT + Math.sin(g.t * 1.25) * .035 * (1 - clamp(M.u * 5) * .7), c.z); R.rotation.set(M.u + Math.sin(g.t * .9) * .006, Y, Math.sin(g.t * .8) * .012); R.updateMatrixWorld(true); nw.x = c.x; nw.z = c.z; nw.yaw = Y;
+  const pose = dt => { const s0 = M.s; M.d = damp(M.d || 0, M.dim, 2.6, dt); st.soft = 1 - .97 * M.d; st.near = M.d;
+    // Dip the beams as the stone enters their cones. Full lamps on the
+    // pale ledge bloom across the gap below her mouth.
+    fy.hlK = Math.min(1 - .93 * M.d, .34 + .66 * smooth(.12, 3.6, M.s));
+    { const q = at(.1, 0, 1.9); U.uLamp.value.set(q.x, q.y, q.z, .25 + .30 * M.d); } if (M.go) { M.t = Math.min(1, M.t + dt / 4.3); M.s = 13 * Math.pow(1 - M.t, 2.1); if (M.t >= 1) { M.go = false; M.v = 1.5; fy.squash = .5; g.audio.s('splash', { v: .6 }); g.audio.s('stones', { v: .5 }); for (const r of [-.9, -.3, .4, 1]) g.fx.splash(at(-.9, r, 0).setY(L), 7); g.fx.ring(at(-1.6, 0, 0).setY(L), 3.2, 2); } } else M.s = damp(M.s, M.back, 1.6, dt);
+    const v = Math.abs(s0 - M.s) / Math.max(dt, .001); st.speed = nw.sp = damp(st.speed, Math.min(9, v * 1.4), 6, dt); M.v += ((M.up - M.u) * 42 - M.v * 8.5) * dt; M.u += M.v * dt * .35; M.u = damp(M.u, M.up, 1.2, dt);
+    const c = at(-berthDistance(M.u) - M.s, 0, 0); R.position.set(c.x, L - DRAFT + Math.sin(g.t * 1.25) * .035 * (1 - clamp(M.u * 5) * .7), c.z); R.rotation.set(M.u + Math.sin(g.t * .9) * .006, Y, Math.sin(g.t * .8) * .012); R.updateMatrixWorld(true); nw.x = c.x; nw.z = c.z; nw.yaw = Y;
     nw.wake.update(dt, nw.local(0, 0, -5.2, V()), { x: -F.z, z: F.x }, smooth(1.2, 8, v) * (M.go ? 1 : 0), g.water); fy.lv = L; if ((wash += dt * (.4 + v * .5)) > 1) { wash = 0; g.fx.ring(nw.local((Math.random() - .5) * 3, 0, -2 + Math.random() * 5, V()).setY(L), 2.2, 2.2); if (v > 1) g.audio.s('stroke', { v: .5 }); } };
   pose(.001); const u = g.each(pose), bolts = g.sky.boltOn; g.sky.boltOn = false;
   try {
-    // In she comes, lamps first, and slides her chin up onto the stones
-    P.setFace('joy'); g.audio.s('ferry'); g.shot(on(3.7, -1.7, .92), at(-7, .2, .4), on(3.1, -1.5, .92), at(-2.0, 0, .55), 4.6, ease.out, slim ? 62 : 50, slim ? 56 : 44); await g.wait(4.5); M.up = .12; st.joy = .9; await g.wait(.7);
+    // In she comes, lamps first, and coasts to a stop just short of the stones
+    P.setFace('joy'); g.audio.s('ferry'); g.shot(on(3.7, -1.7, .92), at(-7, .2, .4), on(3.1, -1.5, 1.34), at(-2.0, 0, .55), 4.6, ease.out, slim ? 62 : 50, slim ? 56 : 44); await g.wait(4.5); M.up = .12; st.joy = .9; await g.wait(.7);
     // Out of the cockpit in one jump
     const land = on(.75, -1.75);
     {
@@ -103,9 +112,9 @@ export async function thankMorrow(g) {
     // And she says so too, all over Tansy
     M.up = .22; st.nod = .06; await g.wait(.45); M.v = -.28; M.up = .20; st.nod = 0; g.audio.s('morrow', { v: 1 }); g.audio.s('breath', { v: 1 }); { const a = sn.at(0, .25, .05), n = a.n; for (let i = 0; i < 26; i++) g.fx.add(a.p.clone().add(V((Math.random() - .5) * .25, 0, (Math.random() - .5) * .25)), n.clone().multiplyScalar(1.6 + Math.random() * 1.8).add(V((Math.random() - .5) * .9, .5 + Math.random() * .8, (Math.random() - .5) * .9)), .5 + Math.random() * .5, .02 + Math.random() * .035, [.85, 1, 1.1, .8], -3.2, .5); } g.breeze = F.clone().multiplyScalar(7); P.setFace('shut'); pl.st = { add: { hx: .095, sx: .09, nx: .05, off: -.019 } }; rub = 0; await g.wait(.55); g.breeze = null; P.setFace('joy'); await g.wait(.9);
     // One step back. One thing to ask
-    P.letGo(); pl.pose = 'idle'; pl.st = {}; M.up = .24; M.dim = 1; g.off(in_); { const a = pl.pos.clone(), b = on(.62, 0); let t = 0; const bk = g.each(dt => { t = Math.min(1, t + dt / .8); pl.st = { speed: t < 1 ? .6 : 0 }; pl.pos.lerpVectors(a, b, ease.io(t)); pl.pos.y = g.phys.stand(pl.pos.x, pl.pos.z).y; }); await g.wait(.85); g.off(bk); pl.st = {}; } g.off(ru);
+    P.letGo(); pl.pose = 'idle'; pl.st = {}; M.up = .24; M.back = .26; M.dim = 1; g.off(in_); { const a = pl.pos.clone(), b = on(.62, 0); let t = 0; const bk = g.each(dt => { t = Math.min(1, t + dt / .8); pl.st = { speed: t < 1 ? .6 : 0 }; pl.pos.lerpVectors(a, b, ease.io(t)); pl.pos.y = g.phys.stand(pl.pos.x, pl.pos.z).y; }); await g.wait(.85); g.off(bk); pl.st = {}; } g.off(ru);
     P.gaze = () => sn.at(0, .8).p; g.shot(on(.75, 3.0, 1.10), at(slim ? -.32 : -.55, 0, .74), on(.55, 2.7, 1.06), at(slim ? -.30 : -.50, 0, .76), 6.5, ease.io, slim ? 64 : 42, slim ? 60 : 38); g.cam.shot.low = 1; P.setFace('tender'); await g.say('Tansy', 'I’ve got to go and find my sister now. Will you wait for us?', 'tender'); st.nod = -.22; M.up = .15; await g.wait(.4); st.nod = .08; M.up = .24; await g.wait(.35); st.nod = -.10; M.up = .12; st.joy = .6; await g.lines([['Morrow', 'Mmmm-orrow.']]); await g.wait(.3);
-    // She puts her chin down on the stones, and keeps her lamps on the path
+    // She lowers her chin beside the stones, and keeps her lamps on the path
     pl.held = false; P.gaze = null; P.setFace('brave'); const gate = on(6.3, 1.2); st.joy = .2; st.nod = 0; M.up = .05; M.dim = .35; g.shot(at(-6.4, 1.9, 2.5), at(1.5, .5, .5), at(-5.6, 1.7, 2.35), at(3.4, .6, 1.0), 7.5, ease.io, slim ? 60 : 48, slim ? 56 : 42); const w = pl.to(gate, 1.75); g.audio.s('ferry', { v: .5 }); await g.wait(2.1); await w; pl.yawT = yawTo(gate, at(-2, 0, 0)); P.gaze = () => sn.at(0, .8).p; await g.wait(.55); pl.pose = 'wave'; P.setFace('happy'); st.joy = .8; M.v = .8; await g.wait(1.7); pl.pose = 'idle'; P.gaze = null; pl.yawT = Y; await g.wait(.45);
   } finally {
     // However it ended, this is how things stand

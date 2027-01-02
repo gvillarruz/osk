@@ -213,7 +213,7 @@ It doesn't end with everything mended. Some mornings are still wet Tuesdays, and
 | `src/fish.js` | The pond carp: how they are built, swim, gather and leap |
 | `src/claw.js` | The great waves that rear, curl and break with claws of foam |
 | `src/wind.js` | The winds you can see and ride with the umbrella |
-| `src/pond.js` | Lily pads, frogs, and the bounce score |
+| `src/pond.js` | Lily pads, flowers, and the bounce score |
 | `src/skyray.js` | The sky rays and how each one lives |
 | `src/course.js` | The rings: path, lights, arrows and flying help |
 | `src/relief.js` | Real depth in stone, bark, tiles, planks and ground |

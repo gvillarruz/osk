@@ -3,6 +3,7 @@
 // The viewer runs the chapter scripts with no GPU render between jumps.
 import { REVIEW_SCENES as scenes } from '../src/reviewCatalog.js';
 import { V } from '../src/util.js';
+import { grassAt, heightAt } from '../src/terrain.js';
 import { U } from '../src/gfx.js';
 import { RINGS } from '../src/bellring.js';
 import { ferryClearance, morrowTip } from '../src/ferryContact.js';
@@ -148,7 +149,11 @@ export async function testReview({ full = false } = {}) {
     g.sky.seaOp = U.uFlash.value = 1;
     g.sky.bolt.visible = true;
     U.uSR.value.x = 15;
+    const cast = [g.pl.p, g.juni.p, g.gran.p];
+    U.uPush.value.set(178, -352, 17, 1);
+    for (const p of cast) p.restoredWind = 1;
     await Promise.all([first, viewer.select(0)]);
+    if (cast.some(p => p.restoredWind) || U.uPush.value.w) throw Error('Gust carried over between chapters.');
     if (g.sky.bolt.visible || U.uFlash.value || g.sky.seaOp || U.uSR.value.x) {
       throw Error('Previous weather or reflection leaked into the next chapter.');
     }
@@ -157,10 +162,30 @@ export async function testReview({ full = false } = {}) {
     if (viewer.index !== 0 || rotation.x || rotation.z || g.rumble || g.pl.yawT === -2.75) {
       throw Error('Jump left stale character or scene state.');
     }
+    const cues = {
+      'last-summer': null, 'this-summer': 'field', 'big-spider': 'creep',
+      fluff: 'home', note: 'home', flower: 'home', islands: 'sky',
+      storm: null, bell: null, tuesday: null, quilt: null, stay: null
+    };
     for (const [i, scene] of scenes.entries()) {
+      const oldGate = g.audio.m.gate;
       await viewer.select(i);
+      if (oldGate && oldGate === g.audio.m.gate) throw Error('Music continued through jump to ' + scene.id);
+      if (scene.id in cues && g.audio.song !== cues[scene.id]) throw Error('Wrong music at ' + scene.id);
+      if (scene.id === 'islands' && !g.audio.lv) throw Error('Music muted by skipped cloud break');
+      if (scene.id === 'flower' && g.audio.section !== 'B') throw Error('Replayed the house intro at the flower');
+      if (g.audio.section && !g.audio.m.S?.form.some(part => part[0] === g.audio.section)) {
+        throw Error('Unknown score section at ' + scene.id);
+      }
       if (viewer.loading || viewer.error || g.reviewSeeking || g.ch !== scene.chapter) {
         throw Error('Failed to reach ' + scene.id);
+      }
+      const lookout = g.scene.getObjectByName('windmill-outlook');
+      if (scene.id === 'quarrel') {
+        if (!lookout || g.osk.root.visible) throw Error('Unclear windmill view');
+        if (lookout.getObjectByName('gran-beam').material.uniforms.op.value !== 1) throw Error('Beacon failed to reset');
+      } else if (lookout || (scene.id === 'lantern-reach' && !g.osk.root.visible)) {
+        throw Error('Windmill staging persisted into ' + scene.id);
       }
       if (scene.id === 'letting-go') checkMemories(g, true);
       if (scene.id === 'wings') checkMemories(g, false);
@@ -170,12 +195,70 @@ export async function testReview({ full = false } = {}) {
       const lamp = doorstep && g.scene.getObjectByName('tuesday-lamp');
       if (doorstep && !lamp) throw Error('Missing lamp at the door');
       const floor = lamp && g.phys.floor(1.2, 13.4, 3.4).y;
-      let placed = false, sprouts = 0;
+      let placed = false, sprouts = 0, watching = 0, waving = 0;
+      let sweptPines = false, secondGust = false;
+      let elapsed = 0, balcony = 0, ebbStart, drop = 0, braced = false, lookedUp = false;
+      let sunset = 0, turnLine = 0;
+      const turn = ['How do they all know when to turn?', 'I don’t think they do.', 'I think they just stay close.'];
       let fixed = null, last = null, walked = 0, rings = 0, settled = 0;
       const tick = async () => {
         if (g.ui.full && g.ui.ts > .5) g.input.hit.act = true;
         g.step(.05);
+        elapsed += .05;
+        if (scene.id === 'breakfast' && (g.pl.whirl || Math.abs(g.osk.root.rotation.z) > .01)) {
+          throw Error('Osk rolled without player input');
+        }
+        if (scene.id === 'farewell') {
+          if (g.slo != null) throw Error('Slow motion persisted into the farewell');
+          const net = g.pl.p.limbs.net, arm = net.ex.R;
+          if (elapsed > 12 && arm.K.y > arm.a.y + .18) {
+            waving++;
+            for (let j = (net.NT - 1) * net.NA * 3 + 1; j < net.P.length; j += 3) {
+              if (net.P[j] > arm.K.y - .07) throw Error('Tansy raised the hem with her waving hand');
+            }
+          }
+        }
+        if (doorstep && elapsed < .4) {
+          const { rain, rainlow } = g.audio.wantAmb;
+          const sheltered = scene.id === 'quilt', wet = g.sky.cur.rain;
+          if (!(wet > 0 && Math.abs(rain / wet - (sheltered ? .05 : .12)) < .001 &&
+              Math.abs(rainlow / wet - (sheltered ? .088 : .16)) < .001)) {
+            throw Error('Incorrect rain mix in ' + scene.id);
+          }
+        }
+        if (scene.id === 'front-step' && elapsed <= .9 && g.juni.p.ik > .01) {
+          throw Error('Juniper kept a standing foot target after the cut to the step.');
+        }
+        if (scene.id === 'withering' && g.ferry.root.visible) {
+          const y = g.ferry.root.position.y;
+          ebbStart ??= y;
+          drop = Math.max(drop, ebbStart - y);
+          if (g.ferrySt.nod < -.1) braced = true;
+          if (braced && g.ferrySt.nod > .5) lookedUp = true;
+        }
+        if (scene.id === 'rays' && turnLine < turn.length && g.ui.full === turn[turnLine]) turnLine++;
+        if (scene.id === 'rays' && g.sky.name === 'afterglow' && g.cam.shot?.holdForMenu) {
+          const camera = g.gfx.cam;
+          if (g.oskA.pos.y < 163 || !g.osk.root.visible || !document.getElementById('credits').hidden)
+            throw Error('Final flight must stay above the clouds before the menu');
+          if (camera.getWorldDirection(tip).dot(U.uSunDir.value) > .94 && camera.position.distanceTo(g.oskA.pos) > 45) sunset += .05;
+        }
+        if (scene.id === 'withering' && g.blight.age >= 400) {
+          balcony ||= elapsed;
+          if (g.spark.ash < .999) throw Error('Colour remained on the balcony cut.');
+          if (g.meadow.sets.some(m => m.visible && (m.userData.zone || m.userData.wild))) {
+            throw Error('Still drawing dead flowers.');
+          }
+          if (elapsed - balcony > 4.2 && g.moth.root.visible) throw Error('Offscreen moth still running.');
+        }
         if (!Number.isFinite(g.contacts.after)) throw Error(scene.id + ' invalid arm contact');
+        if (scene.id === 'wind') {
+          const front = U.uPush.value;
+          if (front.z >= 17 && front.z <= 20 && front.w > 1 && cast.every(p => p.restoredWind > .6)) {
+            sweptPines = true;
+          }
+          if (sweptPines && front.z > 68 && g.pl.p.restoredWind > .72) secondGust = true;
+        }
         if (scene.id === 'osk-returns' && g.bellR.b.visible) rings = g.bellR.n;
         if (lamp) {
           const bottom = lamp.localToWorld(V(0, -.1275, 0)).y - floor;
@@ -192,6 +275,15 @@ export async function testReview({ full = false } = {}) {
           const up = g.scope.o.filter(o => o.name === 'dawn-sprout' && o.visible).length;
           if (up > sprouts + 1 || (up < 3 && g.blight.life > 2.1)) throw Error('Sprouts must emerge one by one before the meadow');
           sprouts = up;
+        }
+        if (scene.id === 'all-aboard' && g.osk.root.visible && !g.oskScript && g.osk.pose === 'sit') {
+          const q = g.oskA.pos;
+          const local = g.b.landG.worldToLocal(g.osk.nose.getWorldPosition(nose));
+          if (!(grassAt(q.x, q.z) > .3 && Math.abs(heightAt(q.x, q.z) - q.y) < .025)) {
+            throw Error('Osk lost contact with the grass beside the ferry.');
+          }
+          if (local.x > -1 && Math.abs(local.z) < 2.1) throw Error('Osk reached through the dock.');
+          watching++;
         }
         const gap = ferryClearance(g);
         if (!(gap >= -.002)) throw Error(scene.id + ' Osk crossed the ferry by ' + (-gap).toFixed(3) + ' m');
@@ -256,11 +348,30 @@ export async function testReview({ full = false } = {}) {
       if (scene.id === 'mill-house') await checkApproach(g);
       if (scene.id === 'flower') await checkFlower(g);
       if (scene.id === 'twirl') await checkApplause(g);
-      if (full || ['first-touch', 'rain-dance', 'lantern-reach', 'osk-returns', 'listening', 'morrow', 'all-aboard', 'thanks', 'cliff', 'sisters', 'crossing'].includes(scene.id)) {
+      if (full || ['front-step', 'quarrel', 'storm', 'stay', 'first-touch', 'rain-dance', 'lantern-reach',
+        'osk-returns', 'listening', 'morrow', 'all-aboard', 'thanks', 'rescue', 'cliff',
+        'sisters', 'crossing', 'soup', 'wind', 'withering', 'grey-valley', 'last-daisy',
+        'farewell', 'daybreak', 'breakfast', 'rays'].includes(scene.id)) {
         fixed = null;
         for (let step = 0; step < 6000 && !viewer.ended && !viewer.error; step++) await tick();
         if (!viewer.ended) throw Error(scene.id + ' did not finish');
+        if (scene.id === 'rays') {
+          if (turnLine !== turn.length) throw Error('Missed the exchange about the rays turning');
+          if (sunset < 4 || !g.cam.shot?.holdForMenu || !g.cut) throw Error('Lost the final shot before the menu');
+        }
+        if (scene.id === 'withering' && (!lookedUp || drop < 1.1 || g.ferry.root.visible)) {
+          throw Error('Morrow missed the receding lake');
+        }
+        if (scene.id === 'withering' && !(balcony > 35 && balcony < 37)) {
+          throw Error('Withering sequence timing changed at ' + balcony);
+        }
+        if (scene.id === 'all-aboard' && watching < 70) throw Error('Missed Osk watching the ferry from the bank.');
+        if (scene.id === 'wind' && (!secondGust || U.uPush.value.w || cast.some(p => p.restoredWind))) {
+          throw Error('Wind failed to reach the trees, catch Tansy or settle at the end.');
+        }
+        if (lookout && (lookout.parent || !g.osk.root.visible)) throw Error('Missed the remount after the quarrel');
         if (lamp && !placed) throw Error('Tansy kept the lamp');
+        if (scene.id === 'farewell' && waving < 40) throw Error('Missing farewell wave');
         if (scene.id === 'daybreak' && sprouts !== 3) throw Error('Missing sprouts at sunrise');
         if (scene.id === 'day') checkMemories(g, true);
         if (scene.id === 'letting-go') checkMemories(g, false);

@@ -1,3 +1,4 @@
+import { Quaternion } from 'three';
 import { V, smooth, lerp } from './util.js';
 import { flower } from './home.js';
 
@@ -9,6 +10,9 @@ export async function keptDaisy(g, at, n, w, face) {
   P.gaze = face;
   await g.say('Tansy', 'I gave you one like that. It didn’t work.', 'low');
   const wrist = V(), pocket = V(), heart = V(), pin = V(), centre = V(), fingers = w.clone();
+  // The stem runs across the curled fingers along local -Z. Anchor
+  // inside the grip, not on the palm's skin, as the wrist turns.
+  const grip = new Quaternion().setFromAxisAngle(V(0, 1, -1).normalize(), Math.PI);
   const look = V();
   const start = g.t;
   let fold = Infinity;
@@ -27,14 +31,19 @@ export async function keptDaisy(g, at, n, w, face) {
     hand.curl = smooth(.31, .7, t) * (1 - smooth(1.15, 1.45, back));
     const open = smooth(.72, 1.36, t) * (1 - smooth(.72, 1.15, back));
     bloom.visible = open > 0;
-    bloom.rotation.set(.16, Math.atan2(-n.z, n.x), -.14 * open, 'YXZ');
-    bloom.scale.set(1, open, 1);
-    Q.palm('L', pin);
-    bloom.position.copy(pin).sub(centre.set(.012, .165 * open, 0).applyQuaternion(bloom.quaternion));
-    look.copy(centre.set(0, .3 * open, .01).applyQuaternion(bloom.quaternion)).add(bloom.position);
+    Q.J.handL.getWorldQuaternion(bloom.quaternion).multiply(grip);
+    bloom.scale.setScalar(open);
+    Q.J.handL.localToWorld(pin.set(.018, -.042, 0));
+    // The head emerges above the fingers. Feed the last centimetres
+    // of stem down into her grasp as she unfolds it.
+    centre.set(.012 * open, .165 * open - .041 * (1 - open), 0);
+    bloom.position.copy(pin).sub(centre.applyQuaternion(bloom.quaternion));
+    look.set(0, .30, .01).multiplyScalar(open).applyQuaternion(bloom.quaternion).add(bloom.position);
   });
   await g.wait(.69);
-  g.shot(at(.91, .18, .74), at(.064, -.266, .64), at(.79, .11, .76), at(.07, -.21, .69), 4, undefined, 40, 36);
+  // Look down across the hand. The ground fills the space behind
+  // the petals, leaving Osk and the sisters to the wider angles.
+  g.shot(at(.79, .04, 1.185), at(.07, -.257, .638), at(.625, -.025, 1.13), at(.043, -.21, .67), 4, undefined, 31, 27);
   g.cam.shot.low = true;
   P.gaze = Q.gaze = look;
   await g.wait(1.66);

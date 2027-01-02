@@ -1,6 +1,7 @@
 // Exercise the game rig without running the renderer or changing a live actor.
-import { Raycaster, Texture } from 'three';
+import { Raycaster, Texture, Vector4 } from 'three';
 import { Osk } from '../src/osk.js';
+import { wingRoof } from '../src/shelter.js';
 import { tex } from '../src/gfx.js';
 import { V } from '../src/util.js';
 
@@ -155,6 +156,58 @@ function checkPaws(actor, fps) {
   return { frames, fps, minHeight, maxSlide };
 }
 
+// Follow the actual skinned tips. A twist around the long axis of a
+// blade can look like a downstroke without moving its tip at all.
+function checkSails(actor, fps) {
+  const dt = 1 / fps, { body } = actor.J;
+  actor.cur = {};
+  actor.fl = null;
+  actor.wing = actor.roof = actor.rfv = 0;
+  actor.root.position.set(12, 3, 8);
+  actor.root.rotation.y = 2.33;
+  const tip = (i, t = 1) => body.worldToLocal(actor.sailPoint(actor.sails[i], 0, t, V()));
+  let low = Infinity, high = -Infinity;
+  for (let i = 0; i < 3 * fps; i++) {
+    actor.update(dt, { pose: 'fly', speed: 15, flap: 1 });
+    actor.root.updateMatrixWorld(true);
+    for (const index of [2, 9]) {
+      const point = tip(index), length = point.distanceTo(tip(index, 0));
+      if (!(length > 3.35 && length < 3.52 && Math.abs(point.x) > 3.3)) throw Error('Collapsed or stretched sail');
+      low = Math.min(low, point.y);
+      high = Math.max(high, point.y);
+    }
+  }
+  if (!(low < -.9 && high > 2.4)) throw Error('Missing wing beat');
+
+  // The rain callback runs before the renderer updates the skin. Catch
+  // stale world transforms and drops in midair beyond the shorter leaves.
+  actor.cur = {};
+  actor.wing = 1;
+  const leaves = actor.sails.filter(s => s.side < 0), falling = [];
+  let tick, drops = 0;
+  const stop = wingRoof({
+    osk: actor, gfx: { cam: { position: V() } }, sky: { rainU: { shed: { value: new Vector4() } } },
+    each(fn) { tick = fn; }, off() {}, audio: { s() {} }, phys: { height: () => 0 },
+    soak: { cover() {}, dp: { add(p, v) { if (v.y < 0) falling.push(p); } } }
+  });
+  for (let i = 1; i <= 2 * fps; i++) {
+    actor.root.rotation.y += .5 * dt;
+    actor.update(dt, { pose: 'shelter', speed: 0 });
+    tick(dt);
+    actor.root.updateMatrixWorld(true);
+    for (const p of falling) {
+      const near = leaf => actor.sailPoint(leaf, 0, 1, V()).distanceTo(p) < .07;
+      if (!leaves.some(near)) throw Error('Drop missed the shelter leaf');
+    }
+    drops += falling.length;
+    falling.length = 0;
+    if (i === fps / 2 && Math.abs(actor.roof - .565) > .01) throw Error('Shelter timing drift');
+  }
+  stop();
+  if (!(tip(2).x < -4 && tip(9).x < 2.2 && drops > 50)) throw Error('Missing shelter or drips');
+  return { fps, frames: 5 * fps, low, high, drops };
+}
+
 export function testOskFace() {
   const { gMoss, glow } = tex;
   tex.gMoss ??= { mean: V(.2, .2, .2) };
@@ -163,7 +216,8 @@ export function testOskFace() {
     const actor = new Osk();
     checkShell(actor.ears[0].children[0].geometry);
     const checks = [20, 30, 60, 120].map(fps => run(actor, fps));
-    return [...checks, checkLids(actor), checkPaws(actor, 20), checkPaws(actor, 60)];
+    return [...checks, checkLids(actor), checkPaws(actor, 20), checkPaws(actor, 60),
+      checkSails(actor, 20), checkSails(actor, 60)];
   } finally {
     tex.gMoss = gMoss;
     tex.glow = glow;

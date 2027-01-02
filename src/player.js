@@ -275,16 +275,18 @@ export class Cam {
     let low = 9, high = -9;
     // The full occlusion ray can span the entire valley. Check the framing
     // first, and only test walls for subjects that can affect the lens.
-    const local = this.localPoint ||= V();
+    const local = this.localPoint ||= V(), wide = c.aspect >= 1.45;
     const add = (o, r, up = 0, face) => {
-      if (!o) return;
+      // A wide shot can only tilt for a face. A moth disappearing
+      // over the sea should never trigger a ray across the whole valley.
+      if (!o || (wide && !face)) return;
       o.getWorldPosition(q); q.y += up;
       local.copy(q).applyMatrix4(inv);
       if (local.z > -.25) return;
       const x = local.x / -local.z, y = local.y / -local.z, w = r / -local.z;
       if (Math.abs(x) >= W + w * .3 || Math.abs(y) >= t * 1.15 + w) return;
       const D = q.distanceTo(c.position);
-      if (D > 3.5 && g.phys.ray(c.position, q.sub(c.position).divideScalar(D), D) < D * .62) return;
+      if (D > 3.5 && g.phys.ray(c.position, q.sub(c.position).divideScalar(D), D, .3, D * .62) < D * .62) return;
       S.push([Math.max(-W, x - w), Math.min(W, x + w), w, y]);
       if (face && w < t * .82) {
         low = Math.min(low, y - w * .56);
@@ -296,7 +298,7 @@ export class Cam {
       if (this.also) { const z = this.also(); add({ getWorldPosition: v => v.copy(z) }, .24); }
     }
     const top = Math.max(0, ...S.map(s => s[2])), L = S.filter(s => s[2] > top * .24); let lo = -W * .46, hi = W * .46, y = 0; if (L.length) { lo = Math.min(...L.map(s => s[0])); hi = Math.max(...L.map(s => s[1])); y = L.reduce((n, s) => n + s[3], 0) / L.length; }
-    const wide = c.aspect >= 1.45; if (wide) { lo = -.001; hi = .001; } else if (this.shot?.low) { lo = -W * .42; hi = W * .42; } // this one is about what they are looking at, and that is in the middle
+    if (wide) { lo = -.001; hi = .001; } else if (this.shot?.low) { lo = -W * .42; hi = W * .42; } // this one is about what they are looking at, and that is in the middle
     const hw = Math.max((hi - lo) / 2 * 1.18 + .02, t * c.aspect * 1.04, L.length ? 0 : W * .46), v = wide ? t : clamp(hw / c.aspect, t, 1.0), cx = clamp((lo + hi) / 2, -W * .8, W * .8), F = this.fr, cut = !F || this.scenery.cut; // Nobody's face may end up underneath the speech box
     // Preserve the authored framing inside the safe area. A push-in can
     // otherwise crop a face at the top, especially while a line is held.

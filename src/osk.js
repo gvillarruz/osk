@@ -372,6 +372,8 @@ class Paw {
   }
 }
 
+const SAIL_ROWS = 16, SAIL_COLS = 10;
+
 export class Osk {
   constructor() {
     const root = this.root = new THREE.Group(), J = this.J = {}, j = (n, p, x, y, z) => { const q = new THREE.Bone(); q.position.set(x, y, z); q.rotation.order = 'YXZ'; (p ? J[p] : lie).add(q); J[n] = q; return q; }; const lie = this.lie = new THREE.Group(); lie.rotation.order = 'YXZ'; root.add(lie); this.gd = { p: 0, r: 0, y: 0, t: 0, h: 0, x: 1e9, z: 0 };
@@ -380,7 +382,7 @@ export class Osk {
     root.updateMatrixWorld(true); this.skel = new THREE.Skeleton(BONES.map(n => J[n])); const u = this.u = { uSoak: { value: 0 }, uRf: { value: 0 }, uSwH: { value: V() }, uFl: { value: .5 }, uE: { value: new THREE.Vector4(1, 0, 0, 0) }, uG: { value: new THREE.Vector4(0, 0, 1, 0) }, uM: { value: new THREE.Vector4(.4, 0, .2, 0) }, uJ: { value: 0 } };
     const lit = 'outgoingLight+=diffuseColor.rgb*(uAmb*.16+uSunCol*.03);' + KNEE;
     const fur = this.fur = skinned({ key: 'oskfur', soak: this.u.uSoak, wsc: 6, wdk: .34, wgl: .34, vc: true, rim: .55, uniforms: u, vhead: 'varying vec3 vHP;', vert: 'vHP=position;', fhead: 'varying vec3 vHP;' + TICK, frag: FURF, post: lit });
-    const sc = this.sc = skinned({ key: 'oskleaf', soak: this.u.uSoak, wsc: 5, wdk: .22, wgl: .80, vc: true, rim: .35, side: THREE.DoubleSide, back: .55, uniforms: u, vhead: 'attribute float sway;attribute vec3 lv;varying vec3 vLv;uniform float uRf,uSoak;', fhead: 'varying vec3 vLv;', frag: VEIN, vert: 'vLv=lv; transformed-=normal*sway*uSoak*.050; transformed+=normal*sway*(1.-.6*uSoak)*(uRf*(.7+.3*sin(uTime*11.+position.z*3.+position.x*5.))+.055*uWind*sin(uTime*2.3+position.z*1.6+position.x*2.1));', post: lit }), scP = skinned({ key: 'oskplain', soak: this.u.uSoak, wsc: 5, wdk: .22, wgl: .80, vc: true, rim: .35, side: THREE.DoubleSide, back: .55, post: lit }), wingM = i => skinned({ key: 'oskwing', soak: this.u.uSoak, wsc: 4, wdk: .22, wgl: .80, vc: true, rim: .35, side: THREE.DoubleSide, back: .55, uniforms: { uBd: (this.bend ||= Array.from({ length: 8 }, () => ({ value: new THREE.Vector2() })))[i] }, vhead: 'uniform vec2 uBd;', vert: '{ float d=max(0.,transformed.z)/3.4,e=d*d; transformed.y+=uBd.x*e*1.5+sin(uTime*7.5-d*5.+position.x*3.)*.045*e*(1.+2.*uBd.y)+sin(uTime*17.-d*9.+position.x*7.)*.05*e*uBd.y; transformed.z-=abs(uBd.x)*e*.5; transformed.x+=sin(uTime*2.3+d*3.)*.05*e; }', post: lit });
+    const sc = this.sc = skinned({ key: 'oskleaf', soak: this.u.uSoak, wsc: 5, wdk: .22, wgl: .80, vc: true, rim: .35, side: THREE.DoubleSide, back: .55, uniforms: u, vhead: 'attribute float sway;attribute vec3 lv;varying vec3 vLv;uniform float uRf,uSoak;', fhead: 'varying vec3 vLv;', frag: VEIN, vert: 'vLv=lv; transformed-=normal*sway*uSoak*.050; transformed+=normal*sway*(1.-.6*uSoak)*(uRf*(.7+.3*sin(uTime*11.+position.z*3.+position.x*5.))+.055*uWind*sin(uTime*2.3+position.z*1.6+position.x*2.1));', post: lit }), scP = skinned({ key: 'oskplain', soak: this.u.uSoak, wsc: 5, wdk: .22, wgl: .80, vc: true, rim: .35, side: THREE.DoubleSide, back: .55, post: lit });
     this.hideable = []; CAMO.uMossT.value = tex.gMoss; CAMO.uMossM.value.copy(tex.gMoss.mean); const skin = (S, m, w) => { const q = new THREE.SkinnedMesh(S.build(), m); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; root.add(q); q.updateMatrixWorld(true); q.bind(this.skel, q.matrixWorld); this.hideable.push(q); if (w) ink(q, w, { key: 'osk' }); return q; };
     // Body -------------------------------------------------------------------------
     const S = new Skin(), CR = col('#f8e6c4'), PE = col('#f3b98d'), GR = col('#3d5a2c'), MX = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1); S.loft(BODY.map(([z, a, b, y]) => [z, a, b, 0, -y]), { n: 40, sub: 96, m: MX, cap0: 1, cap1: 1, b: v => spineW(v.z), col: (a, t, v, C) => { const q = prof(v.z), up = (v.y - q[2]) / q[1], lim = -.40 + .55 * smooth(-1.9, -2.7, v.z); C.copy(CR).lerp(PE, smooth(-.35, -1, up) * .55 * smooth(-2.6, -1, v.z)); return C.lerp(GR, smooth(lim, lim + .12, up)); } });
@@ -429,15 +431,98 @@ export class Osk {
     }
     skin(L, sc, 0);
     // Ginkgo fan at the tail tip, flank sails for flight
-    this.fan = []; for (let i = 0; i < 9; i++) { const a = (i - 4) / 4, w = new THREE.Group(); w.add(mesh(this.leafWing(1.75 - Math.abs(a) * .25, .5, '#d9932c', '#ffe892', '#b8542a'), scP)); w.position.y = -.015 * Math.abs(i - 4); J.fan.add(w); this.fan.push([w, a]); }
-    this.sails = []; for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { const w = new THREE.Group(); w.position.set(s * 1.05, .42, -1.5 + i * .5); w.rotation.order = 'YXZ'; w.add(mesh(this.leafWing(3.5 - Math.abs(i - 2) * .32, .92, ['#2f7a46', '#3f8a3a', '#2a7a68', '#4d9440'][i % 4], '#e4ea84', '#1f4a2c'), wingM(i))); J.body.add(w); this.sails.push([w, s, i]); }
+    this.buildSails(J, lit);
     this.buildHead(J, fur, scP, lit, skinned({ key: 'oskleaf2', soak: this.u.uSoak, wsc: 6, wdk: .22, wgl: .80, vc: true, rim: .35, side: THREE.DoubleSide, back: .55, vhead: 'varying vec3 vLv;', fhead: 'varying vec3 vLv;', vert: 'vLv=vec3(uv,fract(position.x*3.7+position.z*2.3));', frag: 'if(vLv.x*vLv.x+vLv.y*vLv.y>.00001)' + VEIN, post: lit })); this.trim(J); this.garden(J);
     this.seat = new THREE.Object3D(); this.seat.position.set(0, 1.12, -.75); J.chest.add(this.seat); this.seat2 = new THREE.Object3D(); this.seat2.position.set(0, 1.22, -.1); J.body.add(this.seat2);
     this.umb = blossom(); this.umb.visible = false; root.add(this.umb);
     this.paws = ['FL', 'FR', 'BL', 'BR'].map(n => new Paw(J, n));
     this.pose = 'stand'; this.cur = {}; this.t = 0; this.ph = 0; this.speed = 0; this.happy = 0; this.mood = null; this.md = MOOD.calm.slice(); this.gazePoint = V(); this.gx = 0; this.gy = 0; this.sT = 0; this.ox = 0; this.oy = 0; this.lp = V(); this.hv = V(); this.hp = V(); this.lag = [0, 0]; this.lagV = [0, 0]; this.bl = 0; this.blT = 2; this.lidMin = 0; this.root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
   }
-  leafWing(L, W, c1, c2, c0) { const g = new THREE.PlaneGeometry(1, 1, 10, 16), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) * 2, t = p.getY(i) + .5, lobe = 1 + .06 * Math.sin(t * 34) * smooth(.15, .4, t), w = W * .62 * (.12 + Math.pow(Math.sin(PI * Math.pow(t, .82)), .9) * .98) * lobe, v = Math.abs(x); p.setXYZ(i, x * w, .10 * Math.sin(t * 3) + .16 * W * v ** 1.5 * Math.sin(t * PI) - (v < .01 ? .03 : 0) + .02 * Math.sin(t * 40 - v * 9) * v, t * L); } g.computeVertexNormals(); fixN(g); const u = g.attributes.position; return paint(g, c1, (c, x, y, z, i) => { const t = z / L, v = Math.abs((i % 11) / 5 - 1); c.lerp(TMPC.set(c0), smooth(.25, 0, t) * .7); c.lerp(TMPC.set(c2), smooth(.15, 1, t) * .8 + .2 * v); if (v < .01) c.lerp(TMPC.set('#fff6c8'), .55); else if (Math.sin(t * 40 - v * 9) > .72) c.lerp(TMPC.set('#fff6c8'), .16); }); }
+  // One skin for the seven leaves on each flank and the nine gold leaves
+  // of the tail. The ribs carry the normals, shadows and rain contacts too.
+  buildSails(J, lit) {
+    const bones = [], leaves = [];
+    const joint = (parent, x, y, z) => {
+      const b = new THREE.Bone();
+      b.position.set(x, y, z);
+      b.rotation.order = 'YXZ';
+      parent.add(b);
+      bones.push(b);
+      return b;
+    };
+    const addLeaf = (parent, x, y, z, length, base, tip, tail = false) => {
+      const first = bones.length;
+      const rib = joint(parent, x, y, z);
+      const mid = tail ? null : joint(rib, 0, 0, length * .33);
+      const end = tail ? null : joint(mid, 0, 0, length * .34);
+      const g = new THREE.PlaneGeometry(1, 1, SAIL_COLS, SAIL_ROWS);
+      const p = g.attributes.position, uv = g.attributes.uv, indices = [], weights = [];
+      for (let i = 0; i < p.count; i++) {
+        const u = uv.getX(i) * 2 - 1, v = Math.abs(u), t = uv.getY(i);
+        const arc = Math.sin(PI * t), ridge = Math.sin(40 * t - 9 * v);
+        // Ginkgo leaves fan out into two rounded lobes with a little notch.
+        // The larger flight leaves curl up on either side of a deep midrib.
+        const width = tail ? .034 + .25 * smooth(.05, .98, t) :
+          .054 + .56 * Math.sin(PI * t ** .85) ** .84 * (1 + .055 * ridge * t);
+        const edge = tail ? (.13 * v * v + .086 * Math.exp(-v * v * 28)) * t ** 3 : 0;
+        const depth = tail ? .038 * Math.cos(3 * PI * v) * t :
+          .13 * (1 + v * v) * arc + .02 * ridge * v - .033 * (1 - v) ** 8;
+        p.setXYZ(i, u * width, depth, length * (t - edge));
+        uv.setX(i, u);
+        const a = tail ? 0 : smooth(.20, .47, t), b = tail ? 0 : smooth(.53, .81, t);
+        indices.push(first, tail ? first : first + 1, tail ? first : first + 2, 0);
+        weights.push(1 - a, a - b, b, 0);
+      }
+      const tipColor = col(tip), rootColor = col(tail ? '#ab4a1f' : '#214c33');
+      paint(g, base, (c, x, y, z, i) => {
+        const t = uv.getY(i), v = Math.abs(uv.getX(i));
+        c.lerp(rootColor, .75 * smooth(.4, 0, t));
+        c.lerp(tipColor, (.62 + .18 * v) * smooth(.16, 1, t));
+        c.multiplyScalar(.92 + .08 * v + .05 * Math.cos(21 * t - 9 * v));
+      });
+      g.computeVertexNormals();
+      rib.updateWorldMatrix(true, false);
+      g.applyMatrix4(rib.matrixWorld);
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
+      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+      const offset = leaves.length * p.count;
+      leaves.push(g);
+      return { rib, mid, end, offset };
+    };
+    this.fan = [];
+    for (let i = -4; i <= 4; i++) {
+      const q = i / 4;
+      const leaf = addLeaf(J.fan, 0, -.012 * Math.abs(i), 0, 1.76 - .22 * Math.abs(q),
+        '#d98126', '#ffdf72', true);
+      this.fan.push({ ...leaf, q });
+    }
+    const greens = ['#2f7a46', '#3f8a3a', '#2a7a68', '#4d9440'];
+    this.sails = [];
+    for (const side of [-1, 1]) for (let i = 0; i < 7; i++) {
+      const leaf = addLeaf(J.body, side * 1.05, .42 - .012 * i, -1.5 + i * .5,
+        3.5 - Math.abs(i - 2) * .32, greens[i % 4], '#cde979');
+      this.sails.push({ ...leaf, i, side });
+    }
+    const material = skinned({
+      key: 'osksails', soak: this.u.uSoak, wsc: 4, wdk: .22, wgl: .80,
+      vc: true, rim: .35, side: THREE.DoubleSide, back: .55, post: lit,
+      vhead: 'varying vec3 vLv;', fhead: 'varying vec3 vLv;',
+      vert: 'vLv=vec3(uv,fract(skinIndex.x*.37));', frag: VEIN
+    });
+    const skin = this.sailSkin = new THREE.SkinnedMesh(mergeGeometries(leaves), material);
+    this.root.add(skin);
+    this.root.updateMatrixWorld(true);
+    skin.bind(new THREE.Skeleton(bones), skin.matrixWorld);
+    skin.castShadow = skin.receiveShadow = true;
+  }
+
+  // A point on the fully posed sail. UV rows run from the tip to the root.
+  sailPoint(leaf, u, t, out) {
+    const row = Math.round((1 - clamp(t)) * SAIL_ROWS);
+    const col = Math.round(clamp(.5 + u * .5) * SAIL_COLS);
+    this.sailSkin.getVertexPosition(leaf.offset + row * (SAIL_COLS + 1) + col, out);
+    return out.applyMatrix4(this.sailSkin.matrixWorld);
+  }
   buildHead(J, fur, sc, lit, lf) {
     const u = this.u, g = headBall(), p = g.attributes.position; paint(g, '#fbeccd', (c, x, y, z) => { c.lerp(TMPC.set('#f2bd93'), smooth(-.18, -.62, y) * .45); c.lerp(TMPC.set('#f4c59c'), smooth(-1.05, -1.6, z) * .45); c.lerp(TMPC.set('#8a9a4a'), smooth(.42, .68, y) * smooth(-.75, -.2, z) * .8); c.lerp(TMPC.set('#4a6a32'), smooth(.0, .45, z) * smooth(-.3, .2, y)); });
     { const T = this.ridge = []; for (let z = -1.62; z < .1; z += .06) { let y = -9; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < .13 && Math.abs(p.getZ(i) - z) < .05 && p.getY(i) > y) y = p.getY(i); if (y > -9) T.push([z, y]); } }
@@ -637,7 +722,7 @@ export class Osk {
     // saddle may twist and breathe without displacing a planted paw.
     if (K.planted > .0009) { J.body.updateMatrix(); J.chest.updateMatrix(); J.hip.updateMatrix(); }
     for (const paw of this.paws) paw.step(K, K0, a / TAU);
-    for (const [w, q] of this.fan) { w.rotation.y = q * lerp(.12, 1.15, K.fan); w.rotation.x = -.08 * Math.abs(q) + Math.sin(t * 2.1 + q * 2) * .04; } { const ro = this.roof || 0; { const T = this.wing || 0; this.rfv = (this.rfv || 0) + ((T - ro) * 11 - (this.rfv || 0) * 5.2) * Math.min(dt, .04); this.roof = Math.max(0, ro + this.rfv * Math.min(dt, .04)); if (!T && this.roof < .002) this.roof = this.rfv = 0; } const F = this.fl, o = K.open, th = F ? F.ph + .38 * Math.sin(F.ph) : a, bk = K.bz || 0; for (const [w, sd, i] of this.sails) { const lag = i * .30, up = K.el + Math.sin(th - lag) * K.am * (1.12 - i * .05) + sd * bk * .16 + K.lz * 1.5 + Math.sin(t * 1.1 + i * .8 + sd) * .018; w.rotation.y = sd * lerp(.1, 1.62 - i * .165 - K.sw * (1.0 - i * .07) + Math.cos(th - lag) * K.am * .16, o); w.rotation.z = -sd * lerp(1.15, -up, o); w.rotation.x = lerp(.1, .02 - Math.cos(th - lag) * K.am * .42 + K.el * .3, o); w.scale.setScalar(lerp(.30, 1, o)); if (sd > 0 && this.bend) this.bend[i].value.set(o * (K.cu + Math.cos(th - lag - .8) * -K.am * .25), o * K.rip); if (sd < 0 && ro > .001) { const r = smooth(0, 1, ro * 1.55 - i * .09), br = Math.sin(t * .9 - i * .35) * .025; w.rotation.y = lerp(w.rotation.y, -1.86 + i * .125, r); w.rotation.x = lerp(w.rotation.x, -.17 - Math.sin(clamp(ro) * PI) * .55 + br, r); w.rotation.z = lerp(w.rotation.z, .16, r); w.scale.setScalar(lerp(w.scale.x, 1, r)); this.bend[i].value.lerp(this.rb ||= new THREE.Vector2(), r); this.rb.set(-.34 + br * 2 - this.rfv * .05, .12); } } }
+    this.animateSails(dt, K, this.fl ? this.fl.ph + .38 * Math.sin(this.fl.ph) : a);
     // Head with a small spring of its own
     const h = J.head, root = this.root; h.rotation.set(K.hx, K.hy, K.hz); const vx = (root.position.x - this.lp.x) / Math.max(dt, .004), vy = (root.position.y - this.lp.y) / Math.max(dt, .004), vz = (root.position.z - this.lp.z) / Math.max(dt, .004); this.lp.copy(root.position); const ry = root.rotation.y, fw = clamp(-vx * Math.sin(ry) - vz * Math.cos(ry), -30, 30), W = U.uWind.value; this.hv.x += ((W * .03 - this.hp.x) * 60 - this.hv.x * 7) * dt; this.hv.z += ((clamp(fw * .012, -.05, .22) + W * .015 - this.hp.z) * 60 - this.hv.z * 7) * dt; this.hv.y += ((clamp(-vy * .012, -.1, .12) - this.hp.y) * 60 - this.hv.y * 7) * dt; this.hp.addScaledVector(this.hv, dt); const u = this.u; u.uSwH.value.copy(this.hp); u.uFl.value = clamp(.6 + W * .5 + asp * .06 + (pose === 'fly' ? 1.4 : 0), 0, 3); u.uRf.value = damp(u.uRf.value, e[8] * .32 + (pose === 'fly' ? .05 : 0), 8, dt);
     this.animateFace(dt, s.look, e, a, pose === 'stand' ? (.08 + .105 * run) * mv : 0, pose === 'fly' ? .35 : 0);
@@ -645,6 +730,49 @@ export class Osk {
     this.bell.rotation.x = -K.nx - K.bx + Math.sin(a * 2) * .16 * mv + this.hv.z * .3; this.bell.rotation.z = Math.sin(a * 2 + 1) * .12 * mv - K.bz + (this.happy > 0 ? Math.sin(t * 15) * .25 : 0);
     if (this.umb.visible) { const q = J.shinFR.localToWorld(V(0, -.4, -.3)); this.root.worldToLocal(q); this.umb.position.set(q.x + .88, q.y + 3.16, q.z - .06); // the stem runs through his right paw
       this.umb.rotation.set(-.06 + Math.sin(t) * .02, 0, -.13 + Math.sin(t * .8 + 1) * .02); }
+  }
+  animateSails(dt, K, phase) {
+    const t = this.t, o = clamp(K.open);
+    const brake = o * smooth(.74, 1.15, K.fan), spread = lerp(.12, 1.15, K.fan);
+    for (const { rib, q } of this.fan) {
+      // Outside leaves flare a little later, then trail the turn.
+      const edge = Math.abs(q);
+      rib.rotation.y = q * spread;
+      rib.rotation.x = -.08 * edge + Math.sin(t * 2.1 + q * 2) * .04
+        + o * (Math.sin(phase - 2.4 - edge) * K.am * .14 - .22 * brake);
+      rib.rotation.z = -q * (.15 + .34 * brake) - K.bz * .23;
+    }
+    // Exact damped spring for the shelter wing. Do not lose part of the
+    // motion on long frames or let this wing drive the other side's curl.
+    const goal = this.wing || 0, delta = (this.roof || 0) - goal, speed = this.rfv || 0;
+    const w = Math.sqrt(11 - 2.6 ** 2), decay = Math.exp(-2.6 * dt);
+    const c = Math.cos(w * dt), s = Math.sin(w * dt) / w;
+    this.rfv = decay * (speed * c - (speed * 2.6 + delta * 11) * s);
+    this.roof = Math.max(0, goal + decay * (delta * c + (speed + delta * 2.6) * s));
+    if (!goal && this.roof < .002) this.roof = this.rfv = 0;
+    const arch = Math.sin(clamp(this.roof) * PI);
+    for (const { rib, mid, end, side, i } of this.sails) {
+      const phi = phase - i * .17, beat = Math.sin(phi) * K.am, recover = Math.cos(phi) * K.am;
+      const wave = Math.sin(t * 1.1 + i * .8 + side);
+      // Blade length points along local Z. Elevate at the shoulder on X,
+      // then feather slightly around Z to shed air on the return stroke.
+      const lift = K.el + beat * (1.06 - i * .05) + side * K.bz * .16 + K.lz + wave * .017;
+      const sweep = 1.62 - i * .165 - K.sw * (1 - i * .07) + recover * .09;
+      const r = side < 0 ? smooth(0, 1, this.roof * 1.55 - i * .09) : 0;
+      const breeze = Math.sin(t * .9 - i * .35) * .025;
+      rib.rotation.set(
+        lerp(lerp(.10, -lift, o), -.20 - arch * .49 + breeze, r),
+        lerp(side * lerp(.10, sweep, o), -1.86 + i * .125, r),
+        lerp(side * lerp(-1.15, .22 * recover - .045, o), .10, r)
+      );
+      rib.scale.setScalar(lerp(lerp(.30, 1, o), 1, r));
+      // Wave through the blade, from the firm base to the yielding tip.
+      const curl = o * (recover * .28 - K.cu * .18 - .035);
+      const ripple = K.rip * Math.sin(t * 7.5 - i * .83 + side);
+      mid.rotation.x = lerp(curl + .016 * ripple, .22 - breeze, r);
+      end.rotation.x = lerp(curl * .58 + beat * .18 + ripple * .055, .29 - breeze + this.rfv * .08, r);
+      end.rotation.z = side * (o * (.13 * recover + .04 * ripple) + r * breeze);
+    }
   }
   animateMuzzle(dt, e, breath) {
     const x = this.vox;

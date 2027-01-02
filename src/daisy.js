@@ -25,11 +25,22 @@ function parts() {
   const cup = new THREE.ConeGeometry(.0135, .018, 11, 1, true); cup.rotateX(Math.PI); cup.translate(0, -.008, 0); eye.push(paint(cup, '#5f8f38'));
   const leaf = (L, w) => { const p = [], c = [], ix = [], n = 7, m = 4, a = col('#6fae45'), b = col('#3f7d34'), q = new THREE.Color(); for (let i = 0; i <= n; i++) for (let j = -m; j <= m; j++) { const u = i / n, v = j / m, W = w * Math.sin(Math.PI * Math.pow(u * .96 + .02, 1.25)) * (1 + .16 * Math.sin(u * 26) * Math.abs(v)); p.push(v * W, Math.abs(v) * W * .35 + Math.sin(u * 2.4) * L * .24, u * L); q.copy(b).lerp(a, Math.abs(v) * .8).lerp(col('#a8d070'), j === 0 ? .6 : 0); c.push(q.r, q.g, q.b); } const k = 2 * m + 1; for (let i = 0; i < n; i++) for (let j = 0; j < 2 * m; j++) { const o = i * k + j; ix.push(o, o + k, o + 1, o + 1, o + k, o + k + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; };
   GEO = { petal: petal(), eye: merge(eye), seg: tube([V(0, 0, 0), V(.002, .5, 0), V(0, 1, 0)], .0044, '#6d9f43', 6, 7), leaf: leaf(.095, .021) };
-  MAT = () => toon({ key: 'daisy', vc: true, side: THREE.DoubleSide, back: .92, rim: .55 }); return GEO;
+  // A brown multiplier alone leaves the painted greens in the stalk and cup.
+  // Apply the valley's ash colour after the vertex paint, before lighting.
+  MAT = uWilt => toon({
+    key: 'daisy', vc: true, side: THREE.DoubleSide, back: .92, rim: .55,
+    uniforms: { uWilt }, fhead: 'uniform float uWilt;',
+    frag: 'diffuseColor.rgb = ashen(diffuseColor.rgb, uWilt);'
+  });
+  return GEO;
 }
 export class Daisy {
   constructor(g, p, { h = .30, s = 1, seed = 1, lean = 0, lit = 1 } = {}) {
-    const G = parts(), Q = rng(seed * 131 + 7), M = this.mats = [MAT(), MAT(), MAT()]; this.g = g; this.Q = Q; this.h = h; this.ph = Q() * 9; this.lean = lean; this.base = M.map(m => m.color.clone().multiplyScalar(lit));
+    const G = parts(), Q = rng(seed * 131 + 7);
+    // Each flower wilts in turn. Detached petals keep their flower's material.
+    this.wilt = { value: 0 };
+    const M = this.mats = [MAT(this.wilt), MAT(this.wilt), MAT(this.wilt)];
+    this.g = g; this.Q = Q; this.h = h; this.ph = Q() * 9; this.lean = lean; this.base = M.map(m => m.color.clone().multiplyScalar(lit));
     const o = this.o = new THREE.Group(); o.position.copy(p); o.rotation.y = Q() * TAU; o.scale.setScalar(s); g.add(o);
     // A stem in four pieces, so it can bow
     this.j = []; let par = o; for (let i = 0; i < 4; i++) { const q = new THREE.Group(); q.position.y = i ? h / 4 : 0; par.add(q); par = q; this.j.push(q); const m = mesh(G.seg, M[1]); m.scale.set(1.05 - i * .07, h / 4 * 1.04, 1.05 - i * .07); q.add(m); }
@@ -53,6 +64,8 @@ export class Daisy {
       p.m.scale.x = lerp(.55, 1, clamp(u)) * lerp(1, .62, s);
     }
     for (const l of this.lv) { l.m.rotation.x = -lerp(.55, -.12, s) * 1 + .05 * Math.sin(t * 1.4 + l.k * 9); l.m.scale.setScalar(l.k * smooth(0, .7, gr) * lerp(1, .8, s)); }
+    // The surviving daisy droops a little (.22) before the sunrise.
+    this.wilt.value = smooth(.22, .83, s);
     const brown = [[.50, .44, .40], [.46, .40, .36], [.42, .36, .34]]; this.mats.forEach((m, i) => { const b = this.base[i]; m.color.setRGB(lerp(b.r, b.r * brown[i][0], s), lerp(b.g, b.g * brown[i][1], s), lerp(b.b, b.b * brown[i][2], s)); });
   }
   // Where its face is

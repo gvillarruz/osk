@@ -142,38 +142,67 @@ export function lakeProgress(seconds) {
   return (k * u + Math.expm1(-k * u)) / (k + Math.expm1(-k));
 }
 
-// The leaves peek through first. Each little face takes a moment to look
-// around before its neighbours follow. The meadow is still asleep.
-function firstSprouts(g, at, yaw) {
-  const shoots = [[1.04, 1.06, .82, .24], [.91, .55, .95, 1.12], [.84, 1.58, .88, 1.55]]
-    .map(([f, r, size, delay], i) => {
+// The first one hears the others stir, then looks from one to the other.
+// All motion is relative to each shoot's own patch of ground.
+export function firstSprouts(g, at, yaw) {
+  const shoots = [[1.04, 1.06, .82, .08, 1, .067], [.91, .55, .95, .92, .91, .039], [.84, 1.58, .88, 1.55, 1.13, .092]]
+    .map(([f, r, size, delay, speed, lift], i) => {
       const s = new Sprout();
       s.root.name = 'dawn-sprout';
-      s.t = 4.7 - .18 * i; s.blT = 2.36 + .38 * i;
-      s.pos.copy(at(f, r, .014));
+      s.b.rotation.order = 'YXZ';
+      s.pos.copy(at(f, r));
       s.root.scale.setScalar(size);
       s.root.rotation.y = yaw + (r - 1.06) * .42;
+      // Match the little patch of hillside under both feet before rising.
+      const across = at(f, r + .08).sub(at(f, r - .08));
+      const forward = at(f + .08, r).sub(at(f - .08, r));
+      const normal = across.cross(forward).normalize();
+      s.root.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), normal));
       s.root.visible = false;
       g.add(s.root);
-      return { s, y: s.pos.y, size, delay };
+      return { s, y: s.pos.y, size, delay, speed, lift, i, called: false };
     });
   let t = 0;
+  const pulse = (u, a, b, c) => smooth(a, b, u) * smooth(c, b, u);
   const run = g.each(dt => {
     t += dt;
-    for (const { s, y, size, delay } of shoots) {
-      const u = t - delay;
+    for (const shoot of shoots) {
+      const { s, y, size, delay, speed, lift, i } = shoot;
+      const u = (t - delay) * speed;
       if (u < 0) continue;
-      if (!s.root.visible) {
-        s.root.visible = true;
+      s.root.visible = true;
+      if (!shoot.called && u >= .78) {
+        shoot.called = true;
         g.audio.s('sprout', { v: .24 });
       }
-      // Hold just below the eyes, spring up and let the leaves settle.
-      const peek = smooth(0, .33, u), rise = smooth(.49, .82, u);
-      const hop = clamp((u - .74) / .41);
-      s.pos.y = y + size * (-.58 + .37 * peek + .21 * rise + .36 * hop * (1 - hop));
-      if (u >= 1.15 && u - dt < 1.15) s.sv -= 2.2;
-      s.joy = .46 * rise;
-      s.update(dt);
+      // The leaves part, eyes blink awake, then a small dip loads the jump.
+      const peek = smooth(0, .52, u), press = pulse(u, .54, .71, .89);
+      const rise = smooth(.70, .95, u), jump = clamp((u - .90) / .38);
+      const flight = 4 * jump * (1 - jump);
+      const land = pulse(u, 1.23, 1.36, 1.58), settle = pulse(u, 1.40, 1.59, 1.86);
+      const stretch = pulse(u, .72, .94, 1.21);
+      const phase = u * 2.8 + i * 1.8;
+      const height = 1 - .10 * press + .12 * stretch - .15 * land + .042 * settle + .012 * Math.sin(phase);
+      const width = 1 / Math.sqrt(height);
+      s.b.scale.set(width, height, width);
+      // Keep the soles planted even as the bulb squashes and breathes.
+      const tilt = .10 * rise - .18 * land;
+      s.b.position.y = .025 * height * Math.cos(tilt) - .035 * width * Math.sin(tilt);
+      s.pos.y = y + size * (-.60 + .47 * peek - .035 * press + .13 * rise + lift * flight);
+      const look = i ? (i === 1 ? -1 : 1) * .35 * pulse(u, .42, .76, 1.62)
+        : .47 * pulse(t, 1.13, 1.64, 2.15) - .51 * pulse(t, 1.94, 2.38, 3.31);
+      s.b.rotation.set(tilt, look + .07 * Math.sin(phase * .57), .035 * Math.sin(phase));
+      const blink = pulse(u % (3.7 + i * .47), 1.21, 1.32, 1.48);
+      s.u.uS.value.set(smooth(.35, .56, u) * (1 - .98 * blink), .3 + .32 * rise, .38 * flight, 0);
+      for (let j = 0; j < 2; j++) {
+        const side = 2 * j - 1, age = u - .07 * ((i + j) % 2);
+        const unfold = smooth(.12, .64, age);
+        const wobble = Math.max(0, age - 1.27);
+        const flick = Math.sin(18 * wobble) * Math.exp(-5 * wobble);
+        s.lv[j].rotation.z = side * (.59 * (1 - unfold) - .29 * stretch + .31 * flight
+          - .47 * flick + .065 * Math.sin(phase + j));
+        s.ar[j].rotation.z = side * (.35 * rise + .61 * flight - .19 * land + .09 * Math.sin(phase + j));
+      }
     }
   });
   return () => { g.off(run); for (const { s } of shoots) g.drop(s.root); };
@@ -184,7 +213,7 @@ export async function daybreak(g) {
   // They look out over the slope, to where the sun is going to be
   const D = V(.45, 0, -.893).normalize(), R = V(-D.z, 0, D.x), yw = Math.atan2(-D.x, -D.z), at = (f, r, h = 0) => { const q = spot.clone().addScaledVector(D, f).addScaledVector(R, r); q.y = heightAt(q.x, q.z) + h; return q; };
   // Keep grass off the little faces and both seated silhouettes.
-  const clearing = at(.34, .36);
+  const clearing = at(.57, .61);
   g.cut = true; g.ui.hud(false); g.jRide = false; g.oskScript = false; pl.setMode('foot'); { const F0 = g.stg.constructor.full; /* new grass, not hay */ g.stg.apply({ ...F0, grass: [.70, 1.10, .74], f: { ...F0.f, pampas: 0 }, wild: [1, .45, .8, 1, .8] }); } g.spark.set(.62); g.sky.set('predawn'); B.waste(); B.dark = B.darkT = 0; B.patch(SPOT[0], SPOT[1], 2.1); B.stay = true; b.setBeacon(1); g.killY = -20; U.uTall.value.w = 0; flat(clearing.x, clearing.z, 2.25, .99); g.nearSea?.(); g.ferry.root.visible = false;
   const one = lastDaisy(g, { lit: 1.0 }); one.o.position.copy(at(.62, 0)); one.o.rotation.y = Math.atan2(-D.x, -D.z) + .30; one.open = .55; one.sad = .22;
   // Everything that is waiting under the ground

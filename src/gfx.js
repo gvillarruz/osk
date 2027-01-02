@@ -269,15 +269,50 @@ class Keep {
   dispose() { this.rt.dispose(); this.q.material.dispose(); this.q.dispose(); }
 }
 // Renderer + post ----------------------------------------------------------
+// Additive lights share the depth of the surface behind them. At six
+// focus distances the background is already well out of focus. Treat it
+// as one layer so a mountain edge cannot split a moth's glow. Keep the
+// actual distances for the blur radius and the near-focus silhouette.
+const LENS_LAYERS = `
+  uniform vec4 uLens;
+  float lensLayer(float z){ return min(z,6.*uLens.y); }
+  float layerWeight(float layer, float z){
+    float edge=max(.05,layer*.12);
+    return 1.-smoothstep(edge,2.*edge,abs(lensLayer(z)-layer));
+  }
+`;
 // A third-size copy of the finished picture for the lens blur: every spot in it is the average of nine, with its distance beside it. Blurring this one
 // turns a tiny light into a soft round glow. Blurring the full-size picture leaves a cluster of dots
 class Soft {
   constructor(g) {
     Object.assign(this, { g, enabled: true, needsSwap: false, clear: false, renderToScreen: false }); this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    this.q = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tC: { value: null }, tZ: { value: null }, uNF: { value: new THREE.Vector2() }, uE: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: SAFE + 'uniform sampler2D tC;uniform highp sampler2D tZ;uniform vec2 uNF,uE;varying vec2 vUv;float zz(vec2 p){ return uNF.x*uNF.y/(uNF.y-texture2D(tZ,p).r*(uNF.y-uNF.x)); }void main(){ float z=zz(vUv),w=0.; vec3 s=vec3(0.); for(int i=-1;i<2;i++)for(int j=-1;j<2;j++){ vec2 p=vUv+vec2(i,j)*uE; float k=abs(zz(p)-z)<z*.2?1.:.02; s+=min(safe3(texture2D(tC,p).rgb),vec3(4.))*k; w+=k; } gl_FragColor=vec4(s/w,min(z,6e4)); }' }));
+    this.q = new FullScreenQuad(new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false,
+      uniforms: { tC: u(null), tZ: u(null), uLens: u(null), uE: u(new THREE.Vector2()) },
+      vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader: SAFE + LENS_LAYERS + `
+        uniform sampler2D tC;
+        uniform highp sampler2D tZ;
+        uniform vec2 uE;
+        varying vec2 vUv;
+        float zz(vec2 p){
+          return uLens.z*uLens.w/(uLens.w-texture2D(tZ,p).r*(uLens.w-uLens.z));
+        }
+        void main(){
+          float z=zz(vUv),layer=lensLayer(z),w=0.;
+          vec3 s=vec3(0.);
+          for(int i=-1;i<2;i++) for(int j=-1;j<2;j++){
+            vec2 p=vUv+vec2(i,j)*uE;
+            float k=layerWeight(layer,zz(p));
+            s+=min(safe3(texture2D(tC,p).rgb),vec3(4.))*k;
+            w+=k;
+          }
+          gl_FragColor=vec4(s/w,layer);
+        }`
+    }));
   }
   setSize(w, h) { this.rt.setSize(Math.max(4, w / 3 | 0), Math.max(4, h / 3 | 0)); this.q.material.uniforms.uE.value.set(1.6 / w, 1.6 / h); }
-  render(r, wb, rb) { const F = this.g.final.uniforms, L = F.uLens.value, m = this.q.material.uniforms; if (L.x < .01 || !rb.depthTexture) return; m.tC.value = rb.texture; m.tZ.value = rb.depthTexture; m.uNF.value.set(L.z, L.w); const old = r.getRenderTarget(); r.setRenderTarget(this.rt); this.q.render(r); r.setRenderTarget(old); F.tSoft.value = this.rt.texture; }
+  render(r, wb, rb) { const F = this.g.final.uniforms, L = F.uLens.value, m = this.q.material.uniforms; if (L.x < .01 || !rb.depthTexture) return; m.tC.value = rb.texture; m.tZ.value = rb.depthTexture; m.uLens.value = L; const old = r.getRenderTarget(); r.setRenderTarget(this.rt); this.q.render(r); r.setRenderTarget(old); F.tSoft.value = this.rt.texture; }
   dispose() { this.rt.dispose(); this.q.material.dispose(); this.q.dispose(); }
 }
 export class Gfx {
@@ -288,7 +323,7 @@ export class Gfx {
     this.grade = {
       uniforms: { tDiffuse: u(null), uExp: u(1), uSat: u(1.1), uTint: u(new THREE.Color(1, 1, 1)), uVig: u(.35), uT: u(0), uRes: u(new THREE.Vector2(1, 1)), uPaint: u(1), uCrisp: u(0), uCon: u(.10), uSun: u(new THREE.Vector3(.5, .5, 0)), uSunC: u(new THREE.Color(1, .9, .7)), tDepth: u(null), uLens: u(new THREE.Vector4(0, 5, .12, 1600)), uDread: u(0), tSoft: u(null), uDrain: u(0), uAsh: u(0), uSpk: u(new THREE.Vector4(0, 0, 0, 0)), uPool: u(Array.from({ length: 12 }, () => new THREE.Vector4(0, -999, 0, 0))), uIVP: u(new THREE.Matrix4()), uHasZ: u(1) },
       vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: SAFE + `uniform sampler2D tDiffuse; vec3 tap(vec2 p){ return safe3(texture2D(tDiffuse,p).rgb); } float dh(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float dn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(dh(i),dh(i+vec2(1,0)),f.x),mix(dh(i+vec2(0,1)),dh(i+vec2(1,1)),f.x),f.y); } uniform float uDread,uExp,uSat,uVig,uT,uPaint,uCrisp,uCon;uniform vec3 uTint,uSun,uSunC;uniform vec2 uRes;uniform vec4 uLens;uniform highp sampler2D tDepth;uniform sampler2D tSoft;uniform float uDrain,uHasZ,uAsh;uniform vec4 uSpk,uPool[12];uniform mat4 uIVP;varying vec2 vUv;
+      fragmentShader: SAFE + LENS_LAYERS + `uniform sampler2D tDiffuse; vec3 tap(vec2 p){ return safe3(texture2D(tDiffuse,p).rgb); } float dh(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float dn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(dh(i),dh(i+vec2(1,0)),f.x),mix(dh(i+vec2(0,1)),dh(i+vec2(1,1)),f.x),f.y); } uniform float uDread,uExp,uSat,uVig,uT,uPaint,uCrisp,uCon;uniform vec3 uTint,uSun,uSunC;uniform vec2 uRes;uniform highp sampler2D tDepth;uniform sampler2D tSoft;uniform float uDrain,uHasZ,uAsh;uniform vec4 uSpk,uPool[12];uniform mat4 uIVP;varying vec2 vUv;
         float cz(float z){
           float f=uLens.y;
           return clamp((z>f?.9:1.15)*(abs(z-f)-f*.10)/max(z,.3),0.,1.)*uLens.x;
@@ -300,8 +335,8 @@ export class Gfx {
           // grass. Keep the existing sample budget for out-of-focus areas.
           if(R<.015 || actor>.98) return c0;
           vec4 centre=texture2D(tSoft,uv);
-          float nearPlane=max(.05,z*.12);
-          float centreWeight=1.-smoothstep(nearPlane,nearPlane*2.,abs(centre.a-z));
+          float layer=lensLayer(z);
+          float centreWeight=layerWeight(layer,centre.a);
           vec3 s=mix(c0,min(centre.rgb,vec3(3.)),smoothstep(.12,.4,R)*centreWeight);
           float w=1.,px=uRes.y*.0125;
           float a0=6.2832*fract(52.98*fract(dot(floor(uv*uRes),vec2(.0671,.00584))))*.16;
@@ -309,8 +344,11 @@ export class Gfx {
             float a=a0+float(i)*2.39996,r=sqrt(float(i)/30.);
             vec2 q=uv+vec2(cos(a),sin(a))*r*px/uRes;
             vec4 T=texture2D(tSoft,q);
-            float k=smoothstep(r-.12,r+.04,min(cz(T.a),R));
-            k*=1.-smoothstep(nearPlane,nearPlane*2.,abs(T.a-z));
+            // Filter the bounded layer as well, so interpolating the
+            // sky with a nearby face cannot bleed skin into the sky.
+            float radius=mix(min(cz(T.a),R),R,smoothstep(5.*uLens.y,6.*uLens.y,T.a));
+            float k=smoothstep(r-.12,r+.04,radius);
+            k*=layerWeight(layer,T.a);
             vec3 t=min(T.rgb,vec3(3.));
             k*=1.+dot(t,vec3(.25));
             s+=t*k;

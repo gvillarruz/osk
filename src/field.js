@@ -285,7 +285,7 @@ export async function lastSummer(g) {
 }
 // The same hill, twelve months later. She has the bags with her, and she doesn't put them down
 export async function thisSummer(g) {
-  const { pl, juni } = g; g.cut = true; g.ui.hud(false); g.stg.set(0); g.sky.set('sunny'); g.spark.set(.92); g.audio.full(.11); g.audio.level(.6, 1); await g.ui.card('', 'This summer', '', 2.0, s => g.wait(s)); const top = g.at(-7.4, -47.6), dn = V(-16, 0, -58), yw = yawTo(top, dn), f = fwd(yw), s = V(-f.z, 0, f.x), T0 = g.at(top.x - f.x * 7 + s.x * 1.3, top.z - f.z * 7 + s.z * 1.3), J0 = g.at(top.x - s.x * .55, top.z - s.z * .55);
+  const { pl, juni } = g; g.cut = true; g.ui.hud(false); g.stg.set(0); g.sky.set('sunny'); g.spark.set(.92); g.audio.play('field'); g.audio.full(.11); g.audio.level(.6, 1); await g.ui.card('', 'This summer', '', 2.0, s => g.wait(s)); const top = g.at(-7.4, -47.6), dn = V(-16, 0, -58), yw = yawTo(top, dn), f = fwd(yw), s = V(-f.z, 0, f.x), T0 = g.at(top.x - f.x * 7 + s.x * 1.3, top.z - f.z * 7 + s.z * 1.3), J0 = g.at(top.x - s.x * .55, top.z - s.z * .55);
   pl.put(T0.x, null, T0.z, yw); show(juni).put(J0.x, null, J0.z, yw); juni.yawT = pl.yawT = yw;
   const putDown = carryCase(g, juni);
   juni.p.glad = .35; juni.p.setFace('low');

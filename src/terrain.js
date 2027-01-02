@@ -314,10 +314,22 @@ export class Meadow {
       ring.uC.value.set(c.x + dx * t, c.z + dz * t);
     }
     const centre = this.uC.value, radius = this.uL.value * .5;
+    // Bound regrow() over the whole flower tile. Keep the grass rings
+    // for dry stubble and leave every partially growing tile intact.
+    const a = U.uBlA.value, b = U.uBlB.value, k = U.uBlK.value;
+    let barren = false;
+    if (k.x > 0) {
+      const far = hyp(centre.x - a.x, centre.y - a.y) + radius;
+      const near = Math.max(0, hyp(centre.x - b.x, centre.y - b.y) - radius);
+      // blN is bounded by 1.25. Flower lags range from .9 to 2.6 s.
+      const goneMin = a.z - a.w * Math.log1p(far / k.y) - 1.25;
+      const bornMax = b.z - b.w * Math.log1p(near / k.z) + .75;
+      barren = goneMin >= 1.5 + 2.6 * .4 && bornMax <= .9;
+    }
     for (const m of this.sets) {
       const { zone: z, wild } = m.userData;
       // Even an inactive flower can bloom in a wave or near Tansy.
-      if (wild?.value === 0 && !U.uWave.value.z && !U.uJoy.value.x) {
+      if ((barren && (z || wild)) || (wild?.value === 0 && !U.uWave.value.z && !U.uJoy.value.x)) {
         m.visible = false;
         continue;
       }

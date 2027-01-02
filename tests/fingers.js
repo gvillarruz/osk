@@ -86,6 +86,8 @@ export async function testFingers() {
     if (who === 'juniper') {
       const umbrella = brolly();
       p.J.handR.add(umbrella);
+      // Cross the t=10 hand-to-cheek flourish while her free hand waves.
+      p.t = 8.2;
       const over = { aR: 2.75, aRz: .54, fR: .15 };
       let width = 0, peak = 0, drift = 0;
       for (let i = 0; i < 80; i++) {

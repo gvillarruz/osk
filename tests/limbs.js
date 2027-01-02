@@ -3,7 +3,7 @@
 import { Person } from '../src/people.js';
 import { limber, scoot, curl } from '../src/settle.js';
 import { V } from '../src/util.js';
-import { Matrix4 } from 'three';
+import { Matrix4, Ray } from 'three';
 
 // Independent of the sparse points chosen by the solver. Use all vertices
 // bound rigidly to either hand, including the fingers in their current curl.
@@ -25,6 +25,51 @@ function handDepth(person) {
       depth = Math.max(depth, L.out(pt, 0, d));
     }
     return depth * person.s * 1000;
+  };
+}
+
+// In Juniper's forearm frame the exposed face of the sleeve is at -Z.
+// Check all the way to the fingertips, using the deformed roll and wool
+// triangles rather than the narrower arm used by the contact solver.
+function sleeveProbe(gran, juni) {
+  const hand = gran.digits.geometry.attributes, coat = juni.cloth.geometry;
+  const vertices = (p, a, test) => {
+    const ids = [];
+    for (let i = 0; i < a.position.count; i++) {
+      const bone = p.skel.bones[a.skinIndex.getX(i)].name;
+      if (test(bone, a.skinWeight.getX(i))) ids.push(i);
+    }
+    return ids;
+  };
+  const tips = vertices(gran, hand, (n, w) => n === 'handR' && w > .999).map(i => ({ i, p: V() }));
+  const sleeve = vertices(juni, coat.attributes, n => n === 'foreL' || n === 'elbL');
+  const points = [], faces = [], idx = coat.index;
+  for (const i of sleeve) points[i] = V();
+  for (let i = 0; i < idx.count; i += 3) {
+    const a = points[idx.getX(i)], b = points[idx.getX(i + 1)], c = points[idx.getX(i + 2)];
+    if (a && b && c) faces.push([a, b, c]);
+  }
+  const into = new Matrix4(), transform = new Matrix4(), ray = new Ray(V(), V(0, 0, 1)), hit = V();
+  return () => {
+    gran.J.handR.updateWorldMatrix(true, false);
+    juni.root.updateMatrixWorld(true);
+    into.copy(juni.J.foreL.matrixWorld).invert();
+    transform.multiplyMatrices(into, gran.J.handR.matrixWorld);
+    for (const { i, p } of tips) p.fromBufferAttribute(hand.position, i).sub(gran.limbs.bind.handR).applyMatrix4(transform);
+    transform.multiplyMatrices(into, juni.cloth.matrixWorld);
+    for (const i of sleeve) juni.cloth.applyBoneTransform(i, points[i].fromBufferAttribute(coat.attributes.position, i)).applyMatrix4(transform);
+    let gap = Infinity;
+    for (const [a, b, c] of faces) {
+      if (Math.min(a.z, b.z, c.z) > 0) continue;
+      const x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x);
+      const y0 = Math.min(a.y, b.y, c.y), y1 = Math.max(a.y, b.y, c.y);
+      for (const { p } of tips) {
+        if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
+        ray.origin.set(p.x, p.y, -.35);
+        if (ray.intersectTriangle(a, b, c, false, hit)) gap = Math.min(gap, hit.z - p.z);
+      }
+    }
+    return gap * juni.s;
   };
 }
 
@@ -55,24 +100,34 @@ async function checkBowl(p) {
     for (let i = 0; i < 20; i++) juni.update(dt, seated);
     other = bowl(g, { p: juni });
   }
-  const bowlFrames = who === 'gran' ? 108 : 150;
+  const checkSleeve = juni && sleeveProbe(p, juni);
+  let near = Infinity, far = 0;
+  const bowlFrames = juni ? 140 : 150;
   const edge = p.root.localToWorld(V(who === 'tansy' ? -.37 : .38, -.042, -.085));
   const hand = who === 'tansy' ? 'L' : 'R';
   let gap = Infinity, error = 0;
   for (let frame = 0; frame < bowlFrames; frame++) {
     if (frame === 18 && who === 'tansy') dish.sip();
-    if (frame === 108) dish.set(edge, hand);
+    if (frame === 108) {
+      if (juni) { p.letGo('R'); seated.lean = 0; }
+      else dish.set(edge, hand);
+    }
     if (frame === 45 && juni) {
       dish.lap('L'); seated.lean = -.55;
       reassureJuniper(p, juni);
     }
-    if (juni) juni.update(dt, { ...seated, lean: frame < 45 ? 0 : .30 });
+    if (juni) juni.update(dt, { ...seated, lean: frame >= 45 && frame < 108 ? .30 : 0 });
     p.look = V(2 * Math.sin(frame * .05), .1, p.root.position.z - 1.3);
     p.update(dt, seated);
     if (juni) {
       const palm = p.palm('R');
       if (frame >= 45) peakSpeed = Math.max(peakSpeed, palm.distanceTo(last) / dt);
       last.copy(palm);
+      if (frame >= 45 && frame < 120) {
+        const d = checkSleeve();
+        near = Math.min(near, d);
+        if (frame >= 66 && frame < 108) far = Math.max(far, d);
+      }
     }
     dish.o.updateMatrixWorld();
     local.copy(dish.o.matrixWorld).invert().multiply(p.g.matrixWorld);
@@ -83,7 +138,7 @@ async function checkBowl(p) {
       gap = Math.min(gap, Math.max(Math.hypot(v.x, v.z) - radius, v.y - drop - .096, -v.y));
     }
     if (!placed) {
-      if (frame >= 108 && !p.hands[hand]) throw Error('Bowl dropped before reaching the bench');
+      if (!juni && frame >= 108 && !p.hands[hand]) throw Error('Bowl dropped before reaching the bench');
       for (const side of ['L', 'R']) if (p.hands[side])
         error = Math.max(error, p.palm(side).distanceTo(p.hands[side].p()));
     } else if (dish.o.position.distanceTo(edge) > .001) throw Error('Bowl slid after placement');
@@ -92,9 +147,11 @@ async function checkBowl(p) {
   if (who !== 'gran' && (placed !== 1 || p.hw[hand] > .05)) throw Error('Bowl was not released once');
   dish.off();
   other?.off();
+  if (juni && !(near > -.001 && far < .007)) throw Error('Gran missed or pierced the sleeve ' + [near, far]);
   if (!(peakSpeed < 1.2)) throw Error('Gran jumped from bowl to sleeve at ' + peakSpeed + ' m/s');
   if (!(gap > .004 && error < .009)) throw Error(who + ' bowl clearance or grip: ' + [gap, error]);
-  return { bowlFrames, minBowlGapMm: gap * dish.o.scale.x * 1000, maxGripErrorMm: error * 1000 };
+  return { bowlFrames, minBowlGapMm: gap * dish.o.scale.x * 1000, maxGripErrorMm: error * 1000,
+    ...(juni ? { minSleeveGapMm: near * 1000, maxSleeveGapMm: far * 1000 } : {}) };
 }
 
 // Scene 14: a stagger flows straight into a seated pose. Measure the hem

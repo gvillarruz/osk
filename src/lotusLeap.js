@@ -6,6 +6,10 @@ import { V, lerp, smooth, rng, TAU } from './util.js';
 const pulse = (t, a, b, c, d) => smooth(a, b, t) * smooth(d, c, t);
 const spring = .72, catchAt = 5.49, delay = .06;
 
+// The two launches are a few frames apart. Drift into the same pocket
+// of wind for one palm tap, then let the sisters spin away separately.
+const together = t => pulse(t, 1.65, 2.76, 3.27, 4.26);
+
 // A short acceleration into a parabolic flight. The second push off the
 // same flower trails the first by a few frames.
 function height(t) {
@@ -43,18 +47,28 @@ function rider(actor, seat, side) {
     actor.pose = t < spring ? 'idle' : time < catchAt - .26 ? 'jump' : 'ride';
     actor.pos.set(center.x + side * (.46 + .76 * spread + .12 * kick),
       height(t) - press * .135, center.z + side * (.07 + float * .30));
+    const close = together(time);
+    if (close > 0) {
+      actor.pos.x = lerp(actor.pos.x, center.x + side * .32, close);
+      actor.pos.z = lerp(actor.pos.z, center.z + side * .045, close);
+      actor.pos.y = lerp(actor.pos.y, height(time) - (kid ? 0 : .278), close);
+    }
     if (land > 0) {
       seat.getWorldPosition(landing);
       landing.y -= kid ? .52 : .62;
       actor.pos.lerp(landing, land);
     }
     actor.yaw = lerp(side * (.29 + reach * .82 + .16 * kick), yaw, smooth(3.48, 5.3, t));
+    actor.yaw = lerp(actor.yaw, side * 1.03, close);
     actor.p.root.rotation.y = actor.yaw;
     look.set(.5, 3.7, -3.4).add(actor.pos);
     look.lerp(other.pos, reach);
     look.y += reach * (kid ? 1.2 : .95);
     look.lerp(landing, pulse(t, 4.68, 5, 5.12, 5.59));
     look.x += 4 * fold;
+    // Keep the eyelines together even when the other rider is still
+    // being moved from the previous frame's height.
+    if (close > 0) look.y = lerp(look.y, actor.pos.y + (kid ? 1.06 : 1.34), close);
 
     // The outer arm leads, the other swings across towards her sister.
     // As Osk approaches they curl into his forward-leaning riding pose.
@@ -154,6 +168,16 @@ export async function lotusLeap(g, center, lotus, glow) {
   const random = rng(131);
   tansy(0, center, juni, 0, 0);
   juniper(0, center, pl, 0, 0);
+  let tap;
+  // The gesture belongs to the moving roots. A target fixed to last
+  // frame’s midpoint makes their hands cross on a fast approach.
+  const meet = (actor, k, sign, x, y, z) => {
+    const at = V(), offset = V(x, y, z);
+    return actor.p.reach(k, () => at.copy(actor.pos).add(offset), {
+      n: V(sign, 0, 0), f: V(0, 1, -.25), pole: V(sign * .1, -1, -.25),
+      rate: 18, back: 9, curl: .02
+    });
+  };
   let t = 0, next = spring;
   const up = g.each(dt => {
     const before = t;
@@ -185,6 +209,13 @@ export async function lotusLeap(g, center, lotus, glow) {
     if (t < catchAt + delay) {
       tansy(t, center, juni, o.yaw, press);
       juniper(t, center, pl, o.yaw, press);
+    }
+    if (before < 1.84 && t >= 1.84) {
+      tap = [meet(pl, 'L', 1, -.262, .795, -.007), meet(juni, 'R', -1, .344, 1.073, .083)];
+    }
+    if (tap) {
+      for (const h of tap) h.w = pulse(t, 1.84, 2.48, 3.24, 3.95);
+      if (t >= 3.95) { pl.p.letGo('L'); juni.p.letGo('R'); tap = null; }
     }
     // Let the palms take the weight on the leaves just before contact.
     // Hand over to the regular flight controller without changing seats.
@@ -224,13 +255,14 @@ export async function lotusLeap(g, center, lotus, glow) {
   // as Osk flies into frame, then bank with him into the clouds.
   await g.camFn((p, l) => {
     const crane = smooth(.50, 1.98, t), wide = smooth(3.3, 5.52, t);
-    const a = .44 - .62 * crane + .78 * wide, r = 3.22 + .96 * crane + 5.31 * wide;
+    const a = .44 - .62 * crane + .78 * wide, r = 3.22 + .96 * crane + 5.31 * wide - together(t) * 1.22;
     l.lerpVectors(pl.pos, juni.pos, .5);
     l.y += .48 + .31 * crane - 1.38 * wide;
     p.set(l.x + Math.sin(a) * r, l.y + 2.28 - 3.19 * crane + 2.87 * wide, l.z - Math.cos(a) * r);
   }, 6.46, 45, 42);
   await g.fade(1, .92);
   g.off(up);
+  if (tap) { pl.p.letGo('L'); juni.p.letGo('R'); }
   pl.held = true;
   pl.p.gaze = juni.p.gaze = null;
   pl.st = {};
