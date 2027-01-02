@@ -108,7 +108,7 @@ async function swing(g, by, who, at, yaw) {
   ra.order = rb.order = 'YXZ'; B.st.air = 1;
   const catchHold = { L: [1.16, .302, .026, .17], R: [-1.03, .275, .037, .08], wrap: .24, up: -.56 };
   hold(A.p, B.p, catchHold);
-  hold(B.p, A.p, { L: [1.05, .76, .01, -.1], R: [-.84, .79, .01, -.22], wrap: .24, up: .22 });
+  hold(B.p, A.p, { L: [1.05, .76, .01, -.1], R: [-.72, .79, .01, -.22], wrap: .24, up: .22 });
   const pair = [A, B], catchArms = cradle(pair);
   catchArms(0);
   A.p.setFace('laugh'); B.p.setFace('joy');
@@ -132,10 +132,10 @@ async function swing(g, by, who, at, yaw) {
     catchHold.clearance = .034 * smooth(.86, .52, t) + .015 * smooth(1.85, 2.1, t);
     // Bend into the catch and lead Tansy's descent with a deeper dip.
     // The leg solver keeps Juniper's feet planted as her hips drop.
-    a.off = -.21 * (1 - k) - .035 * smooth(1.74, 2.12, t);
+    a.off = -lerp(.09, .21, smooth(.85, 1.8, t)) * (1 - k) - .035 * smooth(1.74, 2.12, t);
     // The actor pass aimed at the previous frame's roots. Once the
     // catch closes, fit both palms to this frame's turn and height.
-    const grip = smooth(.54, .94, t);
+    const grip = smooth(.36, .56, t);
     if (grip) for (const { p } of pair) {
       if (p.hands.L) p.aim('L', p.hands.L, grip);
       if (p.hands.R) p.aim('R', p.hands.R, grip);

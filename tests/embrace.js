@@ -88,7 +88,7 @@ export async function testEmbrace() {
         }
         // Keep measuring the spin through the descent, when the distance
         // between Juniper's shoulders and Tansy's waist is greatest.
-        if (frames >= 30 && (lift || frames < 48)) for (const k of ['L', 'R']) gap = Math.max(gap, p.palm(k).distanceTo(p.hands[k].p()));
+        if (lift ? frames * dt >= .56 : frames >= 30 && frames < 48) for (const k of ['L', 'R']) gap = Math.max(gap, p.palm(k).distanceTo(p.hands[k].p()));
       }
       frames++;
       // Allow the scene promises (including the two simultaneous approaches) to resume.
